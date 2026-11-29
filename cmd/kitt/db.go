@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -26,8 +25,8 @@ type DBCfg struct {
 	// Seed lines run from the lane's root; Check lines exit 0 when the seed is there.
 	Seed  []string `toml:"seed"`
 	Check []string `toml:"check"`
-	// Local are host patterns kitt treats as this machine's own beside loopback
-	// (a compose service name, a box on the LAN); any other database host is hosted.
+	// Local are exact host names or IP addresses kitt treats as this machine's own beside
+	// loopback (a compose service name, a box on the LAN); any other database host is hosted.
 	Local []string `toml:"local"`
 	// HostedEnv is added to the env of apps started with --hosted (read-only
 	// options such as PGOPTIONS): best effort, only clients that honour it.
@@ -92,9 +91,9 @@ func (d DBCfg) validate() error {
 	default:
 		return fail("[db] follow %q is not known: use \"stack\" or \"manual\"", d.Follow)
 	}
-	for _, pattern := range d.Local {
-		if _, err := path.Match(pattern, "x"); err != nil {
-			return fail("[db] local pattern %q is not a valid pattern", pattern)
+	for _, host := range d.Local {
+		if host == "" || strings.ContainsAny(host, "*?[]") {
+			return fail("[db] local entry %q is not allowed: local names exact host names or IP addresses, no wildcard", host)
 		}
 	}
 	return nil
@@ -381,8 +380,24 @@ type EnvEntry struct {
 	Source string
 	// Linked says the file is one of kitt.toml's `link` files: the main checkout's, shared by every lane.
 	Linked bool
-	// Host is the database host the value points at, "" when it is not an address.
+	// Host is the first database host the value points at, "" when it is not an address.
 	Host string
+	// Hosts are every host the value names; Problem says the value cannot be read.
+	Hosts   []string
+	Problem string
+}
+
+func newEnvEntry(key, value, source string, linked bool) EnvEntry {
+	e := EnvEntry{Key: key, Value: value, Source: source, Linked: linked}
+	if !dbKey.MatchString(key) && !dbSchemes[schemeOf(value)] {
+		return e
+	}
+	addr := parseDBAddr(key, value)
+	e.Hosts, e.Problem = addr.Hosts, addr.Problem
+	if len(addr.Hosts) > 0 {
+		e.Host = addr.Hosts[0]
+	}
+	return e
 }
 
 // effectiveEnv is what one app's environment holds in a lane: linked files the app's
@@ -397,7 +412,7 @@ func effectiveEnv(cfg RepoConfig, app App, lane Lane, read func(rel string) (str
 			return
 		}
 		for key, value := range parseDBEnv(content) {
-			entries[key] = EnvEntry{Key: key, Value: value, Source: rel, Linked: linked, Host: dbHostOf(key, value)}
+			entries[key] = newEnvEntry(key, value, rel, linked)
 		}
 	}
 	dir := path.Clean(filepath.ToSlash(app.Dir))
@@ -416,7 +431,7 @@ func effectiveEnv(cfg RepoConfig, app App, lane Lane, read func(rel string) (str
 		apply(rel, linked[rel])
 	}
 	for key, value := range laneEnv(cfg, app, lane) {
-		entries[key] = EnvEntry{Key: key, Value: value, Source: "lane", Host: dbHostOf(key, value)}
+		entries[key] = newEnvEntry(key, value, "lane", false)
 	}
 	out := make([]EnvEntry, 0, len(entries))
 	for _, e := range entries {
@@ -424,23 +439,6 @@ func effectiveEnv(cfg RepoConfig, app App, lane Lane, read func(rel string) (str
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
-}
-
-// dbHostOf is the host a database variable points at, "" for any other variable.
-func dbHostOf(key, value string) string {
-	named := dbKey.MatchString(key)
-	if !named && !dbSchemes[schemeOf(value)] {
-		return ""
-	}
-	if hostKey(key) && bareHost.MatchString(value) {
-		host, _, _ := strings.Cut(value, ":")
-		return host
-	}
-	u, err := url.Parse(value)
-	if err != nil {
-		return ""
-	}
-	return u.Hostname()
 }
 
 func isLoopback(host string) bool {

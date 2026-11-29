@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -28,7 +27,7 @@ type HostedState struct {
 	Uses []HostedUse `json:"uses"`
 }
 
-// isLocalHost is a loopback address or a host that [db] local names.
+// isLocalHost is a loopback address or a host that [db] local names exactly.
 func isLocalHost(host string, local []string) bool {
 	if host == "" {
 		return false
@@ -36,8 +35,8 @@ func isLocalHost(host string, local []string) bool {
 	if isLoopback(host) {
 		return true
 	}
-	for _, pattern := range local {
-		if ok, _ := path.Match(pattern, host); ok {
+	for _, name := range local {
+		if strings.EqualFold(name, host) {
 			return true
 		}
 	}
@@ -62,10 +61,19 @@ func hostRef(key, value string) string {
 func hostedOffenders(app string, entries []EnvEntry, local []string) []HostedUse {
 	var uses []HostedUse
 	for _, e := range entries {
-		if e.Host == "" || isLocalHost(e.Host, local) {
+		hosts := e.Hosts
+		if len(hosts) == 0 && e.Host != "" {
+			hosts = []string{e.Host}
+		}
+		off := dbAddr{Hosts: hosts, Problem: e.Problem}.offence(local)
+		if off == "" {
 			continue
 		}
-		uses = append(uses, HostedUse{App: app, Key: e.Key, Host: e.Host, Ref: hostRef(e.Key, e.Value), Source: e.Source, Linked: e.Linked})
+		use := HostedUse{App: app, Key: e.Key, Host: off, Source: e.Source, Linked: e.Linked}
+		if e.Problem == "" {
+			use.Ref = hostRef(e.Key, e.Value)
+		}
+		uses = append(uses, use)
 	}
 	sort.Slice(uses, func(i, j int) bool { return uses[i].Key < uses[j].Key })
 	return uses
@@ -79,7 +87,7 @@ func (u HostedUse) target() string {
 }
 
 // hostedRefusal names every offender, one per line, and the two ways out.
-func hostedRefusal(uses []HostedUse) error {
+func hostedRefusal(uses []HostedUse, local []string) error {
 	var b strings.Builder
 	b.WriteString("refusing to start: a database variable points at a database that is not local\n")
 	for _, u := range uses {
@@ -89,8 +97,17 @@ func hostedRefusal(uses []HostedUse) error {
 		}
 		fmt.Fprintf(&b, "  %s  %s  from %s  ->  %s\n", u.App, u.Key, source, u.target())
 	}
+	b.WriteString(localLine(local))
 	b.WriteString("set the variable in kitt.toml from {db:KEY} to use the local database, or pass --hosted to start against this one on purpose")
 	return fmt.Errorf("%s", b.String())
+}
+
+// localLine says which hosts [db] local adds beside loopback, so a widened list shows in every refusal; "" when none.
+func localLine(local []string) string {
+	if len(local) == 0 {
+		return ""
+	}
+	return "[db] local also counts as this machine: " + strings.Join(local, ", ") + "\n"
 }
 
 // guardHosted is the one place that decides whether apps may start against a
@@ -113,7 +130,7 @@ func guardHosted(lane Lane, cfg RepoConfig, apps []App, hosted bool) ([]HostedUs
 		uses = append(uses, hostedOffenders(app.Name, effectiveEnv(cfg, app, lane, read), cfg.DB.Local)...)
 	}
 	if len(uses) > 0 && !hosted {
-		return nil, hostedRefusal(uses)
+		return nil, hostedRefusal(uses, cfg.DB.Local)
 	}
 	return uses, nil
 }

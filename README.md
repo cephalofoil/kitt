@@ -151,7 +151,7 @@ The prompt comes through the environment, not the arguments, so no text of it is
 
 Linear's prompt is kept in plain text in kitt's `state.json`, like any `--prompt` given to `kitt new`, so `g` can start the agent on it again.
 
-The same from the shell: `kitt new ENG-123 --branch tjark/eng-123-fix-login --prompt "…"`. A lane is then also named by its ticket, in any case: `kitt focus eng-123`. Given alone, a name is a ticket only with an upper-case team key (`kitt new ENG-123`; `kitt new fix-2` is a plain name); with `--branch` or `--prompt-env` any case is. Two branches that end alike (`tjark/eng-1-x`, `tom/eng-1-x`) would give one lane name; the second is refused with the first lane's branch named, and `kitt new ENG-1 --branch tom/eng-1-x --name eng-1-x-tom` gives it a name of its own.
+The same from the shell: `kitt new ENG-123 --branch user/eng-123-fix-login --prompt "…"`. A lane is then also named by its ticket, in any case: `kitt focus eng-123`. Given alone, a name is a ticket only with an upper-case team key (`kitt new ENG-123`; `kitt new fix-2` is a plain name); with `--branch` or `--prompt-env` any case is. Two branches that end alike (`user/eng-1-x`, `tom/eng-1-x`) would give one lane name; the second is refused with the first lane's branch named, and `kitt new ENG-1 --branch tom/eng-1-x --name eng-1-x-tom` gives it a name of its own.
 
 A Linear lane shows its ticket in the dashboard where an issue lane shows its number, and `kitt ls --json` carries it as `Ticket`.
 
@@ -341,7 +341,7 @@ kind = "supabase"            # supabase | command
 dir = "."                    # where the database project lives, from the lane's root
 seed = ["make seed"]         # run from the lane's root by kitt db seed
 check = ["make seeded"]      # exits 0 when the seed is there; kitt db status runs it
-# local = ["postgres"]      # hosts that count as this machine beside loopback (a compose service, a box on the LAN)
+# local = ["postgres"]      # exact host names or IPs that count as this machine beside loopback (a compose service, a box on the LAN)
 
 [[app]]
 name = "api"
@@ -385,7 +385,11 @@ kitt db use [lane]      # the same as reset, under the name that says the lane n
 
 ### Hosted databases
 
-With `[db]` in kitt.toml, an app never starts against a database that is not on this machine by accident. Before `kitt up`, `focus`, `claim`, `proof begin`, `phone` and `new --up` start anything, kitt reads each app's environment as it would start (its `env_files`, the linked files in its directory, `[app.env]` with `{db:KEY}` filled; the lane's own values win over a linked file). A database variable (by name, like `DATABASE_URL` or `EXPO_PUBLIC_SUPABASE_URL`, or by a `postgres://`-style value) whose host is not loopback and not matched by `local` makes the command refuse, naming every offender on its own line: the app, the variable, the file it comes from (marked "linked from the main checkout" when it is one of the `link` files), the host and, for Supabase, the project ref. A repo without `[db]` is never checked.
+With `[db]` in kitt.toml, an app never starts against a database that is not on this machine by accident. Before `kitt up`, `focus`, `claim`, `proof begin`, `phone` and `new --up` start anything, kitt reads each app's environment as it would start (its `env_files`, the linked files in its directory, `[app.env]` with `{db:KEY}` filled; the lane's own values win over a linked file). A database variable (by name, like `DATABASE_URL` or `EXPO_PUBLIC_SUPABASE_URL`, or by a `postgres://`-style value) whose host is not loopback and not named in `local` makes the command refuse, naming every offender on its own line: the app, the variable, the file it comes from (marked "linked from the main checkout" when it is one of the `link` files), the host and, for Supabase, the project ref. A repo without `[db]` is never checked.
+
+The guard fails closed. A value kitt cannot read (a password with `[`, a space or a bad `%` escape), a list of hosts where any is not local, a query with `host=` or `hostaddr=` that names another host (libpq prefers it over the authority) and a query with `service=` are all offenders, and the refusal says the value is not understood (never printing it). A value is local only when every host it names is local.
+
+`local` takes exact host names or IP addresses, never a wildcard: an entry with `*`, `?` or `[` is a config error that names it. A lane's own kitt.toml can edit `local`, so every refusal and `kitt db status` print the list when it is not empty.
 
 ```
 kitt: refusing to start: a database variable points at a database that is not local
@@ -393,7 +397,7 @@ kitt: refusing to start: a database variable points at a database that is not lo
 set the variable in kitt.toml from {db:KEY} to use the local database, or pass --hosted to start against this one on purpose
 ```
 
-`--hosted` is the way through, on `up`, `focus`, `claim`, `proof begin`, `phone`, `new --up` and `db seed`. The dashboard never passes it and shows the refusal text. `kitt db seed` has its own check: it refuses when the database's own target (`DB_URL`, else `API_URL`) is not local.
+`--hosted` is the way through, on `up`, `focus`, `claim`, `proof begin`, `phone`, `new --up` and `db seed`. The dashboard never passes it and shows the refusal text. `kitt db seed` has its own check: it refuses unless every address the database reports (`DB_URL`, `API_URL` and any other URL-valued key) is positively local, when the database reports no address, and when its env cannot be read; `--hosted` seeds a database that is positively hosted, on purpose.
 
 A start with `--hosted` is remembered per app: starting an app updates only its own entry (dropped when it starts local), `kitt down` clears the entries of the apps it stops, and the lane is hosted while any entry remains. `kitt status` and `kitt db status` begin with a `hosted` line, `kitt ls --json` carries a `Hosted` field, the dashboards (the TUI and the herdr app) mark the row `hosted`, and a `kitt proof begin --hosted` over a hosted database stamps the proof, whose page shows "hosted database: <host> (<ref>)" beside the verdict.
 
@@ -408,7 +412,7 @@ That is best effort. It reaches only clients that read the variable (libpq and t
 
 ### Reset, use and the database following the stack
 
-`kitt db reset` brings the database to this lane's state: `supabase db reset --local` for the Supabase kind (this lane's migrations and its `seed.sql`), the `reset` line for the command kind, then the `[db]` seed lines. Every reset records the lane whose migrations it applied as the database's owner (per repo, in kitt's state), so the next lane to take the stack knows whose schema the database holds; `kitt db use` is the same thing under the name that says so. `kitt db status` shows the owner. A `command` database without a `reset` line is never reset: `reset`, `use` and the follow below say so and do nothing. Both refuse, with no override (`--hosted` included), when the database's own target (`DB_URL`, else `API_URL`) is not local: resetting a hosted database is never kitt's job.
+`kitt db reset` brings the database to this lane's state: `supabase db reset --local` for the Supabase kind (this lane's migrations and its `seed.sql`), the `reset` line for the command kind, then the `[db]` seed lines. Every reset records the lane whose migrations it applied as the database's owner (per repo, in kitt's state), so the next lane to take the stack knows whose schema the database holds; `kitt db use` is the same thing under the name that says so. `kitt db status` shows the owner. A `command` database without a `reset` line is never reset: `reset`, `use` and the follow below say so and do nothing. Both refuse, with no override (`--hosted` included), unless every address the database reports (`DB_URL`, `API_URL` and any other URL-valued key) is positively local, and also when it reports none or its env cannot be read (that error is the refusal): resetting a hosted database is never kitt's job. A `local` host name still counts, so a compose service host resets.
 
 **Warning: with `follow = "stack"` kitt wipes the local database whenever the stack passes to another lane.** `follow` is `"stack"` or `"manual"` and defaults to `"stack"` in single mode and `"manual"` in parallel mode, where no lane takes the stack from another. With `"stack"`, every start that takes the stack (`focus`, `up`, `emu`, `phone`, `claim`, `proof begin`, `new --up`) puts the database right after the old lane's servers stopped and before the new lane's start:
 

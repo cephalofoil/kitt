@@ -154,6 +154,11 @@ func dbTargetsIn(content string) []string {
 		if desc == "" && named && hostKey(key) {
 			desc = describeHost(value)
 		}
+		if addr := parseDBAddr(key, value); addr.Problem != "" {
+			desc = "value not understood (" + addr.Problem + "), treated as not local"
+		} else if desc != "" && len(addr.Hosts) > 1 && !strings.Contains(desc, "more hosts") {
+			desc += " (the value names " + strings.Join(addr.Hosts[1:], ", ") + " too)"
+		}
 		if desc != "" {
 			out = append(out, key+" -> "+desc)
 		}

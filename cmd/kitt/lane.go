@@ -465,13 +465,13 @@ func cmdNew(args []string) error {
 		entry.Ticket = rest[0]
 	}
 	if branch != "" {
-		// The branch says more than a ticket id: tjark/eng-123-fix-login is the lane eng-123-fix-login.
+		// The branch says more than a ticket id: user/eng-123-fix-login is the lane eng-123-fix-login.
 		if fromBranch := slug(branch[strings.LastIndex(branch, "/")+1:], 40); fromBranch != "" && !isNumber(rest[0]) {
 			name = fromBranch
 		}
 		entry.Branch = branch
 	}
-	// Two branches can end alike (tjark/eng-1-x, tom/eng-1-x): --name tells their lanes apart.
+	// Two branches can end alike (user/eng-1-x, tom/eng-1-x): --name tells their lanes apart.
 	if opts["name"] != "" {
 		name = slug(opts["name"], 40)
 	}

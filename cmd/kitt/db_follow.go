@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -38,11 +39,11 @@ func dumpPath(repo string) string {
 	return filepath.Join(configDir(), "db-dumps", repo+"-"+stamp+".sql")
 }
 
-// dbTargetLocal refuses what kitt must never wipe: a database whose own target is not local.
-// There is no override; resetting a hosted database is not kitt's job.
+// dbTargetLocal refuses what kitt must never wipe: a database any of whose addresses is
+// not positively local. There is no override; resetting a hosted database is not kitt's job.
 func dbTargetLocal(cfg RepoConfig, env map[string]string) error {
-	if use, ok := seedTarget(cfg, env); ok {
-		return fail("refusing to reset: the database target is not local\n  %s  ->  %s\nkitt never resets a hosted database, with or without --hosted", use.Key, use.target())
+	if bad := nonLocalTargets(cfg.DB.Local, env); len(bad) > 0 {
+		return fail("refusing to reset: the database target is not local\n%s\n%skitt never resets a hosted database, with or without --hosted", strings.Join(bad, "\n"), localLine(cfg.DB.Local))
 	}
 	return nil
 }
@@ -65,6 +66,9 @@ func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 	env, err := d.env()
 	if errors.Is(err, errDBDown) {
 		return lines, fail("not reset: the database did not come up")
+	}
+	if err != nil {
+		return lines, fail("not reset: the database's address could not be read: %s", scrubbed(cfg, nil, err))
 	}
 	if err := dbTargetLocal(cfg, env); err != nil {
 		return lines, err

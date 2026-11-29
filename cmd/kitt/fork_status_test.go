@@ -107,7 +107,7 @@ func TestCheckRunsRepoChecksAndFails(t *testing.T) {
 // A fork branches from the lane's tip, its commits merge back, and rm needs no --force.
 func TestForkAndRm(t *testing.T) {
 	w := newLaneWorld(t)
-	if err := w.new("ENG-5", "--branch", "tjark/eng-5-x"); err != nil {
+	if err := w.new("ENG-5", "--branch", "user/eng-5-x"); err != nil {
 		t.Fatal(err)
 	}
 	parent := w.lanePath("eng-5-x")
@@ -119,7 +119,7 @@ func TestForkAndRm(t *testing.T) {
 		t.Fatal(err)
 	}
 	fork := w.lanePath("eng-5-x-slice-one")
-	if got := w.out(fork, "rev-parse", "--abbrev-ref", "HEAD"); got != "tjark/eng-5-x-slice-one" {
+	if got := w.out(fork, "rev-parse", "--abbrev-ref", "HEAD"); got != "user/eng-5-x-slice-one" {
 		t.Fatalf("fork is on %q", got)
 	}
 	if got := w.out(fork, "rev-parse", "HEAD"); got != tip {
@@ -134,14 +134,14 @@ func TestForkAndRm(t *testing.T) {
 	if err := cmdRm([]string{"eng-5-x-slice-one"}); err == nil || !strings.Contains(err.Error(), "not pushed or merged") {
 		t.Fatalf("rm of a fork with its own commits: %v", err)
 	}
-	git(t, parent, "merge", "-q", "--ff-only", "tjark/eng-5-x-slice-one")
+	git(t, parent, "merge", "-q", "--ff-only", "user/eng-5-x-slice-one")
 	if err := cmdRm([]string{"eng-5-x-slice-one"}); err != nil {
 		t.Fatal(err)
 	}
 	if exists(fork) {
 		t.Fatal("fork directory is still there")
 	}
-	if _, err := run(w.repo, "git", "rev-parse", "--verify", "--quiet", "refs/heads/tjark/eng-5-x-slice-one"); err == nil {
+	if _, err := run(w.repo, "git", "rev-parse", "--verify", "--quiet", "refs/heads/user/eng-5-x-slice-one"); err == nil {
 		t.Fatal("fork branch is still there")
 	}
 }

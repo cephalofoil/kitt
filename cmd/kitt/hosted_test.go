@@ -61,7 +61,7 @@ const (
 )
 
 func TestIsLocalHost(t *testing.T) {
-	local := []string{"postgres", "*.dev.example.com"}
+	local := []string{"postgres", "db.dev.example.com"}
 	for host, want := range map[string]bool{
 		"localhost": true, "127.0.0.1": true, "::1": true, "postgres": true, "db.dev.example.com": true,
 		"db.abcdefgh.supabase.co": false, "aws-0-eu.pooler.supabase.com": false, "db.example.com": false, "": false,
@@ -131,7 +131,7 @@ func TestUpRefusesAHostedDatabaseAndNamesEveryOffender(t *testing.T) {
 }
 
 func TestGuardMarksLinkedFilesFromTheMainCheckout(t *testing.T) {
-	err := hostedRefusal([]HostedUse{{App: "mobile", Key: "EXPO_PUBLIC_SUPABASE_URL", Host: "abcdefgh.supabase.co", Ref: "abcdefgh", Source: "apps/mobile/.env.local", Linked: true}})
+	err := hostedRefusal([]HostedUse{{App: "mobile", Key: "EXPO_PUBLIC_SUPABASE_URL", Host: "abcdefgh.supabase.co", Ref: "abcdefgh", Source: "apps/mobile/.env.local", Linked: true}}, nil)
 	if !strings.Contains(err.Error(), "apps/mobile/.env.local (linked from the main checkout)") {
 		t.Fatal(err)
 	}

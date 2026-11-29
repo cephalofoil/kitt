@@ -74,13 +74,13 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 		if errors.Is(err, errDBDown) {
 			return nil, fail("the database is not up: run `kitt db up` first")
 		}
-		if use, ok := seedTarget(cfg, env); ok && !hosted {
-			return nil, fail("refusing to seed: the database target is not local\n  %s  ->  %s\npass --hosted to seed it on purpose", use.Key, use.target())
+		if err != nil {
+			return nil, fail("not seeded: the database's address could not be read: %s", scrubbed(cfg, nil, err))
+		}
+		if bad := nonLocalTargets(cfg.DB.Local, env); len(bad) > 0 && !hosted {
+			return nil, fail("refusing to seed: the database target is not local\n%s\n%spass --hosted to seed it on purpose", strings.Join(bad, "\n"), localLine(cfg.DB.Local))
 		}
 		if refs := dbRefsIn(cfg.DB.Seed); len(refs) > 0 {
-			if err != nil {
-				return nil, err
-			}
 			if cfg, err = cfg.fillDB(env, refs); err != nil {
 				return nil, err
 			}
@@ -112,6 +112,9 @@ func dbFacts(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 		lines = append(lines, hostedLine(lane.State.Hosted))
 	}
 	lines = append(lines, "kind      "+cfg.DB.Kind)
+	if len(cfg.DB.Local) > 0 {
+		lines = append(lines, "local     also counts as this machine: "+strings.Join(cfg.DB.Local, ", "))
+	}
 	env, envErr := d.env()
 	if errors.Is(envErr, errDBDown) {
 		down := "not known: the database is down (kitt db up)"
@@ -164,43 +167,29 @@ func dbTarget(cfg DBCfg, env map[string]string) string {
 		if !ok {
 			continue
 		}
-		host := dbHostOf(key, value)
-		if host == "" && schemeOf(value) != "" {
-			host = describeHostOnly(value)
+		addr := parseDBAddr(key, value)
+		if addr.Problem != "" {
+			return "hosted  " + addr.offence(cfg.Local)
 		}
-		if host == "" {
+		if len(addr.Hosts) == 0 {
 			continue
 		}
-		where := "hosted"
-		if isLoopback(host) {
-			where = "local"
+		if off := addr.offence(cfg.Local); off != "" {
+			describe := describeDB(value)
+			if describe == "" || addr.Hosts[0] != off {
+				describe = describeHostname(off, "")
+			}
+			return "hosted  " + describe + hostsSuffix(addr, off)
 		}
-		return where + "  " + describeDB(value)
+		return "local  " + describeHostname(addr.Hosts[0], "")
 	}
 	return "not known: the database's output has no address"
 }
 
-func describeHostOnly(value string) string {
-	desc := describeDB(value)
-	host, _, _ := strings.Cut(desc, " ")
-	return host
-}
-
-// seedTarget says whether the driver's own target (DB_URL, else API_URL) is not local.
-func seedTarget(cfg RepoConfig, env map[string]string) (HostedUse, bool) {
-	for _, key := range []string{"DB_URL", "API_URL"} {
-		value, ok := env[key]
-		if !ok {
-			continue
-		}
-		host := dbHostOf("DB_URL", value)
-		if host == "" {
-			host = describeHostOnly(value)
-		}
-		if host == "" || isLocalHost(host, cfg.DB.Local) {
-			return HostedUse{}, false
-		}
-		return HostedUse{Key: key, Host: host, Ref: hostRef(key, value)}, true
+// hostsSuffix names the offending host when it is not the first one the value lists.
+func hostsSuffix(addr dbAddr, off string) string {
+	if addr.Hosts[0] == off {
+		return ""
 	}
-	return HostedUse{}, false
+	return " (the value also names " + off + ")"
 }

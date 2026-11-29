@@ -60,7 +60,7 @@ up = "docker compose up -d db"
 down = "docker compose stop db"
 status = "docker compose exec db pg_isready"
 env = "./print-env.sh"
-local = ["*.dev.example.com"]
+local = ["box.dev.example.com"]
 
 [db.hosted_env]
 PGOPTIONS = "-c default_transaction_read_only=on"
@@ -71,7 +71,7 @@ PGOPTIONS = "-c default_transaction_read_only=on"
 	if cfg.DB.Up != "docker compose up -d db" || cfg.DB.Env != "./print-env.sh" || cfg.DB.dir() != "infra" {
 		t.Fatalf("parsed %+v", cfg.DB)
 	}
-	if !reflect.DeepEqual(cfg.DB.Local, []string{"*.dev.example.com"}) || cfg.DB.HostedEnv["PGOPTIONS"] != "-c default_transaction_read_only=on" {
+	if !reflect.DeepEqual(cfg.DB.Local, []string{"box.dev.example.com"}) || cfg.DB.HostedEnv["PGOPTIONS"] != "-c default_transaction_read_only=on" {
 		t.Fatalf("local %v hosted_env %v", cfg.DB.Local, cfg.DB.HostedEnv)
 	}
 }
@@ -84,7 +84,7 @@ func TestDBConfigErrors(t *testing.T) {
 		"supabase with up":     {"[db]\nkind = \"supabase\"\nup = \"u\"\n", "only for kind = \"command\""},
 		"unknown kind":         {"[db]\nkind = \"mongo\"\n", "not known"},
 		"no kind":              {"[db]\nseed = [\"x\"]\n", "needs kind"},
-		"bad local pattern":    {"[db]\nkind = \"supabase\"\nlocal = [\"[\"]\n", "not a valid pattern"},
+		"bad local pattern":    {"[db]\nkind = \"supabase\"\nlocal = [\"[\"]\n", "no wildcard"},
 		"old hosted key":       {"[db]\nkind = \"supabase\"\nhosted = [\"*.x.co\"]\n", "hosted"},
 		"unknown key, command": {"[db]\nkind = \"command\"\nup = \"u\"\ndown = \"d\"\nstatus = \"s\"\nrestart = \"r\"\n", "restart"},
 	} {
@@ -366,7 +366,7 @@ func TestDBSeedRefusesWhileDownAndStopsOnFailure(t *testing.T) {
 	if _, err := runDB("seed", cfg, lane, &fakeDB{upNow: false}, fixedRun("", &ran), false); err == nil || !strings.Contains(err.Error(), "kitt db up") || len(ran) != 0 {
 		t.Fatalf("down: %v ran %v", err, ran)
 	}
-	_, err := runDB("seed", cfg, lane, &fakeDB{upNow: true}, fixedRun("two", &ran), false)
+	_, err := runDB("seed", cfg, lane, &fakeDB{upNow: true, values: map[string]string{"DB_URL": localDBURL}}, fixedRun("two", &ran), false)
 	if err == nil || !strings.Contains(err.Error(), "two") || len(ran) != 2 {
 		t.Fatalf("failure: %v ran %v", err, ran)
 	}

@@ -280,11 +280,11 @@ func TestBacklog(t *testing.T) {
 // A Linear lane shows its ticket where an issue lane shows its number, in the same width.
 func TestLaneRowShowsTicket(t *testing.T) {
 	t.Setenv("KITT_HOME", t.TempDir())
-	ticket := LaneView{Lane: Lane{Repo: "r", Name: "eng-123-fix-login", Branch: "tjark/eng-123-fix-login", Managed: true,
-		State: &LaneState{Ticket: "ENG-123", Branch: "tjark/eng-123-fix-login"}}}
+	ticket := LaneView{Lane: Lane{Repo: "r", Name: "eng-123-fix-login", Branch: "user/eng-123-fix-login", Managed: true,
+		State: &LaneState{Ticket: "ENG-123", Branch: "user/eng-123-fix-login"}}}
 	issue := LaneView{Lane: Lane{Repo: "r", Name: "412-empty", Branch: "feat/412-empty", Managed: true,
 		State: &LaneState{Issue: 412, Title: "Empty state"}}}
-	if got := laneTitle(ticket); got != "ENG-123 tjark/eng-123-fix-login" {
+	if got := laneTitle(ticket); got != "ENG-123 user/eng-123-fix-login" {
 		t.Errorf("ticket lane title %q", got)
 	}
 	if got := laneTitle(issue); got != "#412 Empty state" {
@@ -299,7 +299,7 @@ func TestLaneRowShowsTicket(t *testing.T) {
 			widths = append(widths, len([]rune(strings.TrimRight(line, " "))))
 		}
 	}
-	if !strings.Contains(view, "ENG-123 tjark/") || !strings.Contains(view, "#412 Empty state") || len(widths) != 2 {
+	if !strings.Contains(view, "ENG-123 user/") || !strings.Contains(view, "#412 Empty state") || len(widths) != 2 {
 		t.Fatalf("the lane rows:\n%s", view)
 	}
 	for _, line := range strings.Split(view, "\n") {
