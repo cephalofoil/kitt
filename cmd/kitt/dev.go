@@ -287,7 +287,11 @@ func upApps(lane Lane, only []string, printOnly, force, hosted bool) (lines, res
 		lines = append(lines, notes...)
 	}
 	if !printOnly {
-		setHosted(lane, uses)
+		var names []string
+		for _, app := range running {
+			names = append(names, app.Name)
+		}
+		setHosted(lane, names, uses)
 	}
 	workspace := ""
 	var started map[string]DevStart
@@ -436,7 +440,11 @@ func down(lane Lane) []string {
 		}
 	}
 	lines := stopApps(lane, cfg, apps, true)
-	setHosted(lane, nil)
+	var stopped []string
+	for _, app := range apps {
+		stopped = append(stopped, app.Name)
+	}
+	setHosted(lane, stopped, nil)
 	// The phone Metro ran in a dev tab too (devPane): it went with them.
 	forgetPhone(lane)
 	return lines

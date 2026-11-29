@@ -161,16 +161,36 @@ func hostedCheck(lane Lane, only []string, hosted bool) ([]HostedUse, error) {
 	return guardHosted(lane, cfg, apps, hosted)
 }
 
-// setHosted records what a lane was started hosted with; none clears it.
-func setHosted(lane Lane, uses []HostedUse) {
+// setHosted updates the lane's record for the given apps only: their entries are
+// replaced by uses (none when they start local), every other app keeps its own.
+// The lane is hosted while any entry remains.
+func setHosted(lane Lane, apps []string, uses []HostedUse) {
 	_ = updateState(func(s *State) {
-		if len(uses) == 0 {
-			if entry := s.Lanes[lane.key()]; entry != nil {
-				entry.Hosted = nil
-			}
+		entry := s.Lanes[lane.key()]
+		if entry == nil && len(uses) == 0 {
 			return
 		}
-		s.laneEntry(lane).Hosted = &HostedState{At: time.Now(), Uses: uses}
+		if entry == nil {
+			entry = s.laneEntry(lane)
+		}
+		var kept []HostedUse
+		if entry.Hosted != nil {
+			for _, u := range entry.Hosted.Uses {
+				replaced := false
+				for _, name := range apps {
+					replaced = replaced || u.App == name
+				}
+				if !replaced {
+					kept = append(kept, u)
+				}
+			}
+		}
+		kept = append(kept, uses...)
+		if len(kept) == 0 {
+			entry.Hosted = nil
+			return
+		}
+		entry.Hosted = &HostedState{At: time.Now(), Uses: kept}
 	})
 }
 

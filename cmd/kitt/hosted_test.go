@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,7 +183,7 @@ func TestHostedStateSetShownAndCleared(t *testing.T) {
 	if err != nil || len(uses) != 1 {
 		t.Fatalf("%v %v", uses, err)
 	}
-	setHosted(lane, uses)
+	setHosted(lane, []string{"api"}, uses)
 	st := loadState().Lanes[lane.key()]
 	if st == nil || st.Hosted == nil || st.Hosted.Uses[0].Key != "DATABASE_URL" {
 		t.Fatalf("state %+v", st)
@@ -200,8 +201,8 @@ func TestHostedStateSetShownAndCleared(t *testing.T) {
 		t.Fatal("kitt down clears the hosted state")
 	}
 	// so does the next start without --hosted.
-	setHosted(lane, uses)
-	setHosted(lane, nil)
+	setHosted(lane, []string{"api"}, uses)
+	setHosted(lane, []string{"api"}, nil)
 	if st := loadState().Lanes[lane.key()]; st != nil && st.Hosted != nil {
 		t.Fatal("a start without --hosted clears it")
 	}
@@ -321,5 +322,115 @@ func TestDBSeedRefusesAHostedTarget(t *testing.T) {
 	cfg.DB.Local = nil
 	if _, err := runDB("seed", cfg, lane, f, fixedRun("", &ran), false); err == nil || !strings.Contains(err.Error(), "project abcdefgh") {
 		t.Fatalf("API_URL target: %v", err)
+	}
+}
+
+func hostedApps(t *testing.T, lane Lane) []string {
+	t.Helper()
+	var apps []string
+	if st := loadState().Lanes[lane.key()]; st != nil && st.Hosted != nil {
+		for _, u := range st.Hosted.Uses {
+			apps = append(apps, u.App)
+		}
+	}
+	return apps
+}
+
+const mobileApp = "[[app]]\nname = \"mobile\"\nkind = \"backend\"\ndir = \".\"\nport = 8081\ndev = \"metro\"\n"
+
+// The record is kept per app: a start changes only the entries of the apps it starts.
+func TestHostedStateIsPerApp(t *testing.T) {
+	lane := guardRepo(t, dbSection+mobileApp, hostedEnvTx)
+	if _, _, err := upApps(lane, []string{"api"}, false, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostedApps(t, lane); !reflect.DeepEqual(got, []string{"api"}) {
+		t.Fatalf("after up api --hosted: %v", got)
+	}
+	if _, _, err := upApps(lane, []string{"mobile"}, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostedApps(t, lane); !reflect.DeepEqual(got, []string{"api"}) {
+		t.Fatalf("starting mobile local must not clear api's record: %v", got)
+	}
+	// api started again without a hosted database drops its own entry.
+	if err := os.WriteFile(filepath.Join(lane.Path, ".env"), []byte("DATABASE_URL=postgresql://u:p@127.0.0.1:5432/x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := upApps(lane, []string{"api"}, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostedApps(t, lane); len(got) != 0 {
+		t.Fatalf("api started local: %v", got)
+	}
+}
+
+func TestDownClearsOnlyTheAppsItStops(t *testing.T) {
+	lane := guardRepo(t, dbSection+mobileApp+"[[app]]\nname = \"shared\"\nkind = \"backend\"\ndir = \".\"\nport = 9000\nshared = true\ndev = \"x\"\n", hostedEnvTx)
+	setHosted(lane, []string{"api", "mobile", "shared"}, []HostedUse{
+		{App: "api", Key: "DATABASE_URL", Host: "h"}, {App: "mobile", Key: "K", Host: "h"}, {App: "shared", Key: "K", Host: "h"}})
+	down(lane)
+	if got := hostedApps(t, lane); !reflect.DeepEqual(got, []string{"shared"}) {
+		t.Fatalf("down stops the lane's own apps, not the shared one: %v", got)
+	}
+}
+
+func TestLsJSONCarriesHosted(t *testing.T) {
+	lane := guardRepo(t, dbSection, hostedEnvTx)
+	setHosted(lane, []string{"api"}, []HostedUse{{App: "api", Key: "DATABASE_URL", Host: "db.abcdefgh.supabase.co", Ref: "abcdefgh"}})
+	out := captureStdout(t, func() {
+		if err := cmdLs([]string{"--json"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var rows []struct {
+		Name   string
+		Hosted *HostedState
+	}
+	if err := json.Unmarshal([]byte(out), &rows); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	found := false
+	for _, r := range rows {
+		if r.Hosted != nil && len(r.Hosted.Uses) == 1 && r.Hosted.Uses[0].Host == "db.abcdefgh.supabase.co" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no Hosted in %s", out)
+	}
+}
+
+// The herdr app's lane row is JS: its hostedMark is run as written in main.js.
+func TestHerdrAppRowShowsHostedMark(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node")
+	}
+	src, err := os.ReadFile(filepath.Join("..", "..", "herdr-app", "mods", "kitt", "main.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(src)
+	start := strings.Index(text, "function hostedMark(")
+	if start < 0 {
+		t.Fatal("main.js has no hostedMark")
+	}
+	end := strings.Index(text[start:], "\n}\n")
+	fn := text[start : start+end+3]
+	script := fn + `
+const a = hostedMark({ Hosted: { uses: [{ app: "api" }], Uses: [{ App: "api" }] } });
+const b = hostedMark({ Hosted: null });
+const c = hostedMark({});
+console.log(JSON.stringify([a, b, c]));`
+	out, err := exec.Command(node, "-e", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if strings.TrimSpace(string(out)) != `["hosted","",""]` {
+		t.Fatalf("hostedMark: %s", out)
+	}
+	if !strings.Contains(text, "hostedMark(lane)") {
+		t.Fatal("the lane row does not draw it")
 	}
 }

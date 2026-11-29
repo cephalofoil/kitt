@@ -280,7 +280,7 @@ set the variable in kitt.toml from {db:KEY} to use the local database, or pass -
 
 `--hosted` is the way through, on `up`, `focus`, `claim`, `proof begin`, `phone`, `new --up` and `db seed`. The dashboard never passes it and shows the refusal text. `kitt db seed` has its own check: it refuses when the database's own target (`DB_URL`, else `API_URL`) is not local.
 
-A start with `--hosted` is remembered for the lane until the next start without it or `kitt down`: `kitt status` and `kitt db status` begin with a `hosted` line, the dashboard row carries a `hosted` marker, and a `kitt proof begin --hosted` over a hosted database stamps the proof, whose page shows "hosted database: <host> (<ref>)" beside the verdict.
+A start with `--hosted` is remembered per app: starting an app updates only its own entry (dropped when it starts local), `kitt down` clears the entries of the apps it stops, and the lane is hosted while any entry remains. `kitt status` and `kitt db status` begin with a `hosted` line, `kitt ls --json` carries a `Hosted` field, the dashboards (the TUI and the herdr app) mark the row `hosted`, and a `kitt proof begin --hosted` over a hosted database stamps the proof, whose page shows "hosted database: <host> (<ref>)" beside the verdict.
 
 `[db.hosted_env]` adds variables to the apps started with `--hosted` against a hosted database, for read-only options:
 
