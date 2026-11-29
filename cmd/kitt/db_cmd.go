@@ -95,8 +95,8 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 		}
 		return lines, nil
 	case "reset", "use":
-		// Destructive: the target must be local and there is no --hosted for it.
-		return resetDB(cfg, lane, d, runLine, sub == "use")
+		// Destructive: the target must be local and there is no --hosted for it. `use` is the explicit verb; both record the owner.
+		return resetDB(cfg, lane, d, runLine)
 	}
 	return dbStatusLines(cfg, lane, d, runLine), nil
 }

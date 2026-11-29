@@ -49,9 +49,9 @@ func dbTargetLocal(cfg RepoConfig, env map[string]string) error {
 
 // resetDB brings the database to this lane's migrations and seed: the target is checked
 // first, the first reset in a repo dumps the data, then reset and the seed lines. A
-// failure at any step stops there and is the error. With owner the lane is recorded as
-// the database's owner.
-func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error, owner bool) ([]string, error) {
+// failure at any step stops there and is the error. Every reset records the lane whose
+// migrations it applied as the database's owner, so the next start sees whose schema it holds.
+func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) ([]string, error) {
 	if !d.canReset() {
 		return nil, errNoReset
 	}
@@ -116,11 +116,8 @@ func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 		}
 		lines = append(lines, "seeded    "+line)
 	}
-	if owner {
-		setDBOwner(lane)
-		lines = append(lines, "owner     "+lane.Name)
-	}
-	return lines, nil
+	setDBOwner(lane)
+	return append(lines, "owner     "+lane.Name), nil
 }
 
 func setDBOwner(lane Lane) {
@@ -152,7 +149,7 @@ func followDB(lane Lane, cfg RepoConfig, mode dbMode, runLine func(dir, line str
 	}
 	owner, owned := loadState().DBOwner[lane.Repo]
 	if mode == dbForceReset || !owned || owner.Lane != lane.key() {
-		return resetDB(cfg, lane, d, runLine, true)
+		return resetDB(cfg, lane, d, runLine)
 	}
 	var lines []string
 	if !d.isUp() {

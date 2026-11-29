@@ -46,7 +46,7 @@ const usage = `kitt — lanes for parallel work
         [--app a]                  one app's checks only; exits 1 when any check fails
   kitt db up | down | status | seed | reset | use [lane] [--hosted]  the database of [db] in kitt.toml: start it, stop it,
                                  say where it points, what is pending and whether the seed is there, run the seed lines,
-                                 or wipe it to the lane's migrations and seed (reset; use also makes the lane its owner)
+                                 or wipe it to the lane's migrations and seed (reset and use both make the lane its owner)
   kitt fork <slice> [--lane l]   a sub-worktree of the lane for one slice: branch <lane-branch>-<slice> from its tip,
         [--apps a,b] [--no-setup]  installed (hooks included) so commits run the repo's hooks; kitt rm removes it
   kitt proof begin [--wait 10m] [--hosted] [--keep-db]  take the emulator (and the stack in single mode), load the lane's app

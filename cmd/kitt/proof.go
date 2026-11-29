@@ -362,7 +362,7 @@ func proofDB(lane Lane, cfg RepoConfig) ([]string, error) {
 	if cfg.DBErr != nil {
 		return nil, cfg.DBErr
 	}
-	lines, err := resetDB(cfg, lane, dbDriverFor(*cfg.DB, lane), runCheckLine, true)
+	lines, err := resetDB(cfg, lane, dbDriverFor(*cfg.DB, lane), runCheckLine)
 	if errors.Is(err, errNoReset) {
 		return []string{"database  [db] has no `reset` line: the proof runs on it as it is"}, nil
 	}

@@ -265,7 +265,7 @@ kitt db down [lane]     # stop it
 kitt db status [lane]   # kind, target, up or not, pending migrations, seed check: one fact per line
 kitt db seed [lane]     # run the seed lines; refuses while the database is down or not local
 kitt db reset [lane]    # wipe it to this lane's migrations and seed, then run the seed lines
-kitt db use [lane]      # the same, and the lane becomes the database's owner
+kitt db use [lane]      # the same as reset, under the name that says the lane now owns it
 ```
 
 `kitt db status` says whether the address the database gives is local or hosted, its host and, for Supabase, the project ref (never a password or a key), the migrations of this lane it has not applied (a `command` database does not report them), and whether the `check` lines pass. `kitt status` points to it with one line when `[db]` exists.
@@ -295,7 +295,7 @@ That is best effort. It reaches only clients that read the variable (libpq and t
 
 ### Reset, use and the database following the stack
 
-`kitt db reset` brings the database to this lane's state: `supabase db reset --local` for the Supabase kind (this lane's migrations and its `seed.sql`), the `reset` line for the command kind, then the `[db]` seed lines. `kitt db use` does the same and records the lane as the database's owner (per repo, in kitt's state); `kitt db status` shows the owner. A `command` database without a `reset` line is never reset: `reset`, `use` and the follow below say so and do nothing. Both refuse, with no override (`--hosted` included), when the database's own target (`DB_URL`, else `API_URL`) is not local: resetting a hosted database is never kitt's job.
+`kitt db reset` brings the database to this lane's state: `supabase db reset --local` for the Supabase kind (this lane's migrations and its `seed.sql`), the `reset` line for the command kind, then the `[db]` seed lines. Every reset records the lane whose migrations it applied as the database's owner (per repo, in kitt's state), so the next lane to take the stack knows whose schema the database holds; `kitt db use` is the same thing under the name that says so. `kitt db status` shows the owner. A `command` database without a `reset` line is never reset: `reset`, `use` and the follow below say so and do nothing. Both refuse, with no override (`--hosted` included), when the database's own target (`DB_URL`, else `API_URL`) is not local: resetting a hosted database is never kitt's job.
 
 **Warning: with `follow = "stack"` kitt wipes the local database whenever the stack passes to another lane.** `follow` is `"stack"` or `"manual"` and defaults to `"stack"` in single mode and `"manual"` in parallel mode, where no lane takes the stack from another. With `"stack"`, every start that takes the stack (`focus`, `up`, `emu`, `phone`, `claim`, `proof begin`, `new --up`) puts the database right after the old lane's servers stopped and before the new lane's start:
 

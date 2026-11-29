@@ -115,15 +115,15 @@ func TestFailedDumpAbortsTheReset(t *testing.T) {
 	}
 }
 
-func TestUseRecordsTheOwnerAndResetDoesNot(t *testing.T) {
+func TestUseAndResetBothRecordTheOwner(t *testing.T) {
 	t.Setenv("KITT_HOME", t.TempDir())
 	cfg := dbCfg(DBCfg{Kind: dbSupabase}, "")
 	a := Lane{Repo: "r", Name: "a", Path: "/lanes/a"}
 	if _, err := runDB("reset", cfg, a, localFake(), nil, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := loadState().DBOwner["r"]; ok {
-		t.Fatal("reset does not record an owner")
+	if owner := loadState().DBOwner["r"]; owner.Lane != a.key() {
+		t.Fatalf("reset records the lane whose migrations it applied: %+v", owner)
 	}
 	if _, err := runDB("use", cfg, a, localFake(), nil, false); err != nil {
 		t.Fatal(err)
@@ -404,5 +404,23 @@ func TestProofBeginAbortsOnAFailedReset(t *testing.T) {
 	}
 	if st := loadState().Lanes[lane.key()]; st != nil && st.Proof != nil {
 		t.Fatal("no proof starts on a half-reset database")
+	}
+}
+
+// A manual reset in B leaves B's schema in the database: A must not be taken for its owner.
+func TestResetInAnotherLaneMakesTheNextStartResetForTheOldOwner(t *testing.T) {
+	w, f, _ := followWorld(t, DBCfg{Kind: dbSupabase}, "single")
+	if _, err := w.acquire("a", "soft", 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runDB("reset", w.cfg, w.lane("b"), f, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	f.calls = nil
+	if _, err := w.acquire("a", "soft", 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := mutating(f.calls); !reflect.DeepEqual(got, []string{"reset"}) {
+		t.Fatalf("a takes the stack after b's reset: want a reset for a, got %v", got)
 	}
 }
