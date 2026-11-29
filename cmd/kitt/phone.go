@@ -114,6 +114,10 @@ func phone(lane Lane, host string, printOnly bool) (phoneView, error) {
 	if expo == nil || expo.Dev == "" {
 		return phoneView{}, fail("%s has no phone app with a `dev` command", lane.Repo)
 	}
+	var dbErr error
+	if cfg, dbErr = cfg.withDB(lane, []App{*expo}, false); dbErr != nil {
+		return phoneView{}, dbErr
+	}
 	if host == "" {
 		if host = lanHost(); host == "" {
 			return phoneView{}, fail("this machine has no address on a network: join the phone's Wi-Fi, or name the address with --host")

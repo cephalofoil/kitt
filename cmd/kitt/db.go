@@ -1,0 +1,379 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/url"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// DBCfg is a repo's `[db]` section: the database a lane's apps talk to, started
+// and read through one driver. kind "supabase" runs the Supabase CLI; kind
+// "command" runs the repo's own lines (a Compose Postgres, anything).
+type DBCfg struct {
+	Kind string `toml:"kind"`
+	// Dir is where the database project lives, relative to the lane's root.
+	Dir string `toml:"dir"`
+	// Seed lines run from the lane's root; Check lines exit 0 when the seed is there.
+	Seed  []string `toml:"seed"`
+	Check []string `toml:"check"`
+	// Hosted are host patterns that mean a database kitt did not start; a kind's defaults apply when empty.
+	Hosted []string `toml:"hosted"`
+	// Up, Down, Status and Env are the command kind's lines. Status exits 0 when
+	// the database is up; Env prints KEY=VALUE lines for {db:KEY}.
+	Up     string `toml:"up"`
+	Down   string `toml:"down"`
+	Status string `toml:"status"`
+	Env    string `toml:"env"`
+}
+
+const (
+	dbSupabase = "supabase"
+	dbCommand  = "command"
+)
+
+func (d DBCfg) dir() string {
+	if d.Dir == "" {
+		return "."
+	}
+	return d.Dir
+}
+
+// hostedPatterns are the host globs that name a hosted database.
+func (d DBCfg) hostedPatterns() []string {
+	if len(d.Hosted) > 0 {
+		return d.Hosted
+	}
+	if d.Kind == dbSupabase {
+		return []string{"*.supabase.co", "*.pooler.supabase.com"}
+	}
+	return nil
+}
+
+// validate says what is wrong with a [db] section, in the words of the file.
+func (d DBCfg) validate() error {
+	switch d.Kind {
+	case dbSupabase:
+		for key, line := range map[string]string{"up": d.Up, "down": d.Down, "status": d.Status, "env": d.Env} {
+			if line != "" {
+				return fail("[db] %s is only for kind = \"command\"; kind = \"supabase\" runs the Supabase CLI", key)
+			}
+		}
+	case dbCommand:
+		for _, need := range []struct{ key, line string }{{"up", d.Up}, {"down", d.Down}, {"status", d.Status}} {
+			if need.line == "" {
+				return fail("[db] kind = \"command\" needs `%s`, the command line that %s", need.key, map[string]string{
+					"up": "starts the database", "down": "stops it", "status": "exits 0 when it is up"}[need.key])
+			}
+		}
+	case "":
+		return fail("[db] needs kind = \"supabase\" or \"command\"")
+	default:
+		return fail("[db] kind %q is not known: use \"supabase\" or \"command\"", d.Kind)
+	}
+	for _, pattern := range d.Hosted {
+		if _, err := path.Match(pattern, "x"); err != nil {
+			return fail("[db] hosted pattern %q is not a valid pattern", pattern)
+		}
+	}
+	return nil
+}
+
+// checkDB validates [db] and names a key under it that kitt does not know.
+func checkDB(db *DBCfg, meta toml.MetaData) error {
+	for _, key := range meta.Undecoded() {
+		if len(key) > 0 && key[0] == "db" {
+			return fail("[db] has a key kitt does not know: %s", key.String())
+		}
+	}
+	if db == nil {
+		return nil
+	}
+	return db.validate()
+}
+
+// dbDriver is the boundary to a database: what kitt asks of Supabase's CLI or of the repo's own lines.
+type dbDriver interface {
+	up() error
+	down() error
+	isUp() bool
+	// env is the database's own key=value output (API_URL, DB_URL, ...), for {db:KEY}.
+	env() (map[string]string, error)
+	// pending lists the migrations of this lane the database has not applied; known is false where the driver cannot say.
+	pending() (names []string, known bool, err error)
+}
+
+// dbDriverFor is swapped in tests: nothing in a test calls the real CLI.
+var dbDriverFor = func(cfg DBCfg, lane Lane) dbDriver {
+	dir := filepath.Join(lane.Path, filepath.FromSlash(cfg.dir()))
+	if cfg.Kind == dbSupabase {
+		return supabaseDriver{dir: dir}
+	}
+	return commandDriver{dir: dir, cfg: cfg}
+}
+
+type supabaseDriver struct{ dir string }
+
+func (d supabaseDriver) up() error {
+	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "start")
+	return err
+}
+
+func (d supabaseDriver) down() error {
+	_, err := runTimeout(d.dir, 5*time.Minute, "supabase", "stop")
+	return err
+}
+
+func (d supabaseDriver) isUp() bool {
+	_, err := run(d.dir, "supabase", "status", "-o", "env")
+	return err == nil
+}
+
+func (d supabaseDriver) env() (map[string]string, error) {
+	out, err := run(d.dir, "supabase", "status", "-o", "env")
+	if err != nil {
+		return nil, err
+	}
+	return parseDBEnv(out), nil
+}
+
+func (d supabaseDriver) pending() ([]string, bool, error) {
+	out, err := run(d.dir, "supabase", "migration", "list", "--local")
+	if err != nil {
+		return nil, true, err
+	}
+	return parseMigrationList(out), true, nil
+}
+
+type commandDriver struct {
+	dir string
+	cfg DBCfg
+}
+
+func (d commandDriver) up() error   { return d.runLine(d.cfg.Up) }
+func (d commandDriver) down() error { return d.runLine(d.cfg.Down) }
+func (d commandDriver) isUp() bool  { return d.runLine(d.cfg.Status) == nil }
+
+func (d commandDriver) env() (map[string]string, error) {
+	if d.cfg.Env == "" {
+		return nil, fail("[db] has no `env` line, so {db:KEY} has nothing to read: add one that prints KEY=VALUE lines")
+	}
+	cmd := shell(d.dir, d.cfg.Env)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		return nil, fail("[db] env line failed: %s", firstLine(strings.TrimSpace(orText(errb.String(), err.Error()))))
+	}
+	return parseDBEnv(out.String()), nil
+}
+
+func (d commandDriver) pending() ([]string, bool, error) { return nil, false, nil }
+
+func (d commandDriver) runLine(line string) error {
+	out, err := shell(d.dir, line).CombinedOutput()
+	if err != nil {
+		return fail("%s: %s", line, firstLine(strings.TrimSpace(orText(string(out), err.Error()))))
+	}
+	return nil
+}
+
+var dbEnvLine = regexp.MustCompile(`^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
+
+// parseDBEnv reads KEY=VALUE lines and skips whatever else a CLI prints around them.
+func parseDBEnv(out string) map[string]string {
+	env := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		if m := dbEnvLine.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			env[m[1]] = strings.Trim(strings.TrimSpace(m[2]), `"'`)
+		}
+	}
+	return env
+}
+
+// parseMigrationList reads `supabase migration list --local`, as the table or as
+// JSON: a migration with a local file and nothing applied is pending.
+func parseMigrationList(out string) []string {
+	var pending []string
+	if i := strings.Index(out, "{"); i >= 0 && strings.Contains(out, `"migrations"`) {
+		var doc struct {
+			Migrations []struct{ Local, Remote string } `json:"migrations"`
+		}
+		if json.Unmarshal([]byte(out[i:]), &doc) == nil {
+			for _, m := range doc.Migrations {
+				if m.Local != "" && m.Remote == "" {
+					pending = append(pending, m.Local)
+				}
+			}
+			return pending
+		}
+	}
+	for _, line := range strings.Split(out, "\n") {
+		cols := strings.Split(line, "|")
+		if len(cols) < 3 {
+			continue
+		}
+		local, remote := strings.TrimSpace(cols[0]), strings.TrimSpace(cols[1])
+		if local != "" && remote == "" && strings.Trim(local, "0123456789") == "" {
+			pending = append(pending, local)
+		}
+	}
+	return pending
+}
+
+// --- {db:KEY} ----------------------------------------------------------------
+
+var dbPlaceholder = regexp.MustCompile(`\{db(?::([A-Za-z0-9_-]*))?\}`)
+
+// dbRefs are the {db:KEY} keys the apps' lines (and, with repo, the repo's own) use.
+func (c RepoConfig) dbRefs(apps []App, repo bool) []string {
+	var texts []string
+	for _, app := range apps {
+		texts = append(texts, app.Dev, app.Stop)
+		texts = append(texts, app.Setup...)
+		texts = append(texts, app.Checks...)
+		for _, v := range app.Env {
+			texts = append(texts, v)
+		}
+	}
+	if repo {
+		texts = append(texts, c.Setup...)
+		texts = append(texts, c.Checks...)
+	}
+	if c.DB != nil {
+		texts = append(texts, c.DB.Seed...)
+		texts = append(texts, c.DB.Check...)
+	}
+	seen := map[string]bool{}
+	var refs []string
+	for _, text := range texts {
+		for _, m := range dbPlaceholder.FindAllStringSubmatch(text, -1) {
+			if !seen[m[1]] {
+				seen[m[1]] = true
+				refs = append(refs, m[1])
+			}
+		}
+	}
+	sort.Strings(refs)
+	return refs
+}
+
+// withDB fills {db:KEY} for what a command is about to run: from the driver's own
+// env output, and only while the database is up. It never falls back to another value.
+func (c RepoConfig) withDB(lane Lane, apps []App, repo bool) (RepoConfig, error) {
+	refs := c.dbRefs(apps, repo)
+	if len(refs) == 0 {
+		return c, nil
+	}
+	if c.DB == nil {
+		return c, fail("kitt.toml uses {db:%s} but has no [db] section", refs[0])
+	}
+	if c.DBErr != nil {
+		return c, c.DBErr
+	}
+	for _, ref := range refs {
+		if ref == "" {
+			return c, fail("{db} needs a key: {db:DB_URL}, {db:API_URL}, ... (kitt db status shows what the database gives)")
+		}
+	}
+	driver := dbDriverFor(*c.DB, lane)
+	if !driver.isUp() {
+		return c, fail("kitt.toml uses {db:%s} and the database is not up: run `kitt db up`", refs[0])
+	}
+	env, err := driver.env()
+	if err != nil {
+		return c, err
+	}
+	for _, ref := range refs {
+		if _, ok := env[ref]; !ok {
+			return c, fail("{db:%s} is not in the database's output; it gives: %s", ref, strings.Join(sortedKeys(env), ", "))
+		}
+	}
+	c.dbVals = env
+	return c, nil
+}
+
+// --- the effective environment of one app --------------------------------------
+
+// EnvEntry is one variable an app ends up with and where it came from.
+type EnvEntry struct {
+	Key, Value string
+	// Source is "lane" for what kitt.toml sets, else the file's path from the lane's root.
+	Source string
+	// Linked says the file is one of kitt.toml's `link` files: the main checkout's, shared by every lane.
+	Linked bool
+	// Host is the database host the value points at, "" when it is not an address.
+	Host string
+}
+
+// effectiveEnv is what one app's environment holds in a lane: linked files the app's
+// directory has, then its env_files, then the lane's own values ([app.env] with
+// {db:KEY} filled from cfg, and port_env), each later source winning. Files come
+// through read, so the function touches nothing.
+func effectiveEnv(cfg RepoConfig, app App, lane Lane, read func(rel string) (string, bool)) []EnvEntry {
+	entries := map[string]EnvEntry{}
+	apply := func(rel string, linked bool) {
+		content, ok := read(rel)
+		if !ok {
+			return
+		}
+		for key, value := range parseDBEnv(content) {
+			entries[key] = EnvEntry{Key: key, Value: value, Source: rel, Linked: linked, Host: dbHostOf(key, value)}
+		}
+	}
+	dir := path.Clean(filepath.ToSlash(app.Dir))
+	for _, link := range cfg.Link {
+		link = path.Clean(filepath.ToSlash(link))
+		if path.Dir(link) == dir {
+			apply(link, true)
+		}
+	}
+	linked := map[string]bool{}
+	for _, link := range cfg.Link {
+		linked[path.Clean(filepath.ToSlash(link))] = true
+	}
+	for _, name := range app.EnvFiles {
+		rel := path.Join(dir, filepath.ToSlash(name))
+		apply(rel, linked[rel])
+	}
+	for key, value := range laneEnv(cfg, app, lane) {
+		entries[key] = EnvEntry{Key: key, Value: value, Source: "lane", Host: dbHostOf(key, value)}
+	}
+	out := make([]EnvEntry, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// dbHostOf is the host a database variable points at, "" for any other variable.
+func dbHostOf(key, value string) string {
+	named := dbKey.MatchString(key)
+	if !named && !dbSchemes[schemeOf(value)] {
+		return ""
+	}
+	if hostKey(key) && bareHost.MatchString(value) {
+		host, _, _ := strings.Cut(value, ":")
+		return host
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
+func isLoopback(host string) bool {
+	switch host {
+	case "localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal":
+		return true
+	}
+	return false
+}

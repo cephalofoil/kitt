@@ -100,6 +100,19 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 		}
 	}
 
+	var selected []App
+	for _, app := range apps {
+		if only == "" || app.Name == only {
+			selected = append(selected, app)
+		}
+	}
+	var dbErr error
+	if cfg, dbErr = cfg.withDB(lane, selected, only == ""); dbErr != nil {
+		result.Failed = append(result.Failed, "database: "+dbErr.Error())
+		say("✗ %-8s %s\n", "database", dbErr)
+		return result, report.String()
+	}
+
 	for _, app := range apps {
 		if only != "" && app.Name != only {
 			continue

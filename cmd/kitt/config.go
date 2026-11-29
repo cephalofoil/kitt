@@ -41,12 +41,18 @@ type RepoConfig struct {
 	Emulator EmuCfg   `toml:"emulator"`
 	Proof    ProofCfg `toml:"proof"`
 	Stack    StackCfg `toml:"stack"`
-	Apps     []App    `toml:"app"`
+	// DB is the database the apps talk to; nil when kitt.toml has no [db].
+	DB   *DBCfg `toml:"db"`
+	Apps []App  `toml:"app"`
 
 	// Source says where the config came from: a kitt.toml path, or "detected".
 	Source string `toml:"-"`
 	// Notes are what an agent's draft was unsure about; they are written into the file as comments.
 	Notes []string `toml:"-"`
+	// DBErr is what is wrong with [db]; commands that need the database say it.
+	DBErr error `toml:"-"`
+	// dbVals are the database's own values, filled by withDB for {db:KEY}.
+	dbVals map[string]string
 }
 
 type AgentCfg struct {
@@ -155,8 +161,9 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 	}
 	candidates = append(candidates, filepath.Join(configDir(), "repos", filepath.Base(mainRoot)+".toml"))
 	for _, path := range candidates {
-		if _, err := toml.DecodeFile(path, &cfg); err == nil {
+		if meta, err := toml.DecodeFile(path, &cfg); err == nil {
 			cfg.Source = path
+			cfg.DBErr = checkDB(cfg.DB, meta)
 			break
 		}
 	}
@@ -236,9 +243,10 @@ func (a App) port(slot int) int {
 	return a.Port + slot*portStride
 }
 
-var placeholder = regexp.MustCompile(`\{(port|lane|slot|root|main|base)(?::([a-zA-Z0-9_-]+))?\}`)
+var placeholder = regexp.MustCompile(`\{(port|lane|slot|root|main|base|db)(?::([a-zA-Z0-9_-]+))?\}`)
 
-// expand fills {port}, {port:<app>}, {lane}, {slot}, {root}, {main} and {base} (origin/<base branch>).
+// expand fills {port}, {port:<app>}, {lane}, {slot}, {root}, {main}, {base} (origin/<base branch>)
+// and {db:KEY}, which only withDB's config has values for: anything else stays as written.
 func (c RepoConfig) expand(text string, app App, lane Lane) string {
 	return placeholder.ReplaceAllStringFunc(text, func(match string) string {
 		parts := placeholder.FindStringSubmatch(match)
@@ -263,6 +271,11 @@ func (c RepoConfig) expand(text string, app App, lane Lane) string {
 			return filepath.ToSlash(lane.Main)
 		case "base":
 			return "origin/" + c.Base
+		case "db":
+			if value, ok := c.dbVals[parts[2]]; ok {
+				return value
+			}
+			return match
 		}
 		return match
 	})

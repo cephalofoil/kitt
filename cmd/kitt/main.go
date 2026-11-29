@@ -43,6 +43,8 @@ const usage = `kitt — lanes for parallel work
   kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
         [--app a]                  one app's checks only; exits 1 when any check fails
+  kitt db up | down | status | seed [lane]  the database of [db] in kitt.toml: start it, stop it, say where it points,
+                                 what is pending and whether the seed is there, or run the seed lines
   kitt fork <slice> [--lane l]   a sub-worktree of the lane for one slice: branch <lane-branch>-<slice> from its tip,
         [--apps a,b] [--no-setup]  installed (hooks included) so commits run the repo's hooks; kitt rm removes it
   kitt proof begin [--wait 10m]  take the emulator (and the stack in single mode), load the lane's app
@@ -73,6 +75,10 @@ kitt.toml's [emulator], chooses.
 [stack] mode = "single" in kitt.toml runs one lane's servers at a time: focus and up take
 the stack over and stop the lane that had it; a proof or a claim holds it until released.
 
+[db] in kitt.toml names the database the apps use: kind "supabase" runs the Supabase CLI, kind "command" the
+repo's own lines. {db:KEY} in an app's env or lines is filled from the database's own output, and fails
+with "run kitt db up" while it is down.
+
 A lane is named by its name, <repo>/<name>, its issue number or ticket, or nothing at all
 inside its directory.
 
@@ -97,7 +103,7 @@ func main() {
 		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
-		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork,
+		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 	}
 	command, ok := commands[args[0]]

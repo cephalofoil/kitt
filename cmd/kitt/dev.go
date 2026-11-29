@@ -284,6 +284,17 @@ func upApps(lane Lane, only []string, printOnly, force bool) (lines, restarted [
 		return false
 	}
 
+	// {db:KEY} needs the database up; say so before the stack is taken from anyone.
+	var running []App
+	for _, app := range cfg.Apps {
+		if app.Dev != "" && wanted(app) {
+			running = append(running, app)
+		}
+	}
+	if cfg, err = cfg.withDB(lane, running, false); err != nil {
+		return nil, nil, err
+	}
+
 	if cfg.Stack.single() && !printOnly {
 		// One lane's stack at a time: this lane takes it, the one before stops.
 		if err := needsHerdr(cfg); err != nil {

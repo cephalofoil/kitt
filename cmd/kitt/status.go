@@ -59,6 +59,9 @@ func cmdStatus(args []string) error {
 		fmt.Printf("emulator  free\n")
 	}
 
+	if cfg.DB != nil {
+		fmt.Printf("db        [db] %s: kitt db status\n", cfg.DB.Kind)
+	}
 	targets := dbTargets(lane, cfg)
 	if len(targets) == 0 {
 		fmt.Println("database  no database address in the lane's env files")

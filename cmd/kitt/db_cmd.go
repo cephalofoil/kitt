@@ -1,0 +1,161 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+// cmdDB is `kitt db up | down | status | seed [lane]`.
+func cmdDB(args []string) error {
+	if len(args) == 0 {
+		return fail("kitt db up | down | status | seed [lane]")
+	}
+	sub, rest := args[0], args[1:]
+	switch sub {
+	case "up", "down", "status", "seed":
+	default:
+		return fail("kitt db %s is not a command: up, down, status or seed", sub)
+	}
+	rest, _ = flags(rest)
+	lane, err := findLane(strings.Join(rest, ""))
+	if err != nil {
+		return err
+	}
+	cfg := loadRepoConfig(lane.Main, lane.Path)
+	if err := cfg.dbReady(); err != nil {
+		return err
+	}
+	lines, err := runDB(sub, cfg, lane, dbDriverFor(*cfg.DB, lane), runCheckLine)
+	for _, line := range lines {
+		fmt.Println(line)
+	}
+	return err
+}
+
+// dbReady is the error a command gives when kitt.toml has no usable [db].
+func (c RepoConfig) dbReady() error {
+	if c.DB == nil {
+		return fail("kitt.toml has no [db] section: add one, see the Database section of kitt's README")
+	}
+	return c.DBErr
+}
+
+func runCheckLine(dir, line string) error {
+	out, err := shell(dir, line).CombinedOutput()
+	if err != nil {
+		return fail("%s", firstLine(strings.TrimSpace(orText(string(out), err.Error()))))
+	}
+	return nil
+}
+
+// runDB is one `kitt db` subcommand over a driver: what it prints and whether it failed.
+func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) ([]string, error) {
+	switch sub {
+	case "up":
+		if d.isUp() {
+			return []string{"database  already up"}, nil
+		}
+		if err := d.up(); err != nil {
+			return nil, err
+		}
+		return []string{"database  up"}, nil
+	case "down":
+		if err := d.down(); err != nil {
+			return nil, err
+		}
+		return []string{"database  stopped"}, nil
+	case "seed":
+		if !d.isUp() {
+			return nil, fail("the database is not up: run `kitt db up` first")
+		}
+		if len(cfg.DB.Seed) == 0 {
+			return nil, fail("[db] has no `seed` lines: nothing to run")
+		}
+		cfg, err := cfg.withDB(lane, nil, false)
+		if err != nil {
+			return nil, err
+		}
+		var lines []string
+		for _, line := range cfg.DB.Seed {
+			line = cfg.expand(line, App{}, lane)
+			if err := runLine(lane.Path, line); err != nil {
+				return lines, fail("seed failed: %s: %s", line, err)
+			}
+			lines = append(lines, "seeded    "+line)
+		}
+		return lines, nil
+	}
+	return dbStatusLines(cfg, lane, d, runLine), nil
+}
+
+// dbStatusLines is `kitt db status`: one fact per line.
+func dbStatusLines(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) []string {
+	lines := []string{"kind      " + cfg.DB.Kind}
+	if !d.isUp() {
+		down := "not known: the database is down (kitt db up)"
+		return append(lines, "target    "+down, "up        no", "pending   "+down, "seed      "+down)
+	}
+	env, err := d.env()
+	if err != nil {
+		lines = append(lines, "target    not known: "+err.Error())
+	} else {
+		lines = append(lines, "target    "+dbTarget(*cfg.DB, env))
+	}
+	lines = append(lines, "up        yes")
+
+	names, known, err := d.pending()
+	switch {
+	case err != nil:
+		lines = append(lines, "pending   not known: "+err.Error())
+	case !known:
+		lines = append(lines, "pending   not reported by this driver")
+	case len(names) == 0:
+		lines = append(lines, "pending   none")
+	default:
+		lines = append(lines, fmt.Sprintf("pending   %d: %s", len(names), strings.Join(names, ", ")))
+	}
+
+	if len(cfg.DB.Check) == 0 {
+		return append(lines, "seed      no `check` line in [db]")
+	}
+	checked, err := cfg.withDB(lane, nil, false)
+	if err != nil {
+		return append(lines, "seed      not known: "+err.Error())
+	}
+	for _, line := range cfg.DB.Check {
+		line = checked.expand(line, App{}, lane)
+		if err := runLine(lane.Path, line); err != nil {
+			return append(lines, "seed      missing: "+line+": "+err.Error())
+		}
+	}
+	return append(lines, "seed      present")
+}
+
+// dbTarget says where the driver's output points: local or hosted, the host and the project ref.
+func dbTarget(cfg DBCfg, env map[string]string) string {
+	for _, key := range append([]string{"DB_URL", "API_URL"}, sortedKeys(env)...) {
+		value, ok := env[key]
+		if !ok {
+			continue
+		}
+		host := dbHostOf(key, value)
+		if host == "" && schemeOf(value) != "" {
+			host = describeHostOnly(value)
+		}
+		if host == "" {
+			continue
+		}
+		where := "hosted"
+		if isLoopback(host) {
+			where = "local"
+		}
+		return where + "  " + describeDB(value)
+	}
+	return "not known: the database's output has no address"
+}
+
+func describeHostOnly(value string) string {
+	desc := describeDB(value)
+	host, _, _ := strings.Cut(desc, " ")
+	return host
+}

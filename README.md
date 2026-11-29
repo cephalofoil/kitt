@@ -220,6 +220,52 @@ A fork is for an implementer agent that must commit with the repo's hooks. It is
 
 Until a repo has its own `kitt.toml` on its base branch, a copy at `<kitt home>/repos/<repo folder>.toml` stands in; the repo's file wins once it exists.
 
+## Database
+
+A repo whose apps need a database says so in `[db]`. kitt then starts, stops and asks it the same way in every repo, and hands its addresses and keys to the apps without anyone copying them.
+
+```toml
+[db]
+kind = "supabase"            # supabase | command
+dir = "."                    # where the database project lives, from the lane's root
+seed = ["make seed"]         # run from the lane's root by kitt db seed
+check = ["make seeded"]      # exits 0 when the seed is there; kitt db status runs it
+# hosted = ["*.example.com"] # hosts that mean a database kitt did not start (kept for the hosted guard)
+
+[[app]]
+name = "api"
+[app.env]
+DATABASE_URL = "{db:DB_URL}"
+```
+
+Two kinds:
+
+- `supabase` runs the Supabase CLI in `dir`: `supabase start`, `supabase stop`, `supabase status -o env` for the values, `supabase migration list --local` for the migrations the database has not applied. `hosted` defaults to `*.supabase.co` and `*.pooler.supabase.com`.
+- `command` runs the repo's own lines, for a Compose Postgres or anything else, from `dir`:
+
+```toml
+[db]
+kind = "command"
+dir = "infra"
+up = "docker compose up -d db"
+down = "docker compose stop db"
+status = "docker compose exec db pg_isready"   # exits 0 when the database is up
+env = "./print-env.sh"                          # prints KEY=VALUE lines, for {db:KEY}
+```
+
+`up`, `down` and `status` are required; `env` only where something uses `{db:KEY}`. A key kitt does not know, a `kind` that is missing, or a `command` section without its lines is an error that names it. `up`, `down`, `status` and `env` are not allowed under `kind = "supabase"`.
+
+`{db:KEY}` works wherever `{port:<app>}` does: `[app.env]`, `env_out`, an app's `dev`, `setup` and `checks`, the repo's `checks`, and the `seed` and `check` lines. It is filled from the database's own output (for Supabase `API_URL`, `DB_URL`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `PUBLISHABLE_KEY` and the rest of `supabase status -o env`), and only while the database is up. While it is down, `kitt up`, `kitt phone` and `kitt check` stop with "run `kitt db up`" before they start anything; kitt never falls back to another value.
+
+```
+kitt db up [lane]       # start the database; says so when it is up already
+kitt db down [lane]     # stop it
+kitt db status [lane]   # kind, target, up or not, pending migrations, seed check: one fact per line
+kitt db seed [lane]     # run the seed lines; refuses while the database is down
+```
+
+`kitt db status` says whether the address the database gives is local or hosted, its host and, for Supabase, the project ref (never a password or a key), the migrations of this lane it has not applied (a `command` database does not report them), and whether the `check` lines pass. `kitt status` points to it with one line when `[db]` exists.
+
 ## Proof
 
 ```
