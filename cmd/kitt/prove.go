@@ -176,14 +176,6 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 	return nil
 }
 
-func lastLines(text string, n int) string {
-	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(text, "\r", "")), "\n")
-	if len(lines) > n {
-		lines = lines[len(lines)-n:]
-	}
-	return strings.TrimSpace(strings.Join(lines, "\n"))
-}
-
 // runJourney runs the journey's line from the lane's root with its env. An interrupt
 // goes on to the command, and the proof is ended by the caller all the same.
 func runJourney(out io.Writer, lane Lane, cfg RepoConfig, j Journey) (string, error) {
