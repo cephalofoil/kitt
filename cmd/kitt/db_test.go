@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -15,7 +16,18 @@ func TestMain(m *testing.M) {
 	dbDriverFor = func(DBCfg, Lane) dbDriver {
 		panic("a test asked for the real database driver: install a fake with useFake")
 	}
+	// Nor may one reach Linear: a request to its real host is a bug, a test server is fine.
+	linearTransport = guardedTransport{http.DefaultTransport}
 	os.Exit(m.Run())
+}
+
+type guardedTransport struct{ next http.RoundTripper }
+
+func (g guardedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasSuffix(r.URL.Hostname(), "linear.app") {
+		panic("a test reached Linear's real API: point linearEndpoint at an httptest server")
+	}
+	return g.next.RoundTrip(r)
 }
 
 func configFrom(t *testing.T, toml string) RepoConfig {

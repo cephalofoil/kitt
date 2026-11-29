@@ -44,7 +44,9 @@ type RepoConfig struct {
 	// DB is the database the apps talk to; nil when kitt.toml has no [db].
 	DB     *DBCfg    `toml:"db"`
 	Doctor DoctorCfg `toml:"doctor"`
-	Apps   []App     `toml:"app"`
+	// Tracker is where the repo's issues live; github unless [tracker] says linear.
+	Tracker TrackerCfg `toml:"tracker"`
+	Apps    []App      `toml:"app"`
 
 	// Source says where the config came from: a kitt.toml path, or "detected".
 	Source string `toml:"-"`
@@ -52,6 +54,8 @@ type RepoConfig struct {
 	Notes []string `toml:"-"`
 	// DBErr is what is wrong with [db]; commands that need the database say it.
 	DBErr error `toml:"-"`
+	// TrackerErr is what is wrong with [tracker]; commands that need the tracker say it.
+	TrackerErr error `toml:"-"`
 	// dbVals are the database's own values, filled by withDB for {db:KEY}.
 	dbVals map[string]string
 }
@@ -165,10 +169,14 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 		if meta, err := toml.DecodeFile(path, &cfg); err == nil {
 			cfg.Source = path
 			cfg.DBErr = checkDB(cfg.DB, meta)
+			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 			break
 		}
 	}
 
+	if cfg.Tracker.Kind == "" {
+		cfg.Tracker.Kind = "github"
+	}
 	if cfg.Name == "" {
 		cfg.Name = filepath.Base(mainRoot)
 	}

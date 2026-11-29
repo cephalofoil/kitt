@@ -361,8 +361,37 @@ func cmdNew(args []string) error {
 	if opts["prompt-env"] != "" {
 		prompt = os.Getenv(opts["prompt-env"])
 	}
+	// With a Linear tracker the ticket is looked up: its branch name, its brief, its state.
+	var ticket *Issue
+	var tr tracker
+	if ticketID.MatchString(rest[0]) && (cfg.Tracker.linear() || cfg.TrackerErr != nil) {
+		if cfg.TrackerErr != nil {
+			return cfg.TrackerErr
+		}
+		var err error
+		if tr, err = trackerFor(cfg, repo.Path); err != nil {
+			return err
+		}
+		found, err := tr.issue(rest[0])
+		if err != nil {
+			return fail("%s: %v", rest[0], err)
+		}
+		ticket = &found
+	}
+	// The ticket's brief is what the agent is told, unless a prompt was given. It is kept
+	// on the lane either way, so `kitt agent` can hand it over later.
+	stored := prompt
+	if ticket != nil && prompt == "" {
+		stored = ticketPrompt(cfg, *ticket)
+		if opts["no-agent"] == "" && opts["blank"] == "" {
+			prompt = stored
+		}
+	}
 	// A branch given from outside (Linear's name for the ticket) replaces branch_prefix + name.
 	branch := opts["branch"]
+	if branch == "" && ticket != nil {
+		branch = ticket.Branch
+	}
 	if branch != "" {
 		if _, err := run(repo.Path, "git", "check-ref-format", "--branch", branch); err != nil {
 			return fail("%q is not a usable branch name", branch)
@@ -415,7 +444,7 @@ func cmdNew(args []string) error {
 			return fail("%s has no app named %q", repo.Name, name)
 		}
 	}
-	entry := LaneState{Repo: repo.Name, Created: time.Now(), Apps: apps, Prompt: prompt, AgentKind: opts["with"]}
+	entry := LaneState{Repo: repo.Name, Created: time.Now(), Apps: apps, Prompt: stored, AgentKind: opts["with"]}
 	name := slug(strings.Join(rest, " "), 40)
 	if isNumber(rest[0]) {
 		var issue struct {
@@ -430,6 +459,8 @@ func cmdNew(args []string) error {
 		entry.Issue, _ = strconv.Atoi(rest[0])
 		entry.Title, entry.URL = issue.Title, issue.URL
 		name = rest[0] + "-" + slug(issue.Title, 32)
+	} else if ticket != nil {
+		entry.Ticket, entry.Title, entry.URL = ticket.Ticket, ticket.Title, ticket.URL
 	} else if isTicket(rest[0], branch != "" || opts["prompt-env"] != "") {
 		entry.Ticket = rest[0]
 	}
@@ -516,6 +547,14 @@ func cmdNew(args []string) error {
 	lane := Lane{Repo: repo.Name, Main: repo.Path, Path: path, Name: name, Branch: branch, Slot: entry.Slot, Managed: true, State: &entry}
 
 	fmt.Printf("lane %s  slot %d  %s\n  %s\n", name, lane.Slot, branch, path)
+	if ticket != nil && ticket.State != cfg.Tracker.Started {
+		// The lane stands whether or not the tracker takes the move.
+		if err := tr.setState(ticket.Ticket, cfg.Tracker.Started); err != nil {
+			fmt.Printf("  tracker  warning: %s was not moved to %q: %v\n", ticket.Ticket, cfg.Tracker.Started, err)
+		} else {
+			fmt.Printf("  tracker  %s moved to %q\n", ticket.Ticket, cfg.Tracker.Started)
+		}
+	}
 	linkFiles(lane, cfg, os.Stdout)
 
 	// A lane made for an issue is made to be worked on: the agent starts unless told not to.
@@ -683,7 +722,33 @@ func agentPrompt(lane Lane, cfg RepoConfig, prompt string) string {
 	if prompt == "" {
 		prompt = issuePrompt
 	}
-	return strings.NewReplacer("{issue}", strconv.Itoa(lane.State.Issue), "{title}", lane.State.Title, "{url}", lane.State.URL).Replace(prompt)
+	return fillPrompt(prompt, strconv.Itoa(lane.State.Issue), lane.State.Title, lane.State.URL, "")
+}
+
+// fillPrompt puts an issue into a prompt template: {issue} and {ticket} are its id.
+func fillPrompt(template, id, title, url, description string) string {
+	return strings.NewReplacer("{issue}", id, "{ticket}", id, "{title}", title, "{url}", url, "{description}", description).Replace(template)
+}
+
+const ticketPromptTail = "This checkout is a kitt lane: `kitt env` prints its ports. The goal is a pull request that is ready to be merged, " +
+	"with the change seen working in the app. Build it, run `kitt check` and fix what fails, commit. " +
+	"Then prove it in the running app: `kitt proof begin`, `kitt proof shot <label>` for each state worth showing, " +
+	"`kitt proof end --pass` (or `--fail --note` and back to work). A change no app shows needs no proof: say so. " +
+	"After the proof, push and open the pull request with `gh pr create`: its body names the issue ({ticket}) " +
+	"and says what the proof shows. Do not merge it. Where the issue leaves open what to build, ask before building on a guess."
+
+// ticketPrompt is the brief an agent gets for a tracker's issue: [agent] prompt
+// as a template, else its title, URL and description.
+func ticketPrompt(cfg RepoConfig, issue Issue) string {
+	template := cfg.Agent.Prompt
+	description := strings.TrimSpace(issue.Body)
+	if template == "" {
+		if description == "" {
+			description = "(the issue has no description)"
+		}
+		template = "Work on {ticket}: {title}\n{url}\n\n{description}\n\n" + ticketPromptTail
+	}
+	return fillPrompt(template, issue.Ticket, issue.Title, issue.URL, description)
 }
 
 // promptAgent hands the agent in a pane its prompt; with none it is left blank.

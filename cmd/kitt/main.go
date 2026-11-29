@@ -25,7 +25,8 @@ const usage = `kitt — lanes for parallel work
   kitt pr <number>               check an open pull request out as a lane, to look at it before the merge
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
-  kitt backlog [--repo r] [--json]  the repo's open issues, and which of them has a lane
+  kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
+  kitt tracker [login] [--repo r]  the repo's tracker and where its token comes from; login keeps a Linear API key (read without echo, mode 0600)
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator
         [--blank | --agent | --prompt t | --new-agent]  with a blank agent, one on its issue, one told t, or one more
         [--no-up | --restart] [--force] [--hosted]  without the servers · with them stopped and started again · past another lane's hold
@@ -85,6 +86,11 @@ with "run kitt db up" while it is down. With follow = "stack" (the default in si
 lane's migrations and seed whenever a lane takes the stack, after a one-time data dump; a proof begin resets it too (--keep-db). With [db], up, focus, claim, proof begin, phone and new --up refuse
 an app whose database variable points past this machine (naming it) unless --hosted; db seed likewise.
 
+[tracker] in kitt.toml picks where issues live: kind "github" (the default, through gh) or "linear" with team, ready ("Todo")
+and started ("In Progress"). With Linear, new ENG-123 uses the issue's branch name, starts the agent on its title, URL and
+description, and moves it to started; backlog lists the issues in ready. The key is LINEAR_API_KEY or kitt tracker login,
+never kitt.toml.
+
 A lane is named by its name, <repo>/<name>, its issue number or ticket, or nothing at all
 inside its directory.
 
@@ -110,7 +116,7 @@ func main() {
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
-		"herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
+		"tracker": cmdTracker, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 	}
 	command, ok := commands[args[0]]
 	if !ok {

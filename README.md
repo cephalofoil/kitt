@@ -103,6 +103,28 @@ The dashboard opens with the kitt wordmark and, beside it, three facts: how many
 
 The tube is drawn with Unicode sextants (U+1FB00 and up). A font without them shows boxes there; the wordmark uses only block elements and draws everywhere.
 
+## Trackers
+
+Issues live in GitHub by default: `kitt new 412` and `kitt backlog` read them through `gh`, as ever. A repo whose issues are in Linear says so in `kitt.toml`:
+
+```toml
+[tracker]
+kind = "linear"        # "github" (default) | "linear"
+team = "ENG"           # Linear's team key
+ready = "Todo"         # the state `kitt backlog` lists (default "Todo")
+started = "In Progress"  # the state `kitt new` moves an issue to (default "In Progress")
+```
+
+An unknown key, an unknown kind or a Linear tracker without `team` is an error that names the problem.
+
+**The token.** `LINEAR_API_KEY` in the environment, else a file in kitt's own folder (`linear-key`, mode 0600) that `kitt tracker login` writes from a key you type without echo (or pipe in). Never `kitt.toml` or any file of the repo. `kitt tracker` says which tracker the repo uses and where the token comes from, never the token; a missing token's error says how to set it, and kitt scrubs the key from everything it prints.
+
+**`kitt new ENG-123`** looks the issue up, makes the lane on its Linear branch name (`--branch` wins), names the lane by the ticket, starts the agent on a brief built from the issue's title, URL and description, and moves the issue to `started`. A move Linear refuses is a warning; the lane stays. With `--no-agent` it still uses the branch name and moves the state. `[agent] prompt` is the brief's template: `{ticket}` (also `{issue}`), `{title}`, `{url}` and `{description}` are filled. The brief is kept on the lane, so `kitt agent` can hand it over again.
+
+**`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` shows the same issues and starts a lane on one.
+
+`kitt-linear` (below) is Linear's own button: it hands the issue to `kitt new` with Linear's branch name and prompt, and needs no token. The tracker is kitt asking Linear itself, from the terminal or the dashboard, and moving the issue as well.
+
 ## From Linear
 
 Linear's **Work on issue → Custom script** hands an issue to kitt: a lane on Linear's branch name, an agent started on Linear's prompt, the lane's workspace shown in herdr. Opened a second time, the issue goes back to its lane; a branch that exists only on origin is checked out, not started anew.

@@ -28,6 +28,27 @@ type Issue struct {
 	Created   time.Time `json:"created"`
 	Updated   time.Time `json:"updated"`
 	Comments  int       `json:"comments"`
+	// Ticket, Branch and State are a tracker's own: Linear's ENG-123 (Number is 0 then),
+	// the branch name it gives the issue, and the state it is in.
+	Ticket string `json:"ticket,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	State  string `json:"state,omitempty"`
+}
+
+// label is how an issue is named to read: #412, or the ticket ENG-123.
+func (i Issue) label() string {
+	if i.Ticket != "" {
+		return i.Ticket
+	}
+	return fmt.Sprintf("#%d", i.Number)
+}
+
+// arg is what `kitt new` takes for the issue.
+func (i Issue) arg() string {
+	if i.Ticket != "" {
+		return i.Ticket
+	}
+	return fmt.Sprint(i.Number)
 }
 
 type issueCache struct {
@@ -48,6 +69,24 @@ func issuesOf(repoPath string, maxAge time.Duration) ([]Issue, error) {
 	if cached, ok := issueByDir[repoPath]; ok && time.Since(cached.at) < maxAge {
 		return cached.issues, nil
 	}
+	cfg := loadRepoConfig(repoPath, "")
+	if cfg.TrackerErr != nil {
+		return nil, cfg.TrackerErr
+	}
+	tr, err := trackerFor(cfg, repoPath)
+	if err != nil {
+		return nil, err
+	}
+	issues, err := tr.list(cfg.Tracker.Ready)
+	if err != nil {
+		return nil, err
+	}
+	issueByDir[repoPath] = issueCache{at: time.Now(), issues: issues}
+	return issues, nil
+}
+
+// ghOpenIssues reads a repo's open GitHub issues, newest first.
+func ghOpenIssues(repoPath string) ([]Issue, error) {
 	out, err := runTimeout(repoPath, 40*time.Second, "gh", "issue", "list", "--state", "open", "--limit", "200",
 		"--json", "number,title,body,url,author,labels,assignees,milestone,createdAt,updatedAt,comments")
 	if err != nil {
@@ -92,20 +131,49 @@ func issuesOf(repoPath string, maxAge time.Duration) ([]Issue, error) {
 		}
 		issues = append(issues, issue)
 	}
-	issueByDir[repoPath] = issueCache{at: time.Now(), issues: issues}
 	return issues, nil
 }
 
 // matches says whether an issue has every word of a filter in its number,
 // title, labels, author or milestone.
 func (i Issue) matches(filter string) bool {
-	text := strings.ToLower(fmt.Sprintf("#%d %s %s %s %s", i.Number, i.Title, strings.Join(i.Labels, " "), i.Author, i.Milestone))
+	text := strings.ToLower(fmt.Sprintf("%s %s %s %s %s", i.label(), i.Title, strings.Join(i.Labels, " "), i.Author, i.Milestone))
 	for _, word := range strings.Fields(strings.ToLower(filter)) {
 		if !strings.Contains(text, word) {
 			return false
 		}
 	}
 	return true
+}
+
+// backlogText is the backlog as lines: a GitHub issue by number, a tracker's by
+// ticket with its URL. lanes maps an issue's arg to the lane it is worked in.
+func backlogText(issues []Issue, lanes map[string]string) string {
+	var b strings.Builder
+	for _, issue := range issues {
+		var line string
+		if issue.Ticket != "" {
+			line = fmt.Sprintf("%-9s %s %-4s %s", issue.Ticket, cut(issue.Title, 60), ago(issue.Updated), strings.Join(issue.Labels, ","))
+		} else {
+			line = fmt.Sprintf("#%-5d %s %-4s %s", issue.Number, cut(issue.Title, 60), ago(issue.Updated), strings.Join(issue.Labels, ","))
+		}
+		if name := lanes[issue.arg()]; name != "" {
+			line += "  lane " + name
+		}
+		if issue.Ticket != "" && issue.URL != "" {
+			line += "  " + issue.URL
+		}
+		b.WriteString(strings.TrimRight(line, " ") + "\n")
+	}
+	return b.String()
+}
+
+func backlogJSON(issues []Issue) string {
+	if issues == nil {
+		issues = []Issue{}
+	}
+	out, _ := json.MarshalIndent(issues, "", "  ")
+	return string(out)
 }
 
 func cmdBacklog(args []string) error {
@@ -118,24 +186,23 @@ func cmdBacklog(args []string) error {
 	if err != nil {
 		return err
 	}
-	lanes := map[int]string{}
+	lanes := map[string]string{}
 	for _, lane := range allLanes() {
-		if lane.Repo == repo.Name && lane.State != nil && lane.State.Issue > 0 {
-			lanes[lane.State.Issue] = lane.Name
+		if lane.Repo != repo.Name || lane.State == nil {
+			continue
+		}
+		if lane.State.Issue > 0 {
+			lanes[fmt.Sprint(lane.State.Issue)] = lane.Name
+		}
+		if lane.State.Ticket != "" {
+			lanes[strings.ToUpper(lane.State.Ticket)] = lane.Name
 		}
 	}
 	if opts["json"] != "" {
-		out, _ := json.MarshalIndent(issues, "", "  ")
-		fmt.Println(string(out))
+		fmt.Println(backlogJSON(issues))
 		return nil
 	}
-	for _, issue := range issues {
-		line := fmt.Sprintf("#%-5d %s %-4s %s", issue.Number, cut(issue.Title, 60), ago(issue.Updated), strings.Join(issue.Labels, ","))
-		if name := lanes[issue.Number]; name != "" {
-			line += "  lane " + name
-		}
-		fmt.Println(strings.TrimRight(line, " "))
-	}
+	fmt.Print(backlogText(issues, lanes))
 	return nil
 }
 
@@ -212,9 +279,10 @@ func (d dash) shownIssues() []Issue {
 }
 
 // laneOfIssue is the lane a repo's issue is worked on in, if it has one.
-func (d dash) laneOfIssue(repo string, number int) *LaneView {
+func (d dash) laneOfIssue(repo string, issue Issue) *LaneView {
 	for i, row := range d.rows {
-		if row.Managed && row.Repo == repo && row.State != nil && row.State.Issue == number {
+		if row.Managed && row.Repo == repo && row.State != nil &&
+			((issue.Ticket == "" && row.State.Issue == issue.Number) || (issue.Ticket != "" && strings.EqualFold(row.State.Ticket, issue.Ticket))) {
 			return &d.rows[i]
 		}
 	}
@@ -299,13 +367,17 @@ func (d dash) backlogKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if err != nil {
 				return d, nil
 			}
-			number := fmt.Sprint(shown[b.cursor].Number)
-			d.busy = "browser → issue #" + number
+			picked := shown[b.cursor]
+			d.busy = "browser → issue " + picked.label()
 			return d, func() tea.Msg {
-				if _, err := run(repo.Path, "gh", "issue", "view", number, "--web"); err != nil {
+				if picked.Ticket != "" {
+					if err := openFile(picked.URL); err != nil {
+						return doneMsg(err.Error())
+					}
+				} else if _, err := run(repo.Path, "gh", "issue", "view", picked.arg(), "--web"); err != nil {
 					return doneMsg(err.Error())
 				}
-				return doneMsg("opened issue #" + number)
+				return doneMsg("opened issue " + picked.label())
 			}
 		}
 	case "enter":
@@ -314,7 +386,7 @@ func (d dash) backlogKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		issue := shown[b.cursor]
 		// An issue that has a lane is gone into; one without gets its lane made.
-		if row := d.laneOfIssue(b.repo, issue.Number); row != nil {
+		if row := d.laneOfIssue(b.repo, issue); row != nil {
 			d.mode, d.pending, d.title = "how", row.Name, "open "
 			cfg := loadRepoConfig(row.Main, row.Path)
 			list, chosen := laneOpenings(*row, cfg, blockingLease(row.Repo, row.key()))
@@ -322,8 +394,8 @@ func (d dash) backlogKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return d, nil
 		}
 		d.mode, d.title = "how", "new lane "
-		d.pending = strings.TrimSpace(cut(fmt.Sprintf("#%d %s", issue.Number, issue.Title), 56))
-		list, chosen := newOpenings(fmt.Sprint(issue.Number), b.repo, blockingLease(b.repo, ""))
+		d.pending = strings.TrimSpace(cut(issue.label()+" "+issue.Title, 56))
+		list, chosen := newOpeningsFor(issue.arg(), b.repo, blockingLease(b.repo, ""), issue.Ticket != "")
 		d.how(list, chosen, repoUsualKind(b.repo))
 	}
 	return d, nil
@@ -364,7 +436,7 @@ func issueLines(issue Issue, width int) []string {
 	}
 	plain := lipgloss.NewStyle()
 
-	lines := wrap(fmt.Sprintf("#%d %s", issue.Number, issue.Title), bold)
+	lines := wrap(issue.label()+" "+issue.Title, bold)
 	facts := []string{"by " + issue.Author, "opened " + ago(issue.Created) + " ago", "updated " + ago(issue.Updated) + " ago"}
 	if issue.Comments == 1 {
 		facts = append(facts, "1 comment")
@@ -432,8 +504,12 @@ func (d dash) backlogView(width int) string {
 	var list []string
 	first := min(max(0, len(shown)-listH), max(0, b.cursor-listH/2))
 	const ageW, laneW = 4, 6
+	numW := 7
+	for _, issue := range shown {
+		numW = max(numW, len([]rune(issue.label()))+1)
+	}
 	labelW := min(14, max(0, listW-50))
-	titleW := max(10, listW-(2+7+ageW+laneW+labelW+3))
+	titleW := max(10, listW-(2+numW+ageW+laneW+labelW+3))
 	for i := first; i < len(shown) && i < first+listH; i++ {
 		issue := shown[i]
 		pointer, number := "  ", cut(fmt.Sprintf("#%d", issue.Number), 7)
@@ -442,7 +518,7 @@ func (d dash) backlogView(width int) string {
 			pointer, number, title = accent.Render("▸ "), bold.Render(number), bold.Render(title)
 		}
 		lane := cut("", laneW)
-		if d.laneOfIssue(b.repo, issue.Number) != nil {
+		if d.laneOfIssue(b.repo, issue) != nil {
 			lane = green.Render(cut("◆ lane", laneW))
 		}
 		line := pointer + number + title + " "
