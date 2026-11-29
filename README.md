@@ -213,13 +213,13 @@ note = "the week as the athlete sees it"                          # what it show
 APP_USER = "athlete-{slot}@example.com"                            # values may use placeholders
 ```
 
-`run` is a command line run from the lane's root; `{lane}`, `{slot}`, `{port}`, `{db:KEY}` and the rest are filled, and `{shots}` is a fresh, empty directory in kitt's own folder (not the repo) for the PNGs the journey writes. A key kitt does not know, a missing `name` or `run`, or a name used twice is an error.
+`run` is a command line run from the lane's root; `{lane}`, `{slot}`, `{port}`, `{db:KEY}` and the rest are filled, and `{shots}` is a fresh, empty directory in kitt's own folder (not the repo) for the PNGs the journey writes. It is removed after a pass; after a failure it stays, and the failure message names it, so the journey's own failure screenshots and logs can be read. A key kitt does not know, a missing `name` or `run`, or a name used twice is an error.
 
 `kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]`:
 
 1. `kitt proof begin` runs as it does by hand, so its rules apply: the hosted guard, the database reset to the lane's seeded state unless `--keep-db`, the hard lease and the emulator.
 2. The journey runs with its `env`. Its output is scrubbed of database values.
-3. Every PNG in `{shots}` goes into the proof in name order, then one `proof shot` labelled "<journey>: final screen" (when the lane has an app on the emulator).
+3. Every PNG under `{shots}`, subfolders included (Maestro writes `<date>/<flow>/screenshots/`), goes into the proof, ordered by its path relative to `{shots}` and labelled by its file name, then one `proof shot` labelled "<journey>: final screen" (when the lane has an app on the emulator).
 4. `kitt proof end`: pass when the command exited 0, fail otherwise, the note being the journey's `note` and the last lines of its output. The proof always ends, so the emulator and the stack are released also when the journey fails, cannot start, or is interrupted; `kitt prove` exits 1 on a fail.
 
 **Posting.** A lane with a ticket gets the proof posted through its tracker, unless `--no-post`. With Linear, each shot is uploaded (`fileUpload`, then a PUT to the address Linear returns, without the API key) and one comment carries the verdict, journey, note, age and the images inline. With GitHub, the comment has the verdict and note and says the images stay local. A posting failure warns and leaves the proof as it is. Neither the key nor an upload address's signed query string is ever printed. A lane with no ticket or issue posts nothing.

@@ -363,3 +363,57 @@ func TestProveGitHubCommentsVerdictAndNoteAndSaysImagesStayLocal(t *testing.T) {
 		t.Errorf("GitHub gets no images:\n%s", body)
 	}
 }
+
+const nestedShots = `[[journey]]
+name = "plan-week"
+run = "A={shots}/2026-11-29_100000/flow/screenshots; B={shots}/2026-11-29_110000/flow/screenshots; mkdir -p $B $A; printf 3 > $B/step-001-again.png; printf 2 > $A/step-011-mid.png; printf 1 > $A/step-001-early.png; printf x > $A/log.txt; echo {shots} > where.txt"
+`
+
+func TestProveCollectsPNGsFromNestedFoldersInPathOrder(t *testing.T) {
+	lane, _ := proveWorld(t, nestedShots)
+	if err := proveLane(&bytes.Buffer{}, lane, "plan-week", map[string]string{"no-post": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	p := proofOfLane(lane)
+	entries, _ := os.ReadDir(p.Dir)
+	var names []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".png") {
+			names = append(names, e.Name())
+		}
+	}
+	want := []string{"01-step-001-early.png", "02-step-011-mid.png", "03-step-001-again.png", "04-plan-week-final-screen.png"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatalf("shots %v, want %v: the dated folders keep their order, labels are the file names", names, want)
+	}
+	if data, _ := os.ReadFile(filepath.Join(p.Dir, "03-step-001-again.png")); string(data) != "3" {
+		t.Fatalf("holds %q", data)
+	}
+	where, _ := os.ReadFile(filepath.Join(lane.Path, "where.txt"))
+	if dir := strings.TrimSpace(string(where)); exists(dir) {
+		t.Fatalf("after a pass {shots} is removed: %s", dir)
+	}
+}
+
+func TestProveKeepsTheShotsDirectoryOfAFailedJourneyAndNamesIt(t *testing.T) {
+	lane, _ := proveWorld(t, strings.Replace(nestedShots, `echo {shots} > where.txt"`, `echo {shots} > where.txt; exit 1"`, 1))
+	var out bytes.Buffer
+	err := proveLane(&out, lane, "plan-week", map[string]string{"no-post": "true"})
+	if err == nil {
+		t.Fatal("the journey failed")
+	}
+	where, _ := os.ReadFile(filepath.Join(lane.Path, "where.txt"))
+	dir := strings.TrimSpace(string(where))
+	if !exists(filepath.Join(dir, "2026-11-29_100000", "flow", "screenshots", "step-001-early.png")) {
+		t.Fatalf("the failure's files must survive in %s", dir)
+	}
+	if !strings.Contains(err.Error(), dir) && !strings.Contains(out.String(), dir) {
+		t.Fatalf("the directory %s is named neither in the error (%v) nor the output:\n%s", dir, err, out.String())
+	}
+	if !strings.Contains(err.Error(), dir) {
+		t.Fatalf("the failure message names it: %v", err)
+	}
+	if p := proofOfLane(lane); p.Shots != 4 {
+		t.Fatalf("the shots of a failed journey are in the proof too: %+v", p)
+	}
+}

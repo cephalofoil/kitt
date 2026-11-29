@@ -114,7 +114,13 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	// What a failed journey wrote (Maestro's failure screenshots) explains the failure: it is kept.
+	keepShots := false
+	defer func() {
+		if !keepShots {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	cfg.shotsDir = dir
 
 	verdict, output := "pass", ""
@@ -136,17 +142,25 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 
 	renewStack(lane)
 	proof := loadState().Lanes[lane.key()].Proof
-	entries, _ := os.ReadDir(dir)
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-	for _, e := range entries {
-		if e.IsDir() || strings.ToLower(filepath.Ext(e.Name())) != ".png" {
-			continue
+	// Tools write into dated subfolders (Maestro: <date>/<flow>/screenshots): every PNG
+	// counts, in the order of its path under {shots}.
+	var pngs []string
+	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.ToLower(filepath.Ext(path)) == ".png" {
+			if rel, err := filepath.Rel(dir, path); err == nil {
+				pngs = append(pngs, filepath.ToSlash(rel))
+			}
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		return nil
+	})
+	sort.Strings(pngs)
+	for _, rel := range pngs {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil {
 			return err
 		}
-		if err := proofStore(lane, proof, slug(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())), 48), ".png", data); err != nil {
+		name := filepath.Base(rel)
+		if err := proofStore(lane, proof, slug(strings.TrimSuffix(name, filepath.Ext(name)), 48), ".png", data); err != nil {
 			return err
 		}
 	}
@@ -171,7 +185,8 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 		postProof(out, lane, cfg, *journey, done)
 	}
 	if verdict != "pass" {
-		return fail("the journey %s failed: the proof is marked fail", journey.Name)
+		keepShots = true
+		return fail("the journey %s failed: the proof is marked fail; what it wrote is kept in %s", journey.Name, dir)
 	}
 	return nil
 }
