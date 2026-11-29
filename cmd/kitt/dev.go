@@ -323,7 +323,7 @@ func upApps(lane Lane, only []string, printOnly, force, hosted bool) (lines, res
 		}
 
 		if printOnly || !hasHerdr() {
-			line := fmt.Sprintf("%-8s cd %s && %s%s", app.Name, dir, envPrefix(env), command)
+			line := fmt.Sprintf("%-8s cd %s && %s%s", app.Name, dir, envPrefix(env), cfg.shown(app.Dev, app, lane))
 			if app.EnvOut != "" {
 				line += fmt.Sprintf("  (and writes %s)", envOutPath(app, dir))
 			}
@@ -474,7 +474,7 @@ func stopApps(lane Lane, cfg RepoConfig, apps []App, closeTabs bool) []string {
 		line := filled.expand(app.Stop, app, lane)
 		cmd := shell(appDir(app, lane), line)
 		if out, err := cmd.CombinedOutput(); err != nil {
-			lines = append(lines, fmt.Sprintf("%-8s stop failed: %s", app.Name, firstLine(strings.TrimSpace(string(out)))))
+			lines = append(lines, fmt.Sprintf("%-8s stop failed: %s", app.Name, filled.scrub(firstLine(strings.TrimSpace(string(out))))))
 		} else {
 			lines = append(lines, fmt.Sprintf("%-8s stopped", app.Name))
 		}

@@ -183,7 +183,7 @@ func phone(lane Lane, host string, printOnly, hosted bool) (phoneView, error) {
 		return view, nil
 	}
 	if printOnly || !hasHerdr() {
-		view.Notes = append(view.Notes, fmt.Sprintf("start it: cd %s && %s%s", dir, envPrefix(env), command))
+		view.Notes = append(view.Notes, fmt.Sprintf("start it: cd %s && %s%s", dir, envPrefix(env), cfg.shown(app.Dev, app, lane)))
 		return view, nil
 	}
 	if !ensureSetup(lane, cfg, *expo) {

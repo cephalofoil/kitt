@@ -767,7 +767,7 @@ func setupLane(lane Lane, cfg RepoConfig) {
 		fmt.Printf("  setup   not run: %v\n", err)
 	} else {
 		for _, line := range cfg.Setup {
-			runSetup(lane.Path, filled.expand(line, App{}, lane))
+			runSetup(lane.Path, filled.expand(line, App{}, lane), filled.shown(line, App{}, lane), filled.scrub)
 		}
 	}
 	for _, app := range cfg.Apps {
@@ -834,14 +834,19 @@ func acquireSetup(lane Lane) func() {
 
 // runSetup runs one setup line. A file another process holds for a moment
 // (EBUSY, EPERM on Windows) gets one more try before it counts as failed.
-func runSetup(dir, line string) bool {
+//
+// shown is the line as it is printed, with {db:KEY} as written; scrub removes the
+// database's values from what the line prints.
+func runSetup(dir, line, shown string, scrub func(string) string) bool {
 	for attempt := 1; ; attempt++ {
-		fmt.Printf("  setup   %s  (%s)\n", line, filepath.Base(dir))
+		fmt.Printf("  setup   %s  (%s)\n", shown, filepath.Base(dir))
 		var seen bytes.Buffer
+		out := &scrubWriter{w: os.Stderr, scrub: scrub}
 		cmd := shell(dir, line)
-		cmd.Stdout = io.MultiWriter(os.Stderr, &seen)
+		cmd.Stdout = io.MultiWriter(out, &seen)
 		cmd.Stderr = cmd.Stdout
 		err := cmd.Run()
+		out.flush()
 		if err == nil {
 			return true
 		}
@@ -851,7 +856,7 @@ func runSetup(dir, line string) bool {
 			time.Sleep(4 * time.Second)
 			continue
 		}
-		fmt.Printf("  setup   failed: %v\n", err)
+		fmt.Printf("  setup   failed: %s\n", scrub(err.Error()))
 		return false
 	}
 }
@@ -876,7 +881,7 @@ func ensureSetup(lane Lane, cfg RepoConfig, app App) bool {
 	}
 	dir := filepath.Join(lane.Path, filepath.FromSlash(app.Dir))
 	for _, line := range app.Setup {
-		if !runSetup(dir, filled.expand(line, app, lane)) {
+		if !runSetup(dir, filled.expand(line, app, lane), filled.shown(line, app, lane), filled.scrub) {
 			fmt.Printf("%s is not installed in %s: `kitt setup %s` tries again\n", app.Name, lane.Name, lane.Name)
 			return false
 		}
@@ -1307,4 +1312,33 @@ func cmdPr(args []string) error {
 	}
 	fmt.Printf("PR #%d is checked out as %s: enter opens it\n", pr.Number, name)
 	return nil
+}
+
+// scrubWriter passes a command's output on a line at a time with scrub applied.
+type scrubWriter struct {
+	w     io.Writer
+	scrub func(string) string
+	buf   []byte
+}
+
+func (s *scrubWriter) Write(p []byte) (int, error) {
+	s.buf = append(s.buf, p...)
+	for {
+		i := bytes.IndexByte(s.buf, '\n')
+		if i < 0 {
+			return len(p), nil
+		}
+		line := s.buf[:i+1]
+		if _, err := io.WriteString(s.w, s.scrub(string(line))); err != nil {
+			return len(p), err
+		}
+		s.buf = s.buf[i+1:]
+	}
+}
+
+func (s *scrubWriter) flush() {
+	if len(s.buf) > 0 {
+		_, _ = io.WriteString(s.w, s.scrub(string(s.buf)))
+		s.buf = nil
+	}
 }

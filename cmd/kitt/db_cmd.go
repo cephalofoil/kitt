@@ -86,12 +86,12 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 			}
 		}
 		var lines []string
-		for _, line := range cfg.DB.Seed {
-			line = cfg.expand(line, App{}, lane)
-			if err := runLine(lane.Path, line); err != nil {
-				return lines, fail("seed failed: %s: %s", line, err)
+		for _, written := range cfg.DB.Seed {
+			shown := cfg.shown(written, App{}, lane)
+			if err := runLine(lane.Path, cfg.expand(written, App{}, lane)); err != nil {
+				return lines, fail("seed failed: %s: %s", shown, cfg.scrub(err.Error()))
 			}
-			lines = append(lines, "seeded    "+line)
+			lines = append(lines, "seeded    "+shown)
 		}
 		return lines, nil
 	case "reset", "use":
@@ -149,10 +149,9 @@ func dbFacts(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 			return append(lines, "seed      not known: "+err.Error())
 		}
 	}
-	for _, line := range cfg.DB.Check {
-		line = checked.expand(line, App{}, lane)
-		if err := runLine(lane.Path, line); err != nil {
-			return append(lines, "seed      missing: "+line+": "+err.Error())
+	for _, written := range cfg.DB.Check {
+		if err := runLine(lane.Path, checked.expand(written, App{}, lane)); err != nil {
+			return append(lines, "seed      missing: "+checked.shown(written, App{}, lane)+": "+checked.scrub(err.Error()))
 		}
 	}
 	return append(lines, "seed      present")

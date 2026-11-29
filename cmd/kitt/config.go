@@ -202,6 +202,31 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 	return cfg
 }
 
+// shown is a line as kitt may print it: {port}, {lane} and the rest filled as expand
+// does, but {db:KEY} left as written, since a database value can be a secret. The
+// line that runs is the one expand gives.
+func (c RepoConfig) shown(text string, app App, lane Lane) string {
+	c.dbVals = nil
+	return c.expand(text, app, lane)
+}
+
+// scrub puts {db:KEY} back in place of the database's values in text a command
+// printed (an error, a line of its output). Values shorter than eight characters are
+// left alone: they are too common in other text to tell from it.
+func (c RepoConfig) scrub(text string) string {
+	keys := make([]string, 0, len(c.dbVals))
+	for key, value := range c.dbVals {
+		if len(value) >= 8 {
+			keys = append(keys, key)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool { return len(c.dbVals[keys[i]]) > len(c.dbVals[keys[j]]) })
+	for _, key := range keys {
+		text = strings.ReplaceAll(text, c.dbVals[key], "{db:"+key+"}")
+	}
+	return text
+}
+
 func (c RepoConfig) lanesDir(mainRoot string) string {
 	if filepath.IsAbs(c.Lanes) {
 		return c.Lanes

@@ -75,10 +75,11 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 	result := CheckResult{At: time.Now(), Commit: head, Tree: treeOf(lane.Path)}
 	ran := 0
 	// runLine runs one check line in dir, prints its result and records it.
-	runLine := func(label, dir, line string) {
+	runLine := func(label, dir, written string, app App) {
+		line := cfg.shown(written, app, lane)
 		ran++
 		started := time.Now()
-		cmd := shell(dir, line)
+		cmd := shell(dir, cfg.expand(written, app, lane))
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
 		err := cmd.Run()
@@ -96,7 +97,7 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 			lines = lines[len(lines)-30:]
 		}
 		for _, l := range lines {
-			say("    %s\n", strings.TrimRight(l, "\r"))
+			say("    %s\n", cfg.scrub(strings.TrimRight(l, "\r")))
 		}
 	}
 
@@ -131,14 +132,14 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 			ensureSetup(lane, cfg, app)
 		}
 		for _, line := range app.Checks {
-			runLine(app.Name, dir, cfg.expand(line, app, lane))
+			runLine(app.Name, dir, line, app)
 		}
 	}
 	// The repo's own checks (a linter over the diff) run after the apps', from the lane's root,
 	// whichever apps were touched. `--app` narrows a run to one app and leaves them out.
 	if only == "" {
 		for _, line := range cfg.Checks {
-			runLine("repo", lane.Path, cfg.expand(line, App{}, lane))
+			runLine("repo", lane.Path, line, App{})
 		}
 	}
 	if ran == 0 {

@@ -109,12 +109,12 @@ func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 			return lines, err
 		}
 	}
-	for _, line := range cfg.DB.Seed {
-		line = seeded.expand(line, App{}, lane)
-		if err := runLine(lane.Path, line); err != nil {
-			return lines, fail("seed failed: %s: %v", line, err)
+	for _, written := range cfg.DB.Seed {
+		shown := seeded.shown(written, App{}, lane)
+		if err := runLine(lane.Path, seeded.expand(written, App{}, lane)); err != nil {
+			return lines, fail("seed failed: %s: %s", shown, seeded.scrub(err.Error()))
 		}
-		lines = append(lines, "seeded    "+line)
+		lines = append(lines, "seeded    "+shown)
 	}
 	setDBOwner(lane)
 	return append(lines, "owner     "+lane.Name), nil
