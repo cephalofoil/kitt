@@ -417,3 +417,54 @@ func TestProveKeepsTheShotsDirectoryOfAFailedJourneyAndNamesIt(t *testing.T) {
 		t.Fatalf("the shots of a failed journey are in the proof too: %+v", p)
 	}
 }
+
+func TestProveHostedNeverPostsAndSaysSo(t *testing.T) {
+	lane, _ := proveWorld(t, twoShots)
+	setTicket(t, lane, "ENG-1", 0)
+	w := newLinearWorld(t)
+	useLinearTracker(t)
+	var out bytes.Buffer
+	if err := proveLane(&out, lane, "plan-week", map[string]string{"hosted": "true"}); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if len(w.queries) != 0 || len(w.puts) != 0 {
+		t.Fatalf("a hosted proof uploads nothing and comments nothing: %v", w.queries)
+	}
+	if !strings.Contains(out.String(), "hosted proof: the shots and the note are not posted") {
+		t.Fatalf("the output says so:\n%s", out.String())
+	}
+}
+
+func TestPostProofSkipsAProofStampedHosted(t *testing.T) {
+	lane, _ := proveWorld(t, twoShots)
+	setTicket(t, lane, "ENG-1", 0)
+	f := &fakeTracker{}
+	useTracker(t, f)
+	postProof(&bytes.Buffer{}, lane, RepoConfig{}, Journey{Name: "j"}, ProofState{Status: "pass", Hosted: []HostedUse{{Host: "db.abc.supabase.co"}}})
+	if len(f.notes) != 0 {
+		t.Fatalf("a proof made against a hosted database is never posted: %v", f.notes)
+	}
+}
+
+func TestProveScrubsDBValuesAndTheTrackerKeyFromNoteAndComment(t *testing.T) {
+	t.Setenv("LINEAR_API_KEY", sentinelKey)
+	lane, _ := proveWorld(t, "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = \"echo db {db:DB_URL}; echo key $LINEAR_API_KEY; false\"\nnote = \"shows the week\"\n")
+	useFake(t, localFake())
+	setTicket(t, lane, "ENG-1", 0)
+	f := &fakeTracker{}
+	useTracker(t, f)
+	var out bytes.Buffer
+	_ = proveLane(&out, lane, "j", map[string]string{})
+	p := proofOfLane(lane)
+	if len(f.notes) != 1 {
+		t.Fatalf("one comment: %v", f.notes)
+	}
+	for name, text := range map[string]string{"proof note": p.Note, "comment": f.notes[0][1], "output": out.String()} {
+		if strings.Contains(text, localDBURL) || strings.Contains(text, "pw@") || strings.Contains(text, sentinelKey) {
+			t.Errorf("%s leaks a database value or the tracker key:\n%s", name, text)
+		}
+	}
+	if !strings.Contains(p.Note, "{db:DB_URL}") {
+		t.Errorf("the database value shows as its key:\n%s", p.Note)
+	}
+}

@@ -310,7 +310,7 @@ func greenResult() CheckResult { return CheckResult{Passed: 2} }
 func shipLaneFor(t *testing.T, toml string, state LaneState) Lane {
 	t.Helper()
 	lane, _ := testLane(t, toml)
-	lane.Branch = "tjark/eng-1-x"
+	lane.Branch = "user/eng-1-x"
 	state.Path = lane.Path
 	lane.State = &state
 	return lane
@@ -324,13 +324,13 @@ func TestShipOpensOneDraftPRAfterOnePush(t *testing.T) {
 	if err := shipLane(&out, lane, map[string]string{}); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if f.count("git push") != 1 || f.calls[indexOf(f.calls, "git push -u origin tjark/eng-1-x")] == "" {
+	if f.count("git push") != 1 || f.calls[indexOf(f.calls, "git push -u origin user/eng-1-x")] == "" {
 		t.Fatalf("exactly one push of the branch: %v", f.calls)
 	}
 	if f.count("gh pr create") != 1 || f.count("gh pr ready") != 0 {
 		t.Fatalf("one create, never ready: %v", f.calls)
 	}
-	if indexOf(f.calls, "git push -u origin tjark/eng-1-x") > indexOfPrefix(f.calls, "gh pr create") {
+	if indexOf(f.calls, "git push -u origin user/eng-1-x") > indexOfPrefix(f.calls, "gh pr create") {
 		t.Fatalf("the push comes first: %v", f.calls)
 	}
 	create := f.calls[indexOfPrefix(f.calls, "gh pr create")]
@@ -360,19 +360,19 @@ func TestShipGitHubIssueCloses(t *testing.T) {
 }
 
 func TestShipStackedLaneTargetsItsParentBranch(t *testing.T) {
-	lane := shipLaneFor(t, "", LaneState{Ticket: "ENG-2", Base: "tjark/eng-1-parent"})
+	lane := shipLaneFor(t, "", LaneState{Ticket: "ENG-2", Base: "user/eng-1-parent"})
 	f := newShipFake()
 	useShip(t, f, greenResult(), greenReport, "t")
 	if err := shipLane(&bytes.Buffer{}, lane, map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
-	if f.base != "tjark/eng-1-parent" {
+	if f.base != "user/eng-1-parent" {
 		t.Fatalf("base %q", f.base)
 	}
-	fork := shipLaneFor(t, "", LaneState{ForkOf: "a", ForkBranch: "tjark/parent"})
+	fork := shipLaneFor(t, "", LaneState{ForkOf: "a", ForkBranch: "user/parent"})
 	f = newShipFake()
 	useShip(t, f, greenResult(), greenReport, "t")
-	if err := shipLane(&bytes.Buffer{}, fork, map[string]string{}); err != nil || f.base != "tjark/parent" {
+	if err := shipLane(&bytes.Buffer{}, fork, map[string]string{}); err != nil || f.base != "user/parent" {
 		t.Fatalf("a fork targets its lane's branch: %q %v", f.base, err)
 	}
 }
@@ -388,7 +388,7 @@ func TestShipTemplatesFromKittToml(t *testing.T) {
 	if f.title != "ENG-1: Fix login" {
 		t.Fatalf("title %q", f.title)
 	}
-	for _, want := range []string{"Closes ENG-1", "https://linear.app/x/ENG-1 on tjark/eng-1-x", "## Exceptions", "bun test", "no proof"} {
+	for _, want := range []string{"Closes ENG-1", "https://linear.app/x/ENG-1 on user/eng-1-x", "## Exceptions", "bun test", "no proof"} {
 		if !strings.Contains(f.body, want) {
 			t.Errorf("the body lacks %q:\n%s", want, f.body)
 		}

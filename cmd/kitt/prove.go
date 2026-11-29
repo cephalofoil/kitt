@@ -99,6 +99,12 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 	if err := proofBeginFn(lane, opts); err != nil {
 		return err
 	}
+	// Screens of a hosted database show real people's data: they never go to a third party.
+	noPost := opts["no-post"] != ""
+	if opts["hosted"] != "" {
+		noPost = true
+		fmt.Fprintln(out, "hosted proof: the shots and the note are not posted to the tracker (--hosted implies --no-post)")
+	}
 	ended := false
 	defer func() {
 		if !ended {
@@ -138,7 +144,7 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 			output += "\n" + runErr.Error()
 		}
 	}
-	output = filled.scrub(output)
+	output = scrubProof(filled, output)
 
 	renewStack(lane)
 	proof := loadState().Lanes[lane.key()].Proof
@@ -176,13 +182,13 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 	if tail := lastLines(output, 15); tail != "" {
 		note = strings.TrimSpace(note + "\n\n" + tail)
 	}
-	done, err := proofEnd(lane, verdict, note)
+	done, err := proofEnd(lane, verdict, scrubProof(filled, note))
 	ended = true
 	if err != nil {
 		return err
 	}
-	if opts["no-post"] == "" {
-		postProof(out, lane, cfg, *journey, done)
+	if !noPost {
+		postProof(out, lane, filled, *journey, done)
 	}
 	if verdict != "pass" {
 		keepShots = true
@@ -200,7 +206,7 @@ func runJourney(out io.Writer, lane Lane, cfg RepoConfig, j Journey) (string, er
 		cmd.Env = append(cmd.Env, key+"="+cfg.expand(value, App{}, lane))
 	}
 	var buf bytes.Buffer
-	sw := &scrubWriter{w: out, scrub: cfg.scrub}
+	sw := &scrubWriter{w: out, scrub: func(text string) string { return scrubProof(cfg, text) }}
 	cmd.Stdout, cmd.Stderr = io.MultiWriter(&buf, sw), io.MultiWriter(&buf, sw)
 
 	interrupted := make(chan os.Signal, 1)
@@ -228,10 +234,23 @@ func runJourney(out io.Writer, lane Lane, cfg RepoConfig, j Journey) (string, er
 	return buf.String(), err
 }
 
+// scrubProof is text on its way to the tracker or the proof page: the database's values
+// as {db:KEY}, and the tracker's API key gone.
+func scrubProof(cfg RepoConfig, text string) string {
+	text = cfg.scrub(text)
+	if key, _, err := linearKey(); err == nil {
+		text = scrubKey(text, key)
+	}
+	return text
+}
+
 // postProof puts the proof on the lane's ticket through the tracker: Linear hosts the
 // shots and shows them, GitHub gets the verdict and note and is told the images stay
 // local. A failure only warns: the proof stands as it is.
 func postProof(out io.Writer, lane Lane, cfg RepoConfig, j Journey, p ProofState) {
+	if len(p.Hosted) > 0 {
+		return
+	}
 	entry := loadState().Lanes[lane.key()]
 	if entry == nil {
 		return
@@ -283,7 +302,7 @@ func postProof(out io.Writer, lane Lane, cfg RepoConfig, j Journey, p ProofState
 			fmt.Fprintf(&body, "![%s](%s)\n\n", label, url)
 		}
 	}
-	if err := tr.comment(id, body.String()); err != nil {
+	if err := tr.comment(id, scrubProof(cfg, body.String())); err != nil {
 		warn(err)
 		return
 	}

@@ -103,7 +103,7 @@ func TestProveInALaneUsesTheLanesTrackerAndConfig(t *testing.T) {
 
 func TestShipInALaneReadsTheLanesShipConfig(t *testing.T) {
 	_, lane := laneWithItsOwnTracker(t)
-	lane.Branch = "tjark/a-slice"
+	lane.Branch = "user/a-slice"
 	lane.State = &LaneState{Ticket: "ENG-5"}
 	f := newShipFake()
 	useShip(t, f, greenResult(), greenReport, "t")

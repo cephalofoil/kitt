@@ -196,13 +196,13 @@ func linearServer(t *testing.T, replies ...string) (*[]linearCall, *[]string) {
 }
 
 func TestLinearIssue(t *testing.T) {
-	calls, auth := linearServer(t, `{"data":{"issue":{"id":"uuid-1","identifier":"ENG-123","title":"Fix login","description":"It fails.\n\nOn slow networks.","branchName":"tjark/eng-123-fix-login","url":"https://linear.app/x/issue/ENG-123","updatedAt":"2026-11-29T10:00:00.000Z","state":{"name":"Todo"},"labels":{"nodes":[{"name":"bug"},{"name":"mobile"}]}}}}`)
+	calls, auth := linearServer(t, `{"data":{"issue":{"id":"uuid-1","identifier":"ENG-123","title":"Fix login","description":"It fails.\n\nOn slow networks.","branchName":"user/eng-123-fix-login","url":"https://linear.app/x/issue/ENG-123","updatedAt":"2026-11-29T10:00:00.000Z","state":{"name":"Todo"},"labels":{"nodes":[{"name":"bug"},{"name":"mobile"}]}}}}`)
 	lin := newLinear(sentinelKey, "ENG")
 	got, err := lin.issue("ENG-123")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Ticket != "ENG-123" || got.Title != "Fix login" || got.Body != "It fails.\n\nOn slow networks." || got.Branch != "tjark/eng-123-fix-login" ||
+	if got.Ticket != "ENG-123" || got.Title != "Fix login" || got.Body != "It fails.\n\nOn slow networks." || got.Branch != "user/eng-123-fix-login" ||
 		got.State != "Todo" || got.URL != "https://linear.app/x/issue/ENG-123" || strings.Join(got.Labels, ",") != "bug,mobile" {
 		t.Fatalf("issue %+v", got)
 	}
@@ -286,7 +286,7 @@ func TestLinearErrorsNeverCarryTheKey(t *testing.T) {
 
 func linearIssue() Issue {
 	return Issue{Ticket: "ENG-5", Title: "Empty state", Body: "Show something when empty.", URL: "https://linear.app/x/issue/ENG-5",
-		Branch: "tjark/eng-5-empty-state", State: "Todo"}
+		Branch: "user/eng-5-empty-state", State: "Todo"}
 }
 
 func TestNewLinearUsesTheIssuesBranchBriefAndMovesIt(t *testing.T) {
@@ -299,7 +299,7 @@ func TestNewLinearUsesTheIssuesBranchBriefAndMovesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := w.lanePath("eng-5-empty-state")
-	if got := w.out(path, "rev-parse", "--abbrev-ref", "HEAD"); got != "tjark/eng-5-empty-state" {
+	if got := w.out(path, "rev-parse", "--abbrev-ref", "HEAD"); got != "user/eng-5-empty-state" {
 		t.Fatalf("lane is on %q: Linear's branch name was not used", got)
 	}
 	entry := loadState().Lanes[norm(path)]
@@ -383,7 +383,7 @@ func TestNewLinearConfigErrorNamesTheProblem(t *testing.T) {
 func TestNewWithoutTrackerSectionNeverAsksATracker(t *testing.T) {
 	w := newLaneWorld(t)
 	noTracker(t)
-	if err := w.new("ENG-1", "--branch", "tjark/eng-1-fix-login"); err != nil {
+	if err := w.new("ENG-1", "--branch", "user/eng-1-fix-login"); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.new("a-plain-name"); err != nil {
