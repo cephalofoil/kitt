@@ -239,7 +239,7 @@ func postProof(out io.Writer, lane Lane, cfg RepoConfig, j Journey, p ProofState
 	warn := func(err error) {
 		fmt.Fprintf(out, "warning: the proof was not posted to %s: %s\n", id, scrubSecrets(err.Error(), ""))
 	}
-	tr, err := trackerFor(cfg, lane.Main)
+	tr, err := trackerFor(cfg, lane.Path)
 	if err != nil {
 		warn(err)
 		return

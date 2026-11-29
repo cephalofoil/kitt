@@ -69,20 +69,46 @@ func issuesOf(repoPath string, maxAge time.Duration) ([]Issue, error) {
 	if cached, ok := issueByDir[repoPath]; ok && time.Since(cached.at) < maxAge {
 		return cached.issues, nil
 	}
-	cfg := loadRepoConfig(repoPath, "")
-	if cfg.TrackerErr != nil {
-		return nil, cfg.TrackerErr
-	}
-	tr, err := trackerFor(cfg, repoPath)
-	if err != nil {
-		return nil, err
-	}
-	issues, err := tr.list(cfg.Tracker.Ready)
+	issues, err := listIssues(loadRepoConfig(repoPath, ""), repoPath)
 	if err != nil {
 		return nil, err
 	}
 	issueByDir[repoPath] = issueCache{at: time.Now(), issues: issues}
 	return issues, nil
+}
+
+// listIssues reads the issues a config's tracker lists: GitHub's open ones, or the team's in the ready state.
+func listIssues(cfg RepoConfig, dir string) ([]Issue, error) {
+	if cfg.TrackerErr != nil {
+		return nil, cfg.TrackerErr
+	}
+	tr, err := trackerFor(cfg, dir)
+	if err != nil {
+		return nil, err
+	}
+	return tr.list(cfg.Tracker.Ready)
+}
+
+// configHere is the config a command reads for the repo it was asked about: the lane's
+// own kitt.toml when the command runs inside a lane of that repo, else the main checkout's.
+// A repo named on the command line (--repo) is about the repo, not a lane.
+func configHere(repo RepoRef, named bool) (RepoConfig, string) {
+	if !named {
+		if lane, err := findLane(""); err == nil && lane.Repo == repo.Name {
+			return loadRepoConfig(lane.Main, lane.Path), lane.Path
+		}
+	}
+	return loadRepoConfig(repo.Path, ""), repo.Path
+}
+
+// backlogIssues are the issues `kitt backlog` shows for the repo it is run in (or --repo names).
+func backlogIssues(repoFlag string) ([]Issue, error) {
+	repo, err := findRepo(repoFlag)
+	if err != nil {
+		return nil, err
+	}
+	cfg, dir := configHere(repo, repoFlag != "")
+	return listIssues(cfg, dir)
 }
 
 // ghOpenIssues reads a repo's open GitHub issues, newest first.
@@ -182,7 +208,7 @@ func cmdBacklog(args []string) error {
 	if err != nil {
 		return err
 	}
-	issues, err := issuesOf(repo.Path, 0)
+	issues, err := backlogIssues(opts["repo"])
 	if err != nil {
 		return err
 	}

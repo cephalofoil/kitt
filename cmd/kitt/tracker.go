@@ -255,10 +255,18 @@ func cmdTracker(args []string) error {
 	if len(rest) > 0 {
 		return fail("usage: kitt tracker [login] [--repo r]")
 	}
-	repo, err := findRepo(opts["repo"])
+	text, err := trackerDescription(opts["repo"])
+	fmt.Print(text)
+	return err
+}
+
+// trackerDescription is what `kitt tracker` says: for the lane the command runs in, its
+// own kitt.toml; for the repo (--repo, or the main checkout), the main one.
+func trackerDescription(repoFlag string) (string, error) {
+	repo, err := findRepo(repoFlag)
 	if err != nil {
-		return err
+		return "", err
 	}
-	fmt.Print(describeTracker(loadRepoConfig(repo.Path, "")))
-	return nil
+	cfg, _ := configHere(repo, repoFlag != "")
+	return describeTracker(cfg), nil
 }
