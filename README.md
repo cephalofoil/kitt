@@ -103,6 +103,28 @@ The dashboard opens with the kitt wordmark and, beside it, three facts: how many
 
 The tube is drawn with Unicode sextants (U+1FB00 and up). A font without them shows boxes there; the wordmark uses only block elements and draws everywhere.
 
+## Trackers
+
+Issues live in GitHub by default: `kitt new 412` and `kitt backlog` read them through `gh`, as ever. A repo whose issues are in Linear says so in `kitt.toml`:
+
+```toml
+[tracker]
+kind = "linear"        # "github" (default) | "linear"
+team = "ENG"           # Linear's team key
+ready = "Todo"         # the state `kitt backlog` lists (default "Todo")
+started = "In Progress"  # the state `kitt new` moves an issue to (default "In Progress")
+```
+
+An unknown key, an unknown kind or a Linear tracker without `team` is an error that names the problem.
+
+**The token.** `LINEAR_API_KEY` in the environment, else a file in kitt's own folder (`linear-key`, mode 0600) that `kitt tracker login` writes from a key you type without echo (or pipe in). Never `kitt.toml` or any file of the repo. `kitt tracker` says which tracker the repo uses and where the token comes from, never the token; a missing token's error says how to set it, and kitt scrubs the key from everything it prints.
+
+**`kitt new ENG-123`** looks the issue up, makes the lane on its Linear branch name (`--branch` wins), names the lane by the ticket, starts the agent on a brief built from the issue's title, URL and description, and moves the issue to `started`. A move Linear refuses is a warning; the lane stays. With `--no-agent` it still uses the branch name and moves the state. `[agent] prompt` is the brief's template: `{ticket}` (also `{issue}`), `{title}`, `{url}` and `{description}` are filled. The brief is kept on the lane, so `kitt agent` can hand it over again.
+
+**`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` shows the same issues and starts a lane on one.
+
+`kitt-linear` (below) is Linear's own button: it hands the issue to `kitt new` with Linear's branch name and prompt, and needs no token. The tracker is kitt asking Linear itself, from the terminal or the dashboard, and moving the issue as well.
+
 ## From Linear
 
 Linear's **Work on issue → Custom script** hands an issue to kitt: a lane on Linear's branch name, an agent started on Linear's prompt, the lane's workspace shown in herdr. Opened a second time, the issue goes back to its lane; a branch that exists only on origin is checked out, not started anew.
@@ -129,9 +151,80 @@ The prompt comes through the environment, not the arguments, so no text of it is
 
 Linear's prompt is kept in plain text in kitt's `state.json`, like any `--prompt` given to `kitt new`, so `g` can start the agent on it again.
 
-The same from the shell: `kitt new ENG-123 --branch tjark/eng-123-fix-login --prompt "…"`. A lane is then also named by its ticket, in any case: `kitt focus eng-123`. Given alone, a name is a ticket only with an upper-case team key (`kitt new ENG-123`; `kitt new fix-2` is a plain name); with `--branch` or `--prompt-env` any case is. Two branches that end alike (`tjark/eng-1-x`, `tom/eng-1-x`) would give one lane name; the second is refused with the first lane's branch named, and `kitt new ENG-1 --branch tom/eng-1-x --name eng-1-x-tom` gives it a name of its own.
+The same from the shell: `kitt new ENG-123 --branch user/eng-123-fix-login --prompt "…"`. A lane is then also named by its ticket, in any case: `kitt focus eng-123`. Given alone, a name is a ticket only with an upper-case team key (`kitt new ENG-123`; `kitt new fix-2` is a plain name); with `--branch` or `--prompt-env` any case is. Two branches that end alike (`user/eng-1-x`, `tom/eng-1-x`) would give one lane name; the second is refused with the first lane's branch named, and `kitt new ENG-1 --branch tom/eng-1-x --name eng-1-x-tom` gives it a name of its own.
 
 A Linear lane shows its ticket in the dashboard where an issue lane shows its number, and `kitt ls --json` carries it as `Ticket`.
+
+## Tests
+
+`[test]` in `kitt.toml` names the lines of each layer, run from the lane's root with the placeholders filled (`{port}`, `{lane}`, `{db:KEY}` and the rest):
+
+```toml
+[test]
+unit = ["npm test"]
+db   = ["npm run test:db"]      # may use {db:DB_URL}
+e2e  = ["npm run e2e"]
+```
+
+`kitt test [lane]` runs `--unit` (the default), `--db`, `--e2e`, or `--changed`. Each line prints as `kitt check` prints its checks (the line as written, a database value never shown, a failing line's last output below it); every line runs, and the exit status is 1 when any failed. An unknown key under `[test]` is an error, and a layer with no lines says so.
+
+`--db` first puts the database right through the `[db]` driver: started when it is down, then reset to the lane's migrations and seed (`kitt db use`) when another lane owns it, none does, or migrations are pending. The hosted guard applies, and a target that is not local is never reset. A repo without `[db]` gets an error that says so.
+
+`--changed` runs the `checks` of the apps the lane touched, the ones `kitt check` would pick, and not the repo's own `checks`.
+
+## Ship
+
+`[ship]` shapes the pull request; both keys are optional templates:
+
+```toml
+[ship]
+title = "{ticket}: {title}"     # default: the lane's last commit subject
+body = """
+Closes {ticket}
+
+## Checks
+
+{checks}
+
+## Proof
+
+{proof}
+"""
+```
+
+`{ticket}` is the Linear ticket (`ENG-123`) or the GitHub issue (`#412`), `{title}` and `{url}` the issue's, `{branch}` the lane's branch, `{checks}` the check lines just run with their results, `{proof}` the last proof's verdict, shots, note and age, or `no proof`. The default body is `Closes {ticket}`, the checks and the proof.
+
+`kitt ship [lane]` runs `kitt check`, then pushes the branch once (`git push -u origin <branch>`) and opens `gh pr create --draft` into the lane's base: the branch given to `kitt new --base`, the lane a fork was made from, else the repo's base, so a stacked lane targets its parent. It refuses, pushing and opening nothing, when a check fails, tracked files have uncommitted changes (they would not be in the pull request) or the lane's proof is failed, still running or stale (the code changed since it); a lane with no proof needs none. `--force` ships anyway and the body ends with `shipped with --force: <what was ignored>`. `--dry-run` prints what it would do.
+
+When the branch has a pull request already, `kitt ship` opens no second one: it pushes once more only when the branch is ahead of origin's copy (a diverged branch is not pushed) and says what it found.
+
+**A draft stays a draft.** `kitt ship` never marks a pull request ready. `kitt ship --ready [lane]` does, for an existing pull request, and is the only path to `gh pr ready` in kitt. It is a person's step: agents and skills are expected never to pass it.
+
+## Prove
+
+`[[journey]]` in `kitt.toml` names a proof kitt can make by itself:
+
+```toml
+[[journey]]
+name = "plan-week"
+run  = "maestro test flows/plan-week.yaml --screenshots \"{shots}\""   # or: npx playwright test --output \"{shots}\"; quote {shots}: the folder may hold a space
+note = "the week as the athlete sees it"                          # what it shows, for the proof page
+[journey.env]
+APP_USER = "athlete-{slot}@example.com"                            # values may use placeholders
+```
+
+`run` is a command line run from the lane's root; `{lane}`, `{slot}`, `{port}`, `{db:KEY}` and the rest are filled, and `{shots}` is a fresh, empty directory in kitt's own folder (not the repo) for the PNGs the journey writes. It is removed after a pass; after a failure it stays, and the failure message names it, so the journey's own failure screenshots and logs can be read. A key kitt does not know, a missing `name` or `run`, or a name used twice is an error.
+
+`kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]`:
+
+1. `kitt proof begin` runs as it does by hand, so its rules apply: the hosted guard, the database reset to the lane's seeded state unless `--keep-db`, the hard lease and the emulator.
+2. The journey runs with its `env`. Its output is scrubbed of database values.
+3. Every PNG under `{shots}`, subfolders included (Maestro writes `<date>/<flow>/screenshots/`), goes into the proof, ordered by its path relative to `{shots}` and labelled by its file name, then one `proof shot` labelled "<journey>: final screen" (when the lane has an app on the emulator).
+4. `kitt proof end`: pass when the command exited 0, fail otherwise, the note being the journey's `note` and the last lines of its output. The proof always ends, so the emulator and the stack are released also when the journey fails, cannot start, or is interrupted; `kitt prove` exits 1 on a fail.
+
+**Posting.** A lane with a ticket gets the proof posted through its tracker, unless `--no-post`. With Linear, each shot is uploaded (`fileUpload`, then a PUT to the address Linear returns, without the API key) and one comment carries the verdict, journey, note, age and the images inline. With GitHub, the comment has the verdict and note and says the images stay local. A posting failure warns and leaves the proof as it is. Neither the key nor an upload address's signed query string is ever printed. A lane with no ticket or issue posts nothing. `--hosted` implies `--no-post` (the output says so), and a proof stamped with a hosted database is never posted: those screens show real people's data and no shot goes to a third party. The note and output are scrubbed of `{db:KEY}` values and of the tracker key before they reach the proof page or the tracker.
+
+`kitt ship` refuses a lane whose last proof failed or is stale; `kitt prove` is how to get a fresh one.
 
 ## How lanes stay apart
 
@@ -208,6 +301,24 @@ kitt remembers what it started each app with. When the command, the environment 
 
 `checks` at the top of the file (before any `[table]`) are the repo's own: `kitt check` runs them from the lane's root after the apps' checks, whatever apps were touched. This is where CI's diff-wide steps go, e.g. `checks = ["bun run lint --diff {base}"]`. `kitt check --app worker` runs one app's checks only. A check that fails makes `kitt check` exit 1; a step CI only reports (coverage) ends in `|| true` to be as lenient here.
 
+### Doctor for a lane
+
+```
+kitt doctor --lane [lane]          # one line per check: "✓ name" or "✗ name  fix: ..."; exit 1 when one fails
+kitt doctor --lane --json          # the same as [{name, ok, fix}] for mods and scripts
+```
+
+It only looks: it never starts, stops, resets or seeds the database and writes nothing. It checks, where each applies, that the lane is set up and installed; with `[db]`, the database CLI for the kind (and Docker answering, for Supabase), the database up, this lane as its owner (else `kitt db use`), no pending migrations, the `check` lines passing (else `kitt db seed`) and no hosted record on the lane (else `kitt down`); that the `env_out` files `kitt up` writes exist and are not symlinks; and a device for a repo with an expo app. A repo adds its own tools without kitt knowing them:
+
+```toml
+[[doctor.check]]
+name = "e2e"
+run = "bunx e2e --version"      # from the lane's root; {db:KEY} and the other placeholders are filled
+fix = "bun add -d @e2e-dev/cli" # what the failing line says to do
+```
+
+A check that uses `{db:KEY}` while the database is down fails with "run `kitt db up`" instead of running. Plain `kitt doctor` says what kitt itself needs.
+
 ### Forks, status and cleanup
 
 ```
@@ -219,6 +330,103 @@ kitt rm --merged --dry-run   # which lanes would go: PR merged, tip on the remot
 A fork is for an implementer agent that must commit with the repo's hooks. It is made by `git worktree add`, which carries neither `node_modules` nor what an install writes into the worktree (husky's `.husky/_`, the folder `core.hooksPath` points at: without it git skips every hook silently). So a fork runs the same setup as a lane, and kitt warns when `core.hooksPath` still points at nothing. Bring the fork's commits back with `git merge <fork branch>` in the lane; `kitt rm <fork>` then removes it and its branch without `--force`, and refuses while it holds commits the lane's branch lacks.
 
 Until a repo has its own `kitt.toml` on its base branch, a copy at `<kitt home>/repos/<repo folder>.toml` stands in; the repo's file wins once it exists.
+
+## Database
+
+A repo whose apps need a database says so in `[db]`. kitt then starts, stops and asks it the same way in every repo, and hands its addresses and keys to the apps without anyone copying them.
+
+```toml
+[db]
+kind = "supabase"            # supabase | command
+dir = "."                    # where the database project lives, from the lane's root
+seed = ["make seed"]         # run from the lane's root by kitt db seed
+check = ["make seeded"]      # exits 0 when the seed is there; kitt db status runs it
+# local = ["postgres"]      # exact host names or IPs that count as this machine beside loopback (a compose service, a box on the LAN)
+
+[[app]]
+name = "api"
+[app.env]
+DATABASE_URL = "{db:DB_URL}"
+```
+
+Two kinds:
+
+- `supabase` runs the Supabase CLI in `dir`: `supabase start`, `supabase stop`, `supabase status -o env` for the values, `supabase migration list --local` for the migrations the database has not applied.
+- `command` runs the repo's own lines, for a Compose Postgres or anything else, from `dir`:
+
+```toml
+[db]
+kind = "command"
+dir = "infra"
+up = "docker compose up -d db"
+down = "docker compose stop db"
+status = "docker compose exec db pg_isready"   # exits 0 when the database is up
+env = "./print-env.sh"                          # prints KEY=VALUE lines, for {db:KEY}
+```
+
+`up`, `down` and `status` are required; `env` only where something uses `{db:KEY}`. A key kitt does not know, a `kind` that is missing, or a `command` section without its lines is an error that names it. `up`, `down`, `status` and `env` are not allowed under `kind = "supabase"`.
+
+`{db:KEY}` works wherever `{port:<app>}` does: `[app.env]`, `env_out`, an app's `dev`, `setup`, `stop` and `checks`, the repo's `setup` and `checks`, and the `seed` and `check` lines. It is filled from the database's own output (for Supabase `API_URL`, `DB_URL`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `PUBLISHABLE_KEY` and the rest of `supabase status -o env`), and only while the database is up.
+
+A database value can be a secret, so kitt prints a line with `{db:KEY}` as written in kitt.toml (`{port}`, `{lane}` and the other placeholders filled) and runs the filled one. What a command prints is scrubbed the same way: a database value of eight characters or more in its error or output shows as `{db:KEY}`. The one place it can still show is a `dev` line, which the shell types into the dev pane.
+
+A command needs the database only for the lines it is about to run. `kitt up` and `kitt phone` need it for the app's `dev` and `[app.env]`, `kitt check` for the check lines, `kitt down` for `stop`, `kitt setup` for `setup`, `kitt db seed` for the seed lines. Where such a line uses `{db:KEY}` and the database is down, that command stops with "run `kitt db up`" and never runs the line with the placeholder left in; a `kitt check` of plain lint and test lines passes either way. kitt never falls back to another value.
+
+```
+kitt db up [lane]       # start the database; says so when it is up already
+kitt db down [lane]     # stop it
+kitt db status [lane]   # kind, target, up or not, pending migrations, seed check: one fact per line
+kitt db seed [lane]     # run the seed lines; refuses while the database is down or not local
+kitt db reset [lane]    # wipe it to this lane's migrations and seed, then run the seed lines
+kitt db use [lane]      # the same as reset, under the name that says the lane now owns it
+```
+
+`kitt db status` says whether the address the database gives is local or hosted, its host and, for Supabase, the project ref (never a password or a key), the migrations of this lane it has not applied (a `command` database does not report them), and whether the `check` lines pass. `kitt status` points to it with one line when `[db]` exists.
+
+### Hosted databases
+
+With `[db]` in kitt.toml, an app never starts against a database that is not on this machine by accident. Before `kitt up`, `focus`, `claim`, `proof begin`, `phone` and `new --up` start anything, kitt reads each app's environment as it would start (its `env_files`, the linked files in its directory, `[app.env]` with `{db:KEY}` filled; the lane's own values win over a linked file). A database variable (by name, like `DATABASE_URL` or `EXPO_PUBLIC_SUPABASE_URL`, or by a `postgres://`-style value) whose host is not loopback and not named in `local` makes the command refuse, naming every offender on its own line: the app, the variable, the file it comes from (marked "linked from the main checkout" when it is one of the `link` files), the host and, for Supabase, the project ref. A repo without `[db]` is never checked.
+
+The guard fails closed. A value kitt cannot read (a password with `[`, a space or a bad `%` escape), a list of hosts where any is not local, a query with `host=` or `hostaddr=` that names another host (libpq prefers it over the authority) and a query with `service=` are all offenders, and the refusal says the value is not understood (never printing it). A value is local only when every host it names is local.
+
+`local` takes exact host names or IP addresses, never a wildcard: an entry with `*`, `?` or `[` is a config error that names it. A lane's own kitt.toml can edit `local`, so every refusal and `kitt db status` print the list when it is not empty.
+
+```
+kitt: refusing to start: a database variable points at a database that is not local
+  api  DATABASE_URL  from apps/api/.env.local (linked from the main checkout)  ->  db.abcdefgh.supabase.co (project abcdefgh)
+set the variable in kitt.toml from {db:KEY} to use the local database, or pass --hosted to start against this one on purpose
+```
+
+`--hosted` is the way through, on `up`, `focus`, `claim`, `proof begin`, `phone`, `new --up` and `db seed`. The dashboard never passes it and shows the refusal text. `kitt db seed` has its own check: it refuses unless every address the database reports (`DB_URL`, `API_URL` and any other URL-valued key) is positively local, when the database reports no address, and when its env cannot be read; `--hosted` seeds a database that is positively hosted, on purpose.
+
+A start with `--hosted` is remembered per app: starting an app updates only its own entry (dropped when it starts local), `kitt down` clears the entries of the apps it stops, and the lane is hosted while any entry remains. `kitt status` and `kitt db status` begin with a `hosted` line, `kitt ls --json` carries a `Hosted` field, the dashboards (the TUI and the herdr app) mark the row `hosted`, and a `kitt proof begin --hosted` over a hosted database stamps the proof, whose page shows "hosted database: <host> (<ref>)" beside the verdict.
+
+`[db.hosted_env]` adds variables to the apps started with `--hosted` against a hosted database, for read-only options:
+
+```toml
+[db.hosted_env]
+PGOPTIONS = "-c default_transaction_read_only=on"
+```
+
+That is best effort. It reaches only clients that read the variable (libpq and the drivers built on it); a hosted service's HTTP API, an ORM that sets its own session, or a tool run by hand is not stopped. The guard reads the files and values kitt knows about: a secret an app fetches at run time, or an env file that is not in `env_files` or `link`, is not seen.
+
+### Reset, use and the database following the stack
+
+`kitt db reset` brings the database to this lane's state: `supabase db reset --local` for the Supabase kind (this lane's migrations and its `seed.sql`), the `reset` line for the command kind, then the `[db]` seed lines. Every reset records the lane whose migrations it applied as the database's owner (per repo, in kitt's state), so the next lane to take the stack knows whose schema the database holds; `kitt db use` is the same thing under the name that says so. `kitt db status` shows the owner. A `command` database without a `reset` line is never reset: `reset`, `use` and the follow below say so and do nothing. Both refuse, with no override (`--hosted` included), unless every address the database reports (`DB_URL`, `API_URL` and any other URL-valued key) is positively local, and also when it reports none or its env cannot be read (that error is the refusal): resetting a hosted database is never kitt's job. A `local` host name still counts, so a compose service host resets.
+
+**Warning: with `follow = "stack"` kitt wipes the local database whenever the stack passes to another lane.** `follow` is `"stack"` or `"manual"` and defaults to `"stack"` in single mode and `"manual"` in parallel mode, where no lane takes the stack from another. With `"stack"`, every start that takes the stack (`focus`, `up`, `emu`, `phone`, `claim`, `proof begin`, `new --up`) puts the database right after the old lane's servers stopped and before the new lane's start:
+
+- the owner is another lane, or none: `use` for the new lane (the database is started first if it is down);
+- the owner is this lane and migrations are pending: `supabase migration up --local`, nothing wiped;
+- the owner is this lane and nothing is pending: nothing.
+
+A reset or seed that fails aborts the start with its error: apps never start against a half-reset database.
+
+`kitt proof begin` resets this lane's database every time, so a proof starts from the seeded state, unless you pass `--keep-db` (then the database is left as it is, whatever `follow` says). `kitt claim --reset` forces a reset for the lane. A `command` database may name `reset = "..."` and `dump = "... {dump}"` (the path kitt gives it).
+
+A repo whose migrations do not replay from scratch (a squashed baseline, with the folded files still in the folder) can set `reset = "..."` under `kind = "supabase"`. That line runs, from `dir`, in place of `supabase db reset --local`; the owner record, the non-local refusal, the data dump and the seed lines are the same, and `up`, `down`, `status` and `env` stay the Supabase CLI's. When a driver or a line fails, the error carries the last five non-empty lines of its output (where the cause is printed), with the database's values shown as `{db:KEY}`.
+
+Before the first destructive reset in a repo, kitt dumps the data (no schema) to `db-dumps/<repo>-<UTC time>.sql` in kitt's own folder, never in the repo, readable by you only, and prints the path. That is the one dump: it holds what people made by hand before kitt managed the database. Later resets do not dump again. `kitt db status` prints the path while the file exists. A dump that fails stops the reset. `snapshot = false` in `[db]` turns the dump off.
 
 ## Proof
 

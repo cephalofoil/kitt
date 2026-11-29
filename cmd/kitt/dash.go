@@ -484,7 +484,13 @@ const issueHint = "it reads the issue, builds it, proves it in the app and opens
 // the dialog starts on: an issue is its own prompt, a name is a session.
 // `held` is another lane's hard lease on the repo's stack, if any.
 func newOpenings(input, repo string, held *Lease) ([]opening, int) {
+	return newOpeningsFor(input, repo, held, false)
+}
+
+// newOpeningsFor is newOpenings where asIssue says the input is a tracker's ticket, which is an issue too.
+func newOpeningsFor(input, repo string, held *Lease, asIssue bool) ([]opening, int) {
 	args, issue := newArgs(input, repo)
+	issue = issue || asIssue
 	with := func(more ...string) []string { return append(append([]string{}, args...), more...) }
 	list := []opening{
 		{"a blank Claude", "the lane and an agent to talk to, no dev servers started", with("--blank", "--focus"), false},
@@ -1012,5 +1018,5 @@ func marks(row LaneView) string {
 	if row.Lease != nil && row.Lease.Kind == "hard" {
 		out += yellow.Render("⚿")
 	}
-	return out
+	return out + hostedMark(row)
 }

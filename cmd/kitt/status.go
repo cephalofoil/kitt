@@ -29,6 +29,9 @@ func cmdStatus(args []string) error {
 	case !lane.Managed:
 		kind = "worktree, not a lane yet (kitt adopt)"
 	}
+	if lane.State != nil && lane.State.Hosted != nil {
+		fmt.Println(hostedLine(lane.State.Hosted))
+	}
 	fmt.Printf("lane      %s  (%s)\n", lane.Name, kind)
 	fmt.Printf("path      %s\n", lane.Path)
 	fmt.Printf("branch    %s\n", orText(lane.Branch, "(none)"))
@@ -59,6 +62,9 @@ func cmdStatus(args []string) error {
 		fmt.Printf("emulator  free\n")
 	}
 
+	if cfg.DB != nil {
+		fmt.Printf("db        [db] %s: kitt db status\n", cfg.DB.Kind)
+	}
 	targets := dbTargets(lane, cfg)
 	if len(targets) == 0 {
 		fmt.Println("database  no database address in the lane's env files")
@@ -147,6 +153,11 @@ func dbTargetsIn(content string) []string {
 		desc := describeDB(value)
 		if desc == "" && named && hostKey(key) {
 			desc = describeHost(value)
+		}
+		if addr := parseDBAddr(key, value); addr.Problem != "" {
+			desc = "value not understood (" + addr.Problem + "), treated as not local"
+		} else if desc != "" && len(addr.Hosts) > 1 && !strings.Contains(desc, "more hosts") {
+			desc += " (the value names " + strings.Join(addr.Hosts[1:], ", ") + " too)"
 		}
 		if desc != "" {
 			out = append(out, key+" -> "+desc)

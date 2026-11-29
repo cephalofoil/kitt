@@ -654,7 +654,9 @@ export default class Kitt extends View {
     const servers = up(lane), total = own(lane).length;
     return row
       .child(h_flex().w(C.dot).flex_none().child(this.dot(t, status)))
-      .child(cell(C.name, div().when(on, (el) => el.font_bold()).child(lane.Name)))
+      .child(cell(C.name, h_flex().gap(6).items_center()
+        .child(div().when(on, (el) => el.font_bold()).child(lane.Name))
+        .when(hostedMark(lane) !== "", (el) => el.child(div().text_size(10).text_color(t.blocked).child(hostedMark(lane))))))
       .when(showTitle, (el) => el.child(div().flex_1().min_w(0).pr(10).truncate().text_color(t.dim).child(title)))
       .when(!showTitle, (el) => el.child(div().flex_1()))
       .when(showApps, (el) => el.child(cell(C.apps, div().text_color(t.ansi6).child((lane.Touched ?? []).join("·")))))
@@ -945,6 +947,11 @@ function rollup(list) {
   if (list.some((c) => bad.includes(c.conclusion) || bad.includes(c.state))) return "fail";
   if (list.some((c) => (c.status && c.status !== "COMPLETED") || c.state === "PENDING")) return "running";
   return "pass";
+}
+
+// Set while apps of the lane run against a database that is not local (kitt ls --json: Hosted).
+function hostedMark(l) {
+  return Array.isArray(l.Hosted?.uses) && l.Hosted.uses.length ? "hosted" : "";
 }
 
 // The last proof, else the last checks: what the TUI's proof column says.

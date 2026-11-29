@@ -299,6 +299,8 @@ func cmdLs(args []string) error {
 			Touched []string
 			IsMain  bool
 			Install string
+			// Hosted is set while apps of the lane run against a database that is not local.
+			Hosted *HostedState `json:",omitempty"`
 		}
 		configs := map[string]RepoConfig{}
 		var list []row
@@ -312,6 +314,7 @@ func cmdLs(args []string) error {
 			if v.State != nil {
 				item.Checks, item.Proof = v.State.Checks, v.State.Proof
 				item.Issue, item.Ticket, item.Title = v.State.Issue, v.State.Ticket, v.State.Title
+				item.Hosted = v.State.Hosted
 			}
 			if item.Title == "" && v.PR != nil {
 				item.Title = v.PR.Title

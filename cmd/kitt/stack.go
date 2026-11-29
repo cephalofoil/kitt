@@ -86,7 +86,7 @@ func holderPid() int {
 // elsewhere is waited for up to `wait`, then named in the error; any other is
 // displaced: its servers are stopped and the lease is the lane's. Outside the
 // single mode it does nothing.
-func acquireStack(lane Lane, cfg RepoConfig, kind, reason string, wait time.Duration, force bool) (*Lease, []string, error) {
+func acquireStack(lane Lane, cfg RepoConfig, kind, reason string, wait time.Duration, force bool, mode ...dbMode) (*Lease, []string, error) {
 	if !cfg.Stack.single() {
 		return nil, nil, nil
 	}
@@ -139,6 +139,18 @@ func acquireStack(lane Lane, cfg RepoConfig, kind, reason string, wait time.Dura
 				for _, line := range stopper(displaced.lane(), cfg) {
 					notes = append(notes, "  "+line)
 				}
+			}
+			// After the old lane's servers stopped, before the new lane's start: the database follows.
+			how := dbFollow
+			if len(mode) > 0 {
+				how = mode[0]
+			}
+			lines, err := followDB(lane, cfg, how, runCheckLine)
+			for _, line := range lines {
+				notes = append(notes, line)
+			}
+			if err != nil {
+				return displaced, notes, err
 			}
 			return displaced, notes, nil
 		}
@@ -399,13 +411,16 @@ func joinInts(values []int) string {
 // cmdClaim takes the stack for an agent's test that is not a proof (curl
 // against the api, maestro, playwright) and starts the lane's servers.
 func cmdClaim(args []string) error {
-	rest, opts := flags(args, "force")
+	rest, opts := flags(args, "force", "hosted", "reset")
 	lane, err := findLane(strings.Join(rest, ""))
 	if err != nil {
 		return err
 	}
 	if !lane.Managed {
 		return fail("%s is not a lane yet: kitt adopt %s", lane.Name, lane.Name)
+	}
+	if _, err := hostedCheck(lane, nil, opts["hosted"] != ""); err != nil {
+		return err
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	if !cfg.Stack.single() {
@@ -420,14 +435,18 @@ func cmdClaim(args []string) error {
 	if text := strings.TrimSpace(opts["reason"]); text != "" && text != "true" {
 		reason = "claim: " + text
 	}
-	_, notes, err := acquireStack(lane, cfg, "hard", reason, wait, opts["force"] != "")
+	how := dbFollow
+	if opts["reset"] != "" {
+		how = dbForceReset
+	}
+	_, notes, err := acquireStack(lane, cfg, "hard", reason, wait, opts["force"] != "", how)
 	if err != nil {
 		return err
 	}
 	for _, note := range notes {
 		fmt.Println(note)
 	}
-	lines, err := up(lane, nil, false)
+	lines, err := up(lane, nil, false, opts["hosted"] != "")
 	for _, line := range lines {
 		fmt.Println(line)
 	}

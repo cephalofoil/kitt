@@ -41,12 +41,34 @@ type RepoConfig struct {
 	Emulator EmuCfg   `toml:"emulator"`
 	Proof    ProofCfg `toml:"proof"`
 	Stack    StackCfg `toml:"stack"`
-	Apps     []App    `toml:"app"`
+	// DB is the database the apps talk to; nil when kitt.toml has no [db].
+	DB     *DBCfg    `toml:"db"`
+	Doctor DoctorCfg `toml:"doctor"`
+	// Tracker is where the repo's issues live; github unless [tracker] says linear.
+	Tracker TrackerCfg `toml:"tracker"`
+	// Test and Ship are the lines `kitt test` runs and the pull request `kitt ship` opens.
+	Test TestCfg `toml:"test"`
+	Ship ShipCfg `toml:"ship"`
+	// Journeys are the proofs `kitt prove` runs.
+	Journeys []Journey `toml:"journey"`
+	Apps     []App     `toml:"app"`
 
 	// Source says where the config came from: a kitt.toml path, or "detected".
 	Source string `toml:"-"`
 	// Notes are what an agent's draft was unsure about; they are written into the file as comments.
 	Notes []string `toml:"-"`
+	// DBErr is what is wrong with [db]; commands that need the database say it.
+	DBErr error `toml:"-"`
+	// TrackerErr is what is wrong with [tracker]; commands that need the tracker say it.
+	TrackerErr error `toml:"-"`
+	// TestErr and ShipErr are what is wrong with [test] and [ship].
+	TestErr, ShipErr error `toml:"-"`
+	// JourneyErr is what is wrong with [[journey]].
+	JourneyErr error `toml:"-"`
+	// shotsDir is what {shots} stands for while a journey runs.
+	shotsDir string
+	// dbVals are the database's own values, filled by withDB for {db:KEY}.
+	dbVals map[string]string
 }
 
 type AgentCfg struct {
@@ -155,12 +177,19 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 	}
 	candidates = append(candidates, filepath.Join(configDir(), "repos", filepath.Base(mainRoot)+".toml"))
 	for _, path := range candidates {
-		if _, err := toml.DecodeFile(path, &cfg); err == nil {
+		if meta, err := toml.DecodeFile(path, &cfg); err == nil {
 			cfg.Source = path
+			cfg.DBErr = checkDB(cfg.DB, meta)
+			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
+			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
+			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
 			break
 		}
 	}
 
+	if cfg.Tracker.Kind == "" {
+		cfg.Tracker.Kind = "github"
+	}
 	if cfg.Name == "" {
 		cfg.Name = filepath.Base(mainRoot)
 	}
@@ -192,6 +221,31 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 	}
 
 	return cfg
+}
+
+// shown is a line as kitt may print it: {port}, {lane} and the rest filled as expand
+// does, but {db:KEY} left as written, since a database value can be a secret. The
+// line that runs is the one expand gives.
+func (c RepoConfig) shown(text string, app App, lane Lane) string {
+	c.dbVals = nil
+	return c.expand(text, app, lane)
+}
+
+// scrub puts {db:KEY} back in place of the database's values in text a command
+// printed (an error, a line of its output). Values shorter than eight characters are
+// left alone: they are too common in other text to tell from it.
+func (c RepoConfig) scrub(text string) string {
+	keys := make([]string, 0, len(c.dbVals))
+	for key, value := range c.dbVals {
+		if len(value) >= 8 {
+			keys = append(keys, key)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool { return len(c.dbVals[keys[i]]) > len(c.dbVals[keys[j]]) })
+	for _, key := range keys {
+		text = strings.ReplaceAll(text, c.dbVals[key], "{db:"+key+"}")
+	}
+	return text
 }
 
 func (c RepoConfig) lanesDir(mainRoot string) string {
@@ -236,9 +290,10 @@ func (a App) port(slot int) int {
 	return a.Port + slot*portStride
 }
 
-var placeholder = regexp.MustCompile(`\{(port|lane|slot|root|main|base)(?::([a-zA-Z0-9_-]+))?\}`)
+var placeholder = regexp.MustCompile(`\{(port|lane|slot|root|main|base|db|shots)(?::([a-zA-Z0-9_-]+))?\}`)
 
-// expand fills {port}, {port:<app>}, {lane}, {slot}, {root}, {main} and {base} (origin/<base branch>).
+// expand fills {port}, {port:<app>}, {lane}, {slot}, {root}, {main}, {base} (origin/<base branch>)
+// and {db:KEY}, which only withDB's config has values for: anything else stays as written.
 func (c RepoConfig) expand(text string, app App, lane Lane) string {
 	return placeholder.ReplaceAllStringFunc(text, func(match string) string {
 		parts := placeholder.FindStringSubmatch(match)
@@ -263,6 +318,16 @@ func (c RepoConfig) expand(text string, app App, lane Lane) string {
 			return filepath.ToSlash(lane.Main)
 		case "base":
 			return "origin/" + c.Base
+		case "shots":
+			if c.shotsDir != "" {
+				return filepath.ToSlash(c.shotsDir)
+			}
+			return match
+		case "db":
+			if value, ok := c.dbVals[parts[2]]; ok {
+				return value
+			}
+			return match
 		}
 		return match
 	})

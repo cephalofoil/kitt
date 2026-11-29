@@ -16,7 +16,7 @@ const usage = `kitt — lanes for parallel work
   kitt new <issue|ticket|name>   a new lane: worktree, branch, linked env files, setup
         [--prompt t] [--no-agent]  an issue lane starts an agent on the issue; --prompt gives any lane one
         [--prompt-env VAR]         the prompt from an environment variable (Linear's LINEAR_PROMPT)
-        [--blank] [--up] [--force]  a blank agent, whatever the lane is for · its dev servers started · past another lane's hold
+        [--blank] [--up] [--force] [--hosted]  a blank agent, whatever the lane is for · its dev servers started · past another lane's hold
         [--with claude|opencode]   the agent to start; the lane keeps it (default: [agent] kind)
         [--branch b] [--dir d]     the branch to use instead of branch_prefix + name · the repo by a directory
         [--apps web,admin]         the apps the lane is about, when not the repo's usual ones
@@ -25,16 +25,18 @@ const usage = `kitt — lanes for parallel work
   kitt pr <number>               check an open pull request out as a lane, to look at it before the merge
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
-  kitt backlog [--repo r] [--json]  the repo's open issues, and which of them has a lane
+  kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
+  kitt tracker [login] [--repo r]  the repo's tracker and where its token comes from; login keeps a Linear API key (read without echo, mode 0600)
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator
         [--blank | --agent | --prompt t | --new-agent]  with a blank agent, one on its issue, one told t, or one more
-        [--no-up | --restart] [--force]  without the servers · with them stopped and started again · past another lane's hold
+        [--no-up | --restart] [--force] [--hosted]  without the servers · with them stopped and started again · past another lane's hold
         [--with claude|opencode]   the agent to start, kept for the lane
-  kitt up [lane] [app...]        start the lane's dev servers on its own ports
+  kitt up [lane] [app...] [--hosted]  start the lane's dev servers on its own ports
   kitt down [lane]               stop them
   kitt emu [lane] [--force]      point the emulator at the lane's Metro
-  kitt phone [lane] [--host ip]  a second Metro for a phone on the Wi-Fi, told this machine's address; prints the code to scan
-  kitt claim [lane]              take the stack for a test (single mode) and start the lane's servers
+  kitt phone [lane] [--host ip] [--hosted]  a second Metro for a phone on the Wi-Fi, told this machine's address; prints the code to scan
+  kitt claim [lane] [--hosted]   take the stack for a test (single mode) and start the lane's servers
+        [--reset]                  and reset the database for the lane
         [--wait 10m] [--reason t]  wait for a lane holding it · say what for
   kitt release [lane] [--down]   hand the stack back; --down also stops the servers
   kitt who [--json]              which lane holds each repo's stack, and the emulator
@@ -43,9 +45,20 @@ const usage = `kitt — lanes for parallel work
   kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
         [--app a]                  one app's checks only; exits 1 when any check fails
+  kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
+                                 up and this lane's; --changed runs the checks of the apps the lane touched; exit 1 when a line fails
+  kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]  one proof end to end: proof begin, the [[journey]]'s command,
+                                 its screenshots and a final screen added, proof end (pass when it exits 0), posted on the
+                                 lane's ticket through the tracker
+  kitt ship [lane] [--force] [--dry-run]  kitt check, then one push and one draft pull request (body from [ship]); refuses on a
+                                 red check or a stale or failed proof unless --force, which the body names
+  kitt ship --ready [lane]       mark the lane's pull request ready: a person's step, agents never pass it
+  kitt db up | down | status | seed | reset | use [lane] [--hosted]  the database of [db] in kitt.toml: start it, stop it,
+                                 say where it points, what is pending and whether the seed is there, run the seed lines,
+                                 or wipe it to the lane's migrations and seed (reset and use both make the lane its owner)
   kitt fork <slice> [--lane l]   a sub-worktree of the lane for one slice: branch <lane-branch>-<slice> from its tip,
         [--apps a,b] [--no-setup]  installed (hooks included) so commits run the repo's hooks; kitt rm removes it
-  kitt proof begin [--wait 10m]  take the emulator (and the stack in single mode), load the lane's app
+  kitt proof begin [--wait 10m] [--hosted] [--keep-db]  take the emulator (and the stack in single mode), load the lane's app
   kitt proof shot <label>        a screenshot into the proof
   kitt proof add <file> [label]  any other image into the proof
   kitt proof end --pass|--fail   release the emulator and the stack, write the proof page
@@ -64,6 +77,8 @@ const usage = `kitt — lanes for parallel work
   kitt herdr [use app|tui|auto]  which herdr kitt uses and why · set it for good
   kitt opencode [install|uninstall]  pr-watch and the herdr app's status for opencode: in lanes by themselves, everywhere with install
   kitt doctor                    what kitt needs and whether it is there
+  kitt doctor --lane [lane] [--json]  one lane's checks, read-only: setup, database (CLI, Docker, up, owner, migrations,
+                                 seed, hosted), env_out files, device, and the repo's [[doctor.check]]; exit 1 on a failure
   kitt logo                      the dashboard's logo in its variants (KITT_LOGO picks one)
 
 The emulator is an Android emulator through adb or, on a Mac, a booted iOS simulator;
@@ -72,6 +87,17 @@ kitt.toml's [emulator], chooses.
 
 [stack] mode = "single" in kitt.toml runs one lane's servers at a time: focus and up take
 the stack over and stop the lane that had it; a proof or a claim holds it until released.
+
+[db] in kitt.toml names the database the apps use: kind "supabase" runs the Supabase CLI, kind "command" the
+repo's own lines. {db:KEY} in an app's env or lines is filled from the database's own output, and fails
+with "run kitt db up" while it is down. With follow = "stack" (the default in single mode) the database is reset to the
+lane's migrations and seed whenever a lane takes the stack, after a one-time data dump; a proof begin resets it too (--keep-db). With [db], up, focus, claim, proof begin, phone and new --up refuse
+an app whose database variable points past this machine (naming it) unless --hosted; db seed likewise.
+
+[tracker] in kitt.toml picks where issues live: kind "github" (the default, through gh) or "linear" with team, ready ("Todo")
+and started ("In Progress"). With Linear, new ENG-123 uses the issue's branch name, starts the agent on its title, URL and
+description, and moves it to started; backlog lists the issues in ready. The key is LINEAR_API_KEY or kitt tracker login,
+never kitt.toml.
 
 A lane is named by its name, <repo>/<name>, its issue number or ticket, or nothing at all
 inside its directory.
@@ -97,8 +123,8 @@ func main() {
 		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
-		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork,
-		"herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
+		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
+		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 	}
 	command, ok := commands[args[0]]
 	if !ok {
@@ -115,7 +141,10 @@ func main() {
 	}
 }
 
-func cmdDoctor([]string) error {
+func cmdDoctor(args []string) error {
+	if rest, opts := flags(args, "lane", "json"); opts["lane"] != "" {
+		return cmdDoctorLane(rest, opts["json"] != "")
+	}
 	line := func(ok bool, name, detail string) {
 		mark := "✓"
 		if !ok {

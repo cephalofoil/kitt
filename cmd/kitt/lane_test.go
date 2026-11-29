@@ -78,18 +78,18 @@ func (w *laneWorld) out(dir string, args ...string) string {
 // A branch nobody has yet is started from origin's base, and pushes nowhere until told.
 func TestNewBranchThatIsNew(t *testing.T) {
 	w := newLaneWorld(t)
-	if err := w.new("ENG-1", "--branch", "tjark/eng-1-fix-login"); err != nil {
+	if err := w.new("ENG-1", "--branch", "user/eng-1-fix-login"); err != nil {
 		t.Fatal(err)
 	}
 	path := w.lanePath("eng-1-fix-login")
-	if got := w.out(path, "rev-parse", "--abbrev-ref", "HEAD"); got != "tjark/eng-1-fix-login" {
+	if got := w.out(path, "rev-parse", "--abbrev-ref", "HEAD"); got != "user/eng-1-fix-login" {
 		t.Fatalf("lane is on %q", got)
 	}
 	if up, err := run(path, "git", "rev-parse", "--abbrev-ref", "@{u}"); err == nil {
 		t.Fatalf("a new branch tracks %q: it would push to the base", up)
 	}
 	entry := loadState().Lanes[norm(path)]
-	if entry == nil || entry.Ticket != "ENG-1" || entry.Branch != "tjark/eng-1-fix-login" || entry.Name != "eng-1-fix-login" {
+	if entry == nil || entry.Ticket != "ENG-1" || entry.Branch != "user/eng-1-fix-login" || entry.Name != "eng-1-fix-login" {
 		t.Fatalf("state %+v", entry)
 	}
 }
@@ -97,15 +97,15 @@ func TestNewBranchThatIsNew(t *testing.T) {
 // A branch begun in the repo is checked out as it is.
 func TestNewBranchThatExistsLocally(t *testing.T) {
 	w := newLaneWorld(t)
-	git(t, w.repo, "branch", "tjark/eng-3-local")
+	git(t, w.repo, "branch", "user/eng-3-local")
 	git(t, w.repo, "commit", "-q", "--allow-empty", "-m", "on main only")
-	want := w.out(w.repo, "rev-parse", "tjark/eng-3-local")
+	want := w.out(w.repo, "rev-parse", "user/eng-3-local")
 
-	if err := w.new("ENG-3", "--branch", "tjark/eng-3-local"); err != nil {
+	if err := w.new("ENG-3", "--branch", "user/eng-3-local"); err != nil {
 		t.Fatal(err)
 	}
 	path := w.lanePath("eng-3-local")
-	if got := w.out(path, "rev-parse", "--abbrev-ref", "HEAD"); got != "tjark/eng-3-local" {
+	if got := w.out(path, "rev-parse", "--abbrev-ref", "HEAD"); got != "user/eng-3-local" {
 		t.Fatalf("lane is on %q", got)
 	}
 	if got := w.out(path, "rev-parse", "HEAD"); got != want {
@@ -153,11 +153,11 @@ func TestNewBranchThatIsNoBranchName(t *testing.T) {
 // Two branches that end alike give one lane name: the second says whose it is and how to go on.
 func TestNewLaneNameTaken(t *testing.T) {
 	w := newLaneWorld(t)
-	if err := w.new("ENG-1", "--branch", "tjark/eng-1-x"); err != nil {
+	if err := w.new("ENG-1", "--branch", "user/eng-1-x"); err != nil {
 		t.Fatal(err)
 	}
 	err := w.new("ENG-1", "--branch", "tom/eng-1-x")
-	if err == nil || !strings.Contains(err.Error(), "tjark/eng-1-x") || !strings.Contains(err.Error(), "--name") {
+	if err == nil || !strings.Contains(err.Error(), "user/eng-1-x") || !strings.Contains(err.Error(), "--name") {
 		t.Fatalf("err %v: it must name the lane's branch and --name", err)
 	}
 	if err := w.new("ENG-1", "--branch", "tom/eng-1-x", "--name", "eng-1-x-tom"); err != nil {
@@ -171,10 +171,10 @@ func TestNewLaneNameTaken(t *testing.T) {
 // A lane is named by its ticket too, in any case: Linear writes ENG-123, a person eng-123.
 func TestFindLaneByTicket(t *testing.T) {
 	w := newLaneWorld(t)
-	if err := w.new("ENG-123", "--branch", "tjark/eng-123-fix-login"); err != nil {
+	if err := w.new("ENG-123", "--branch", "user/eng-123-fix-login"); err != nil {
 		t.Fatal(err)
 	}
-	for _, arg := range []string{"ENG-123", "eng-123", "eng-123-fix-login", "tjark/eng-123-fix-login"} {
+	for _, arg := range []string{"ENG-123", "eng-123", "eng-123-fix-login", "user/eng-123-fix-login"} {
 		lane, err := findLane(arg)
 		if err != nil || lane.Name != "eng-123-fix-login" {
 			t.Errorf("findLane(%q) = %q, %v", arg, lane.Name, err)
@@ -218,7 +218,7 @@ func TestNewTicketOnlyFromTicketNames(t *testing.T) {
 	if entry := loadState().Lanes[norm(w.lanePath("fix-2"))]; entry == nil || entry.Ticket != "" {
 		t.Fatalf("fix-2: state %+v, want no ticket", entry)
 	}
-	if err := w.new("eng-7", "--branch", "tjark/eng-7-x"); err != nil {
+	if err := w.new("eng-7", "--branch", "user/eng-7-x"); err != nil {
 		t.Fatal(err)
 	}
 	if entry := loadState().Lanes[norm(w.lanePath("eng-7-x"))]; entry == nil || entry.Ticket != "eng-7" {

@@ -11,6 +11,17 @@ import (
 type State struct {
 	Lanes    map[string]*LaneState `json:"lanes"`
 	Emulator *EmuState             `json:"emulator,omitempty"`
+	// DBOwner is, per repo, the lane whose migrations and seed the local database holds.
+	DBOwner map[string]DBOwner `json:"db_owner,omitempty"`
+	// DBDump is, per repo, the data dump taken before its first destructive reset.
+	DBDump map[string]string `json:"db_dump,omitempty"`
+}
+
+// DBOwner is the lane the local database was last put right for.
+type DBOwner struct {
+	Lane string    `json:"lane"`
+	Name string    `json:"name"`
+	At   time.Time `json:"at"`
 }
 
 type LaneState struct {
@@ -25,6 +36,8 @@ type LaneState struct {
 	// lane was made on when it was given one, Prompt what its agent was started with.
 	Ticket string `json:"ticket,omitempty"`
 	Branch string `json:"branch,omitempty"`
+	// Base is the branch the lane was made on when kitt new was given one (a stacked lane): kitt ship targets it.
+	Base   string `json:"base,omitempty"`
 	Prompt string `json:"prompt,omitempty"`
 	// AgentKind is what the lane's agent last started as (claude, opencode), when it was chosen.
 	AgentKind string    `json:"agent_kind,omitempty"`
@@ -43,6 +56,8 @@ type LaneState struct {
 	Proof     *ProofState  `json:"proof,omitempty"`
 	// Dev is how each app's dev server was last started, by app name.
 	Dev map[string]DevStart `json:"dev,omitempty"`
+	// Hosted is set while the lane's apps were started with --hosted against a hosted database.
+	Hosted *HostedState `json:"hosted,omitempty"`
 }
 
 // DevStart is what an app's dev server was started with: the pane it runs in
@@ -80,6 +95,8 @@ type ProofState struct {
 	Note    string    `json:"note,omitempty"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitempty"`
+	// Hosted is the stamp of a proof begun with --hosted: the hosted databases it ran against.
+	Hosted []HostedUse `json:"hosted,omitempty"`
 }
 
 func statePath() string { return filepath.Join(configDir(), "state.json") }

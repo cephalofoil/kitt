@@ -147,13 +147,13 @@ func TestPhoneTakesStack(t *testing.T) {
 
 	// Printed only: nothing is started, nothing is taken.
 	herdrPicked, herdrUsing = true, nil
-	if _, err := phone(lane, "192.0.2.10", true); err != nil {
+	if _, err := phone(lane, "192.0.2.10", true, false); err != nil {
 		t.Fatal(err)
 	}
 	if exists(leasePath("r")) {
 		t.Fatal("kitt phone --print took the stack")
 	}
-	if _, err := phone(lane, "192.0.2.10", false); err == nil || !strings.Contains(err.Error(), "needs herdr") {
+	if _, err := phone(lane, "192.0.2.10", false, false); err == nil || !strings.Contains(err.Error(), "needs herdr") {
 		t.Fatalf("without herdr: %v", err)
 	}
 
@@ -161,14 +161,14 @@ func TestPhoneTakesStack(t *testing.T) {
 	t.Setenv("PATH", "")
 	herdrPicked, herdrUsing = true, tuiBackend{}
 	_, _ = w.acquire("a", "hard", 0, false)
-	if _, err := phone(lane, "192.0.2.10", false); err == nil || !strings.Contains(err.Error(), "held by a") {
+	if _, err := phone(lane, "192.0.2.10", false, false); err == nil || !strings.Contains(err.Error(), "held by a") {
 		t.Fatalf("against a's hard lease: %v", err)
 	}
 	if w.lease().Name != "a" || len(w.stops()) != 0 {
 		t.Fatal("the phone took a held stack")
 	}
 	_, _ = releaseStack(w.lane("a"), false)
-	_, _ = phone(lane, "192.0.2.10", false)
+	_, _ = phone(lane, "192.0.2.10", false, false)
 	if l := w.lease(); l.Name != "p" || l.Kind != "soft" || l.Reason != "phone" {
 		t.Fatalf("lease after kitt phone: %+v", l)
 	}

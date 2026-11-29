@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"os"
@@ -24,7 +25,7 @@ func cmdProof(args []string) error {
 		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] | status")
 	}
 	sub, args := args[0], args[1:]
-	rest, opts := flags(args, "pass", "fail", "no-emulator")
+	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted", "keep-db")
 
 	laneArg := opts["lane"]
 	if sub == "open" || sub == "status" {
@@ -88,8 +89,7 @@ func cmdProof(args []string) error {
 		return proofStore(lane, proof, label, strings.ToLower(filepath.Ext(rest[0])), data)
 
 	case "end":
-		proof, err := current()
-		if err != nil {
+		if _, err := current(); err != nil {
 			return err
 		}
 		if (opts["pass"] == "") == (opts["fail"] == "") {
@@ -99,29 +99,8 @@ func cmdProof(args []string) error {
 		if opts["fail"] != "" {
 			verdict = "fail"
 		}
-		if notes, err := releaseStack(lane, false); err == nil {
-			for _, note := range notes {
-				fmt.Println(note)
-			}
-		}
-		head, _ := run(lane.Path, "git", "rev-parse", "HEAD")
-		tree := treeOf(lane.Path)
-		var done ProofState
-		if err := updateState(func(s *State) {
-			if entry := s.Lanes[lane.key()]; entry != nil && entry.Proof != nil {
-				entry.Proof.Status, entry.Proof.Note = verdict, opts["note"]
-				entry.Proof.Ended, entry.Proof.Commit, entry.Proof.Tree = time.Now(), head, tree
-				done = *entry.Proof
-			}
-		}); err != nil {
-			return err
-		}
-		page, err := proofPage(lane, done)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("proof %s  %d shots  %s\n", verdict, proof.Shots, page)
-		return nil
+		_, err = proofEnd(lane, verdict, opts["note"])
+		return err
 
 	case "open":
 		entry := loadState().Lanes[lane.key()]
@@ -156,24 +135,69 @@ func cmdProof(args []string) error {
 	return fail("unknown: kitt proof %s", sub)
 }
 
+// proofEnd releases the emulator and the stack, stamps the proof with its verdict and
+// the tree it was made on, and writes the page.
+func proofEnd(lane Lane, verdict, note string) (ProofState, error) {
+	if notes, err := releaseStack(lane, false); err == nil {
+		for _, n := range notes {
+			fmt.Println(n)
+		}
+	}
+	head, _ := run(lane.Path, "git", "rev-parse", "HEAD")
+	tree := treeOf(lane.Path)
+	var done ProofState
+	if err := updateState(func(s *State) {
+		if entry := s.Lanes[lane.key()]; entry != nil && entry.Proof != nil {
+			entry.Proof.Status, entry.Proof.Note = verdict, note
+			entry.Proof.Ended, entry.Proof.Commit, entry.Proof.Tree = time.Now(), head, tree
+			done = *entry.Proof
+		}
+	}); err != nil {
+		return done, err
+	}
+	page, err := proofPage(lane, done)
+	if err != nil {
+		return done, err
+	}
+	fmt.Printf("proof %s  %d shots  %s\n", verdict, done.Shots, page)
+	return done, nil
+}
+
 func proofBegin(lane Lane, opts map[string]string) error {
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	useEmulator := lane.hasExpo(cfg) && opts["no-emulator"] == ""
+	// Before the stack or the emulator is taken: a hosted database needs --hosted.
+	uses, err := hostedCheck(lane, nil, opts["hosted"] != "")
+	if err != nil {
+		return err
+	}
 
 	wait := 10 * time.Minute
 	if value, err := time.ParseDuration(opts["wait"]); err == nil {
 		wait = value
 	}
 	// The single mode: the proof holds the stack (and the emulator) until it ends.
-	_, notes, err := acquireStack(lane, cfg, "hard", "proof", wait, false)
+	// The database is put right below, after the stack is taken: once, whatever follow says.
+	_, notes, err := acquireStack(lane, cfg, "hard", "proof", wait, false, dbSkip)
 	if err != nil {
 		return err
 	}
 	for _, note := range notes {
 		fmt.Println(note)
 	}
+	// A proof starts from the seeded state of this lane, unless --keep-db.
+	if opts["keep-db"] == "" && cfg.DB != nil {
+		lines, err := proofDB(lane, cfg)
+		for _, line := range lines {
+			fmt.Println(line)
+		}
+		if err != nil {
+			_, _ = releaseStack(lane, false)
+			return err
+		}
+	}
 	if cfg.Stack.single() && useEmulator {
-		for _, note := range startMetro(lane, cfg) {
+		for _, note := range startMetro(lane, cfg, opts["hosted"] != "") {
 			fmt.Println(note)
 		}
 	}
@@ -200,7 +224,7 @@ func proofBegin(lane Lane, opts map[string]string) error {
 	}
 	if err := updateState(func(s *State) {
 		entry := s.laneEntry(lane)
-		entry.Proof = &ProofState{Dir: dir, Status: "running", Started: time.Now()}
+		entry.Proof = &ProofState{Dir: dir, Status: "running", Started: time.Now(), Hosted: uses}
 	}); err != nil {
 		return err
 	}
@@ -302,6 +326,13 @@ figcaption{margin-top:8px;font-weight:600}
 <span class="verdict">%s</span>
 `, html.EscapeString(title), color, html.EscapeString(title), html.EscapeString(lane.Repo), html.EscapeString(lane.Branch),
 		commit, proof.Started.Format("2006-01-02 15:04"), proof.Status)
+	for _, u := range proof.Hosted {
+		ref := ""
+		if u.Ref != "" {
+			ref = " (" + u.Ref + ")"
+		}
+		fmt.Fprintf(&b, ` <span class="verdict" style="background:#9a6700">hosted database: %s</span>`, html.EscapeString(u.Host+ref))
+	}
 	if proof.Note != "" {
 		fmt.Fprintf(&b, `<div class="note">%s</div>`, html.EscapeString(proof.Note))
 	}
@@ -329,4 +360,17 @@ func openFile(path string) error {
 	default:
 		return exec.Command("xdg-open", path).Start()
 	}
+}
+
+// proofDB resets the database for the lane a proof is about to run in. A repo
+// whose database has no reset line says so and goes on.
+func proofDB(lane Lane, cfg RepoConfig) ([]string, error) {
+	if cfg.DBErr != nil {
+		return nil, cfg.DBErr
+	}
+	lines, err := resetDB(cfg, lane, dbDriverFor(*cfg.DB, lane), runCheckLine)
+	if errors.Is(err, errNoReset) {
+		return []string{"database  [db] has no `reset` line: the proof runs on it as it is"}, nil
+	}
+	return lines, err
 }
