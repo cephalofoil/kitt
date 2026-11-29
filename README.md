@@ -207,7 +207,7 @@ When the branch has a pull request already, `kitt ship` opens no second one: it 
 ```toml
 [[journey]]
 name = "plan-week"
-run  = "maestro test flows/plan-week.yaml --screenshots {shots}"   # or: npx playwright test --output {shots}
+run  = "maestro test flows/plan-week.yaml --screenshots \"{shots}\""   # or: npx playwright test --output \"{shots}\"; quote {shots}: the folder may hold a space
 note = "the week as the athlete sees it"                          # what it shows, for the proof page
 [journey.env]
 APP_USER = "athlete-{slot}@example.com"                            # values may use placeholders
