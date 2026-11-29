@@ -38,6 +38,16 @@ type DBCfg struct {
 	Down   string `toml:"down"`
 	Status string `toml:"status"`
 	Env    string `toml:"env"`
+	// Reset wipes the database and brings it to this lane's migrations and seed;
+	// Dump writes its data to the path {dump}. Both are optional: without Reset
+	// kitt never resets this database.
+	Reset string `toml:"reset"`
+	Dump  string `toml:"dump"`
+	// Follow is "stack" (the database is put right whenever a lane takes the
+	// stack) or "manual"; unset it is "stack" in single mode.
+	Follow string `toml:"follow"`
+	// Snapshot (default true) dumps the data once, before the first destructive reset.
+	Snapshot *bool `toml:"snapshot"`
 }
 
 const (
@@ -56,7 +66,7 @@ func (d DBCfg) dir() string {
 func (d DBCfg) validate() error {
 	switch d.Kind {
 	case dbSupabase:
-		for key, line := range map[string]string{"up": d.Up, "down": d.Down, "status": d.Status, "env": d.Env} {
+		for key, line := range map[string]string{"up": d.Up, "down": d.Down, "status": d.Status, "env": d.Env, "reset": d.Reset, "dump": d.Dump} {
 			if line != "" {
 				return fail("[db] %s is only for kind = \"command\"; kind = \"supabase\" runs the Supabase CLI", key)
 			}
@@ -72,6 +82,14 @@ func (d DBCfg) validate() error {
 		return fail("[db] needs kind = \"supabase\" or \"command\"")
 	default:
 		return fail("[db] kind %q is not known: use \"supabase\" or \"command\"", d.Kind)
+	}
+	if d.Dump != "" && !strings.Contains(d.Dump, "{dump}") {
+		return fail("[db] dump needs {dump}, the path kitt gives it: dump = \"pg_dump --data-only -f {dump} ...\"")
+	}
+	switch d.Follow {
+	case "", "stack", "manual":
+	default:
+		return fail("[db] follow %q is not known: use \"stack\" or \"manual\"", d.Follow)
 	}
 	for _, pattern := range d.Local {
 		if _, err := path.Match(pattern, "x"); err != nil {
@@ -104,6 +122,14 @@ type dbDriver interface {
 	env() (map[string]string, error)
 	// pending lists the migrations of this lane the database has not applied; known is false where the driver cannot say.
 	pending() (names []string, known bool, err error)
+	// canReset says whether this database can be reset at all (a command database needs a `reset` line).
+	canReset() bool
+	// reset wipes it and applies this lane's migrations and seed.sql-style data.
+	reset() error
+	// migrateUp applies the lane's pending migrations without wiping anything.
+	migrateUp() error
+	// dump writes the data (no schema) to path.
+	dump(path string) error
 }
 
 // dbDriverFor is swapped in tests: nothing in a test calls the real CLI.
@@ -148,6 +174,23 @@ func (d supabaseDriver) pending() ([]string, bool, error) {
 	return parseMigrationList(out), true, nil
 }
 
+func (d supabaseDriver) canReset() bool { return true }
+
+func (d supabaseDriver) reset() error {
+	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "db", "reset", "--local")
+	return err
+}
+
+func (d supabaseDriver) migrateUp() error {
+	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "migration", "up", "--local")
+	return err
+}
+
+func (d supabaseDriver) dump(path string) error {
+	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "db", "dump", "--local", "--data-only", "-f", path)
+	return err
+}
+
 type commandDriver struct {
 	dir string
 	cfg DBCfg
@@ -171,6 +214,19 @@ func (d commandDriver) env() (map[string]string, error) {
 		return nil, fail("[db] env line failed: %s", firstLine(strings.TrimSpace(orText(errb.String(), err.Error()))))
 	}
 	return parseDBEnv(out.String()), nil
+}
+
+func (d commandDriver) canReset() bool { return d.cfg.Reset != "" }
+func (d commandDriver) reset() error   { return d.runLine(d.cfg.Reset) }
+func (d commandDriver) migrateUp() error {
+	return fail("[db] kind = \"command\" has no way to apply migrations on their own")
+}
+
+func (d commandDriver) dump(path string) error {
+	if d.cfg.Dump == "" {
+		return fail("[db] has no `dump` line")
+	}
+	return d.runLine(strings.ReplaceAll(d.cfg.Dump, "{dump}", path))
 }
 
 func (d commandDriver) pending() ([]string, bool, error) { return nil, false, nil }

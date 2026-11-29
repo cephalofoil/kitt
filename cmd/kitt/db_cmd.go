@@ -6,16 +6,16 @@ import (
 	"strings"
 )
 
-// cmdDB is `kitt db up | down | status | seed [lane]`.
+// cmdDB is `kitt db up | down | status | seed | reset | use [lane]`.
 func cmdDB(args []string) error {
 	if len(args) == 0 {
-		return fail("kitt db up | down | status | seed [lane]")
+		return fail("kitt db up | down | status | seed | reset | use [lane]")
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
-	case "up", "down", "status", "seed":
+	case "up", "down", "status", "seed", "reset", "use":
 	default:
-		return fail("kitt db %s is not a command: up, down, status or seed", sub)
+		return fail("kitt db %s is not a command: up, down, status, seed, reset or use", sub)
 	}
 	rest, opts := flags(rest, "hosted")
 	lane, err := findLane(strings.Join(rest, ""))
@@ -94,12 +94,19 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 			lines = append(lines, "seeded    "+line)
 		}
 		return lines, nil
+	case "reset", "use":
+		// Destructive: the target must be local and there is no --hosted for it.
+		return resetDB(cfg, lane, d, runLine, sub == "use")
 	}
 	return dbStatusLines(cfg, lane, d, runLine), nil
 }
 
-// dbStatusLines is `kitt db status`: one fact per line.
+// dbStatusLines is `kitt db status`: one fact per line, then who owns the database and where its dump is.
 func dbStatusLines(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) []string {
+	return append(dbFacts(cfg, lane, d, runLine), dbStateLines(lane.Repo)...)
+}
+
+func dbFacts(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) []string {
 	var lines []string
 	if lane.State != nil && lane.State.Hosted != nil {
 		lines = append(lines, hostedLine(lane.State.Hosted))

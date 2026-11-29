@@ -24,6 +24,7 @@ const hostedURL = "postgresql://u:p@db.abcdefgh.supabase.co:5432/postgres"
 func guardRepo(t *testing.T, extra string, env string) Lane {
 	t.Helper()
 	noHerdr(t)
+	useFake(t, localFake())
 	t.Setenv("KITT_HOME", t.TempDir())
 	dir := t.TempDir()
 	toml := "name = \"example-app\"\nbase = \"main\"\n" + extra + "[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = 8000\ndev = \"serve\"\nenv_files = [\".env\"]\n"

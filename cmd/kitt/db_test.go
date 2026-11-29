@@ -10,6 +10,14 @@ import (
 	"testing"
 )
 
+// No test may reach a real database CLI: unless a test installs a fake, asking for a driver is a bug.
+func TestMain(m *testing.M) {
+	dbDriverFor = func(DBCfg, Lane) dbDriver {
+		panic("a test asked for the real database driver: install a fake with useFake")
+	}
+	os.Exit(m.Run())
+}
+
 func configFrom(t *testing.T, toml string) RepoConfig {
 	t.Helper()
 	dir := t.TempDir()
@@ -66,7 +74,7 @@ func TestDBConfigErrors(t *testing.T) {
 		"no kind":              {"[db]\nseed = [\"x\"]\n", "needs kind"},
 		"bad local pattern":    {"[db]\nkind = \"supabase\"\nlocal = [\"[\"]\n", "not a valid pattern"},
 		"old hosted key":       {"[db]\nkind = \"supabase\"\nhosted = [\"*.x.co\"]\n", "hosted"},
-		"unknown key, command": {"[db]\nkind = \"command\"\nup = \"u\"\ndown = \"d\"\nstatus = \"s\"\nreset = \"r\"\n", "reset"},
+		"unknown key, command": {"[db]\nkind = \"command\"\nup = \"u\"\ndown = \"d\"\nstatus = \"s\"\nrestart = \"r\"\n", "restart"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := configFrom(t, tc.toml)
@@ -96,10 +104,41 @@ type fakeDB struct {
 	pendOK  bool
 	pendErr error
 	envErr  error
+	// log, when set, also takes every call, so a test can order them against other events.
+	log      *[]string
+	noReset  bool
+	resetErr error
+	dumpErr  error
+	dumpBody string
 }
 
-func (f *fakeDB) up() error   { f.calls = append(f.calls, "up"); f.upNow = true; return nil }
-func (f *fakeDB) down() error { f.calls = append(f.calls, "down"); f.upNow = false; return nil }
+func (f *fakeDB) rec(call string) {
+	f.calls = append(f.calls, call)
+	if f.log != nil {
+		*f.log = append(*f.log, "db:"+call)
+	}
+}
+
+func (f *fakeDB) canReset() bool { return !f.noReset }
+func (f *fakeDB) reset() error   { f.rec("reset"); return f.resetErr }
+func (f *fakeDB) migrateUp() error {
+	f.rec("migrateUp")
+	return nil
+}
+func (f *fakeDB) dump(path string) error {
+	f.rec("dump")
+	if f.dumpErr != nil {
+		return f.dumpErr
+	}
+	body := f.dumpBody
+	if body == "" {
+		body = "COPY x;\n"
+	}
+	return os.WriteFile(path, []byte(body), 0o644)
+}
+
+func (f *fakeDB) up() error   { f.rec("up"); f.upNow = true; return nil }
+func (f *fakeDB) down() error { f.rec("down"); f.upNow = false; return nil }
 func (f *fakeDB) isUp() bool  { f.calls = append(f.calls, "isUp"); return f.upNow }
 func (f *fakeDB) env() (map[string]string, error) {
 	f.calls = append(f.calls, "env")

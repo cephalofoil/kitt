@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"os"
@@ -24,7 +25,7 @@ func cmdProof(args []string) error {
 		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] | status")
 	}
 	sub, args := args[0], args[1:]
-	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted")
+	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted", "keep-db")
 
 	laneArg := opts["lane"]
 	if sub == "open" || sub == "status" {
@@ -170,12 +171,24 @@ func proofBegin(lane Lane, opts map[string]string) error {
 		wait = value
 	}
 	// The single mode: the proof holds the stack (and the emulator) until it ends.
-	_, notes, err := acquireStack(lane, cfg, "hard", "proof", wait, false)
+	// The database is put right below, after the stack is taken: once, whatever follow says.
+	_, notes, err := acquireStack(lane, cfg, "hard", "proof", wait, false, dbSkip)
 	if err != nil {
 		return err
 	}
 	for _, note := range notes {
 		fmt.Println(note)
+	}
+	// A proof starts from the seeded state of this lane, unless --keep-db.
+	if opts["keep-db"] == "" && cfg.DB != nil {
+		lines, err := proofDB(lane, cfg)
+		for _, line := range lines {
+			fmt.Println(line)
+		}
+		if err != nil {
+			_, _ = releaseStack(lane, false)
+			return err
+		}
 	}
 	if cfg.Stack.single() && useEmulator {
 		for _, note := range startMetro(lane, cfg, opts["hosted"] != "") {
@@ -341,4 +354,17 @@ func openFile(path string) error {
 	default:
 		return exec.Command("xdg-open", path).Start()
 	}
+}
+
+// proofDB resets the database for the lane a proof is about to run in. A repo
+// whose database has no reset line says so and goes on.
+func proofDB(lane Lane, cfg RepoConfig) ([]string, error) {
+	if cfg.DBErr != nil {
+		return nil, cfg.DBErr
+	}
+	lines, err := resetDB(cfg, lane, dbDriverFor(*cfg.DB, lane), runCheckLine, true)
+	if errors.Is(err, errNoReset) {
+		return []string{"database  [db] has no `reset` line: the proof runs on it as it is"}, nil
+	}
+	return lines, err
 }

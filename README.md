@@ -264,6 +264,8 @@ kitt db up [lane]       # start the database; says so when it is up already
 kitt db down [lane]     # stop it
 kitt db status [lane]   # kind, target, up or not, pending migrations, seed check: one fact per line
 kitt db seed [lane]     # run the seed lines; refuses while the database is down or not local
+kitt db reset [lane]    # wipe it to this lane's migrations and seed, then run the seed lines
+kitt db use [lane]      # the same, and the lane becomes the database's owner
 ```
 
 `kitt db status` says whether the address the database gives is local or hosted, its host and, for Supabase, the project ref (never a password or a key), the migrations of this lane it has not applied (a `command` database does not report them), and whether the `check` lines pass. `kitt status` points to it with one line when `[db]` exists.
@@ -290,6 +292,22 @@ PGOPTIONS = "-c default_transaction_read_only=on"
 ```
 
 That is best effort. It reaches only clients that read the variable (libpq and the drivers built on it); a hosted service's HTTP API, an ORM that sets its own session, or a tool run by hand is not stopped. The guard reads the files and values kitt knows about: a secret an app fetches at run time, or an env file that is not in `env_files` or `link`, is not seen.
+
+### Reset, use and the database following the stack
+
+`kitt db reset` brings the database to this lane's state: `supabase db reset --local` for the Supabase kind (this lane's migrations and its `seed.sql`), the `reset` line for the command kind, then the `[db]` seed lines. `kitt db use` does the same and records the lane as the database's owner (per repo, in kitt's state); `kitt db status` shows the owner. A `command` database without a `reset` line is never reset: `reset`, `use` and the follow below say so and do nothing. Both refuse, with no override (`--hosted` included), when the database's own target (`DB_URL`, else `API_URL`) is not local: resetting a hosted database is never kitt's job.
+
+**Warning: with `follow = "stack"` kitt wipes the local database whenever the stack passes to another lane.** `follow` is `"stack"` or `"manual"` and defaults to `"stack"` in single mode and `"manual"` in parallel mode, where no lane takes the stack from another. With `"stack"`, every start that takes the stack (`focus`, `up`, `emu`, `phone`, `claim`, `proof begin`, `new --up`) puts the database right after the old lane's servers stopped and before the new lane's start:
+
+- the owner is another lane, or none: `use` for the new lane (the database is started first if it is down);
+- the owner is this lane and migrations are pending: `supabase migration up --local`, nothing wiped;
+- the owner is this lane and nothing is pending: nothing.
+
+A reset or seed that fails aborts the start with its error: apps never start against a half-reset database.
+
+`kitt proof begin` resets this lane's database every time, so a proof starts from the seeded state, unless you pass `--keep-db` (then the database is left as it is, whatever `follow` says). `kitt claim --reset` forces a reset for the lane. A `command` database may name `reset = "..."` and `dump = "... {dump}"` (the path kitt gives it).
+
+Before the first destructive reset in a repo, kitt dumps the data (no schema) to `db-dumps/<repo>-<UTC time>.sql` in kitt's own folder, never in the repo, readable by you only, and prints the path. That is the one dump: it holds what people made by hand before kitt managed the database. Later resets do not dump again. `kitt db status` prints the path while the file exists. A dump that fails stops the reset. `snapshot = false` in `[db]` turns the dump off.
 
 ## Proof
 

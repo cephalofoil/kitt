@@ -11,6 +11,17 @@ import (
 type State struct {
 	Lanes    map[string]*LaneState `json:"lanes"`
 	Emulator *EmuState             `json:"emulator,omitempty"`
+	// DBOwner is, per repo, the lane whose migrations and seed the local database holds.
+	DBOwner map[string]DBOwner `json:"db_owner,omitempty"`
+	// DBDump is, per repo, the data dump taken before its first destructive reset.
+	DBDump map[string]string `json:"db_dump,omitempty"`
+}
+
+// DBOwner is the lane the local database was last put right for.
+type DBOwner struct {
+	Lane string    `json:"lane"`
+	Name string    `json:"name"`
+	At   time.Time `json:"at"`
 }
 
 type LaneState struct {
