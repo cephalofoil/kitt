@@ -236,6 +236,7 @@ type shipFake struct {
 	title    string
 	base     string
 	prURL    string
+	dirty    string
 }
 
 func newShipFake() *shipFake {
@@ -256,6 +257,8 @@ func (f *shipFake) exec(dir, name string, args ...string) (string, error) {
 	line := name + " " + strings.Join(args, " ")
 	f.calls = append(f.calls, line)
 	switch {
+	case strings.HasPrefix(line, "git status --porcelain"):
+		return f.dirty, nil
 	case line == "git rev-parse HEAD":
 		return f.head, nil
 	case strings.HasPrefix(line, "git log -1"):
@@ -543,4 +546,28 @@ func indexOfPrefix(list []string, prefix string) int {
 		}
 	}
 	return -1
+}
+
+func TestShipRefusesUncommittedChangesToTrackedFiles(t *testing.T) {
+	lane := shipLaneFor(t, "", LaneState{Ticket: "ENG-1"})
+	f := newShipFake()
+	f.dirty = " M web/app.ts\n M api/main.py"
+	useShip(t, f, greenResult(), greenReport, "t")
+	err := shipLane(&bytes.Buffer{}, lane, map[string]string{})
+	if err == nil || !strings.Contains(err.Error(), "uncommitted") || !strings.Contains(err.Error(), "2 tracked files") || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("%v", err)
+	}
+	if f.count("git push") != 0 || f.count("gh pr") != 1 && f.count("gh pr create") != 0 {
+		t.Fatalf("a refusal pushes and opens nothing: %v", f.calls)
+	}
+	if !strings.Contains(strings.Join(f.calls, "\n"), "git status --porcelain --untracked-files=no") {
+		t.Fatalf("untracked files are not what is asked about: %v", f.calls)
+	}
+
+	if err := shipLane(&bytes.Buffer{}, lane, map[string]string{"force": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.body, "shipped with --force: ") || !strings.Contains(f.body, "uncommitted changes") {
+		t.Fatalf("--force names it:\n%s", f.body)
+	}
 }

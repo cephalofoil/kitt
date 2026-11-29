@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -194,6 +195,18 @@ func scrubKey(text, key string) string {
 		return text
 	}
 	return strings.ReplaceAll(text, key, "[LINEAR_API_KEY]")
+}
+
+var signedURL = regexp.MustCompile(`(https?://[^\s"'?]+)\?[^\s"']*`)
+
+// scrubSecrets takes the key, and the signed query string of any address, out of text about to be printed.
+func scrubSecrets(text, key string) string {
+	return signedURL.ReplaceAllString(scrubKey(text, key), "$1?...")
+}
+
+// imageUploader is a tracker that can host an image for a comment.
+type imageUploader interface {
+	upload(name string, data []byte, contentType string) (assetURL string, err error)
 }
 
 // describeTracker says which tracker a repo uses and where its token comes

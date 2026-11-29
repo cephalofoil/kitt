@@ -24,8 +24,8 @@ func TestMain(m *testing.M) {
 type guardedTransport struct{ next http.RoundTripper }
 
 func (g guardedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	if strings.HasSuffix(r.URL.Hostname(), "linear.app") {
-		panic("a test reached Linear's real API: point linearEndpoint at an httptest server")
+	if host := r.URL.Hostname(); host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		panic("a test reached " + host + " through the Linear client: point linearEndpoint at an httptest server")
 	}
 	return g.next.RoundTrip(r)
 }

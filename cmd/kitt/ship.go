@@ -100,6 +100,11 @@ func shipLane(out io.Writer, lane Lane, opts map[string]string) error {
 	if n := len(result.Failed); n > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d of %d checks failed", n, result.Passed+n))
 	}
+	// What is not committed is not in the pull request.
+	if dirty, _ := shipExec(lane.Path, "git", "status", "--porcelain", "--untracked-files=no"); strings.TrimSpace(dirty) != "" {
+		n := len(strings.Split(strings.TrimSpace(dirty), "\n"))
+		reasons = append(reasons, fmt.Sprintf("uncommitted changes to %d tracked file%s (they would not be in the pull request)", n, map[bool]string{true: "", false: "s"}[n == 1]))
+	}
 	head, _ := shipExec(lane.Path, "git", "rev-parse", "HEAD")
 	if p := st.Proof; p != nil {
 		switch {

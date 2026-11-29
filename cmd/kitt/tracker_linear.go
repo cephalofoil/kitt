@@ -56,13 +56,13 @@ func (l *linearTracker) do(query string, vars map[string]any, out any) error {
 	body, _ := json.Marshal(map[string]any{"query": query, "variables": vars})
 	req, err := http.NewRequest(http.MethodPost, linearEndpoint, bytes.NewReader(body))
 	if err != nil {
-		return fail("%s", scrubKey(err.Error(), l.key))
+		return fail("%s", scrubSecrets(err.Error(), l.key))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", l.key)
 	resp, err := (&http.Client{Timeout: 30 * time.Second, Transport: linearTransport}).Do(req)
 	if err != nil {
-		return fail("Linear: %s", scrubKey(err.Error(), l.key))
+		return fail("Linear: %s", scrubSecrets(err.Error(), l.key))
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
@@ -74,10 +74,10 @@ func (l *linearTracker) do(query string, vars map[string]any, out any) error {
 	}
 	_ = json.Unmarshal(raw, &reply)
 	if len(reply.Errors) > 0 {
-		return fail("Linear: %s", scrubKey(reply.Errors[0].Message, l.key))
+		return fail("Linear: %s", scrubSecrets(reply.Errors[0].Message, l.key))
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fail("Linear answered %d: %s", resp.StatusCode, scrubKey(firstLine(string(raw)), l.key))
+		return fail("Linear answered %d: %s", resp.StatusCode, scrubSecrets(firstLine(string(raw)), l.key))
 	}
 	if err := json.Unmarshal(reply.Data, out); err != nil {
 		return fail("Linear: an answer kitt could not read: %v", err)
@@ -183,4 +183,48 @@ func (l *linearTracker) comment(id, body string) error {
 		return fail("Linear did not take the comment on %s", id)
 	}
 	return nil
+}
+
+// upload hosts an image through Linear's fileUpload: the API hands out a signed
+// address and the headers it wants, the bytes go there without the API key.
+func (l *linearTracker) upload(name string, data []byte, contentType string) (string, error) {
+	var out struct {
+		FileUpload struct {
+			Success    bool `json:"success"`
+			UploadFile *struct {
+				UploadURL string `json:"uploadUrl"`
+				AssetURL  string `json:"assetUrl"`
+				Headers   []struct {
+					Key   string `json:"key"`
+					Value string `json:"value"`
+				} `json:"headers"`
+			} `json:"uploadFile"`
+		} `json:"fileUpload"`
+	}
+	if err := l.do(`mutation($contentType: String!, $filename: String!, $size: Int!) { fileUpload(contentType: $contentType, filename: $filename, size: $size) { success uploadFile { uploadUrl assetUrl headers { key value } } } }`,
+		map[string]any{"contentType": contentType, "filename": name, "size": len(data)}, &out); err != nil {
+		return "", err
+	}
+	file := out.FileUpload.UploadFile
+	if !out.FileUpload.Success || file == nil {
+		return "", fail("Linear gave no place to upload %s", name)
+	}
+	req, err := http.NewRequest(http.MethodPut, file.UploadURL, bytes.NewReader(data))
+	if err != nil {
+		return "", fail("upload: %s", scrubSecrets(err.Error(), l.key))
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Cache-Control", "public, max-age=31536000")
+	for _, h := range file.Headers {
+		req.Header.Set(h.Key, h.Value)
+	}
+	resp, err := (&http.Client{Timeout: 60 * time.Second, Transport: linearTransport}).Do(req)
+	if err != nil {
+		return "", fail("upload: %s", scrubSecrets(err.Error(), l.key))
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return "", fail("upload of %s answered %d", name, resp.StatusCode)
+	}
+	return file.AssetURL, nil
 }

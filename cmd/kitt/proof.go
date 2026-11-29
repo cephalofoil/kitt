@@ -89,8 +89,7 @@ func cmdProof(args []string) error {
 		return proofStore(lane, proof, label, strings.ToLower(filepath.Ext(rest[0])), data)
 
 	case "end":
-		proof, err := current()
-		if err != nil {
+		if _, err := current(); err != nil {
 			return err
 		}
 		if (opts["pass"] == "") == (opts["fail"] == "") {
@@ -100,29 +99,8 @@ func cmdProof(args []string) error {
 		if opts["fail"] != "" {
 			verdict = "fail"
 		}
-		if notes, err := releaseStack(lane, false); err == nil {
-			for _, note := range notes {
-				fmt.Println(note)
-			}
-		}
-		head, _ := run(lane.Path, "git", "rev-parse", "HEAD")
-		tree := treeOf(lane.Path)
-		var done ProofState
-		if err := updateState(func(s *State) {
-			if entry := s.Lanes[lane.key()]; entry != nil && entry.Proof != nil {
-				entry.Proof.Status, entry.Proof.Note = verdict, opts["note"]
-				entry.Proof.Ended, entry.Proof.Commit, entry.Proof.Tree = time.Now(), head, tree
-				done = *entry.Proof
-			}
-		}); err != nil {
-			return err
-		}
-		page, err := proofPage(lane, done)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("proof %s  %d shots  %s\n", verdict, proof.Shots, page)
-		return nil
+		_, err = proofEnd(lane, verdict, opts["note"])
+		return err
 
 	case "open":
 		entry := loadState().Lanes[lane.key()]
@@ -155,6 +133,34 @@ func cmdProof(args []string) error {
 		return nil
 	}
 	return fail("unknown: kitt proof %s", sub)
+}
+
+// proofEnd releases the emulator and the stack, stamps the proof with its verdict and
+// the tree it was made on, and writes the page.
+func proofEnd(lane Lane, verdict, note string) (ProofState, error) {
+	if notes, err := releaseStack(lane, false); err == nil {
+		for _, n := range notes {
+			fmt.Println(n)
+		}
+	}
+	head, _ := run(lane.Path, "git", "rev-parse", "HEAD")
+	tree := treeOf(lane.Path)
+	var done ProofState
+	if err := updateState(func(s *State) {
+		if entry := s.Lanes[lane.key()]; entry != nil && entry.Proof != nil {
+			entry.Proof.Status, entry.Proof.Note = verdict, note
+			entry.Proof.Ended, entry.Proof.Commit, entry.Proof.Tree = time.Now(), head, tree
+			done = *entry.Proof
+		}
+	}); err != nil {
+		return done, err
+	}
+	page, err := proofPage(lane, done)
+	if err != nil {
+		return done, err
+	}
+	fmt.Printf("proof %s  %d shots  %s\n", verdict, done.Shots, page)
+	return done, nil
 }
 
 func proofBegin(lane Lane, opts map[string]string) error {

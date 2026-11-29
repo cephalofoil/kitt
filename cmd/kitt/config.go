@@ -49,7 +49,9 @@ type RepoConfig struct {
 	// Test and Ship are the lines `kitt test` runs and the pull request `kitt ship` opens.
 	Test TestCfg `toml:"test"`
 	Ship ShipCfg `toml:"ship"`
-	Apps []App   `toml:"app"`
+	// Journeys are the proofs `kitt prove` runs.
+	Journeys []Journey `toml:"journey"`
+	Apps     []App     `toml:"app"`
 
 	// Source says where the config came from: a kitt.toml path, or "detected".
 	Source string `toml:"-"`
@@ -61,6 +63,10 @@ type RepoConfig struct {
 	TrackerErr error `toml:"-"`
 	// TestErr and ShipErr are what is wrong with [test] and [ship].
 	TestErr, ShipErr error `toml:"-"`
+	// JourneyErr is what is wrong with [[journey]].
+	JourneyErr error `toml:"-"`
+	// shotsDir is what {shots} stands for while a journey runs.
+	shotsDir string
 	// dbVals are the database's own values, filled by withDB for {db:KEY}.
 	dbVals map[string]string
 }
@@ -176,6 +182,7 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.DBErr = checkDB(cfg.DB, meta)
 			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
+			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
 			break
 		}
 	}
@@ -283,7 +290,7 @@ func (a App) port(slot int) int {
 	return a.Port + slot*portStride
 }
 
-var placeholder = regexp.MustCompile(`\{(port|lane|slot|root|main|base|db)(?::([a-zA-Z0-9_-]+))?\}`)
+var placeholder = regexp.MustCompile(`\{(port|lane|slot|root|main|base|db|shots)(?::([a-zA-Z0-9_-]+))?\}`)
 
 // expand fills {port}, {port:<app>}, {lane}, {slot}, {root}, {main}, {base} (origin/<base branch>)
 // and {db:KEY}, which only withDB's config has values for: anything else stays as written.
@@ -311,6 +318,11 @@ func (c RepoConfig) expand(text string, app App, lane Lane) string {
 			return filepath.ToSlash(lane.Main)
 		case "base":
 			return "origin/" + c.Base
+		case "shots":
+			if c.shotsDir != "" {
+				return filepath.ToSlash(c.shotsDir)
+			}
+			return match
 		case "db":
 			if value, ok := c.dbVals[parts[2]]; ok {
 				return value

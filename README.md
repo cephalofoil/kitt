@@ -194,11 +194,37 @@ Closes {ticket}
 
 `{ticket}` is the Linear ticket (`ENG-123`) or the GitHub issue (`#412`), `{title}` and `{url}` the issue's, `{branch}` the lane's branch, `{checks}` the check lines just run with their results, `{proof}` the last proof's verdict, shots, note and age, or `no proof`. The default body is `Closes {ticket}`, the checks and the proof.
 
-`kitt ship [lane]` runs `kitt check`, then pushes the branch once (`git push -u origin <branch>`) and opens `gh pr create --draft` into the lane's base: the branch given to `kitt new --base`, the lane a fork was made from, else the repo's base, so a stacked lane targets its parent. It refuses, pushing and opening nothing, when a check fails or the lane's proof is failed, still running or stale (the code changed since it); a lane with no proof needs none. `--force` ships anyway and the body ends with `shipped with --force: <what was ignored>`. `--dry-run` prints what it would do.
+`kitt ship [lane]` runs `kitt check`, then pushes the branch once (`git push -u origin <branch>`) and opens `gh pr create --draft` into the lane's base: the branch given to `kitt new --base`, the lane a fork was made from, else the repo's base, so a stacked lane targets its parent. It refuses, pushing and opening nothing, when a check fails, tracked files have uncommitted changes (they would not be in the pull request) or the lane's proof is failed, still running or stale (the code changed since it); a lane with no proof needs none. `--force` ships anyway and the body ends with `shipped with --force: <what was ignored>`. `--dry-run` prints what it would do.
 
 When the branch has a pull request already, `kitt ship` opens no second one: it pushes once more only when the branch is ahead of origin's copy (a diverged branch is not pushed) and says what it found.
 
 **A draft stays a draft.** `kitt ship` never marks a pull request ready. `kitt ship --ready [lane]` does, for an existing pull request, and is the only path to `gh pr ready` in kitt. It is a person's step: agents and skills are expected never to pass it.
+
+## Prove
+
+`[[journey]]` in `kitt.toml` names a proof kitt can make by itself:
+
+```toml
+[[journey]]
+name = "plan-week"
+run  = "maestro test flows/plan-week.yaml --screenshots {shots}"   # or: npx playwright test --output {shots}
+note = "the week as the athlete sees it"                          # what it shows, for the proof page
+[journey.env]
+APP_USER = "athlete-{slot}@example.com"                            # values may use placeholders
+```
+
+`run` is a command line run from the lane's root; `{lane}`, `{slot}`, `{port}`, `{db:KEY}` and the rest are filled, and `{shots}` is a fresh, empty directory in kitt's own folder (not the repo) for the PNGs the journey writes. A key kitt does not know, a missing `name` or `run`, or a name used twice is an error.
+
+`kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]`:
+
+1. `kitt proof begin` runs as it does by hand, so its rules apply: the hosted guard, the database reset to the lane's seeded state unless `--keep-db`, the hard lease and the emulator.
+2. The journey runs with its `env`. Its output is scrubbed of database values.
+3. Every PNG in `{shots}` goes into the proof in name order, then one `proof shot` labelled "<journey>: final screen" (when the lane has an app on the emulator).
+4. `kitt proof end`: pass when the command exited 0, fail otherwise, the note being the journey's `note` and the last lines of its output. The proof always ends, so the emulator and the stack are released also when the journey fails, cannot start, or is interrupted; `kitt prove` exits 1 on a fail.
+
+**Posting.** A lane with a ticket gets the proof posted through its tracker, unless `--no-post`. With Linear, each shot is uploaded (`fileUpload`, then a PUT to the address Linear returns, without the API key) and one comment carries the verdict, journey, note, age and the images inline. With GitHub, the comment has the verdict and note and says the images stay local. A posting failure warns and leaves the proof as it is. Neither the key nor an upload address's signed query string is ever printed. A lane with no ticket or issue posts nothing.
+
+`kitt ship` refuses a lane whose last proof failed or is stale; `kitt prove` is how to get a fresh one.
 
 ## How lanes stay apart
 
