@@ -42,8 +42,9 @@ type RepoConfig struct {
 	Proof    ProofCfg `toml:"proof"`
 	Stack    StackCfg `toml:"stack"`
 	// DB is the database the apps talk to; nil when kitt.toml has no [db].
-	DB   *DBCfg `toml:"db"`
-	Apps []App  `toml:"app"`
+	DB     *DBCfg    `toml:"db"`
+	Doctor DoctorCfg `toml:"doctor"`
+	Apps   []App     `toml:"app"`
 
 	// Source says where the config came from: a kitt.toml path, or "detected".
 	Source string `toml:"-"`

@@ -68,6 +68,8 @@ const usage = `kitt — lanes for parallel work
   kitt herdr [use app|tui|auto]  which herdr kitt uses and why · set it for good
   kitt opencode [install|uninstall]  pr-watch and the herdr app's status for opencode: in lanes by themselves, everywhere with install
   kitt doctor                    what kitt needs and whether it is there
+  kitt doctor --lane [lane] [--json]  one lane's checks, read-only: setup, database (CLI, Docker, up, owner, migrations,
+                                 seed, hosted), env_out files, device, and the repo's [[doctor.check]]; exit 1 on a failure
   kitt logo                      the dashboard's logo in its variants (KITT_LOGO picks one)
 
 The emulator is an Android emulator through adb or, on a Mac, a booted iOS simulator;
@@ -125,7 +127,10 @@ func main() {
 	}
 }
 
-func cmdDoctor([]string) error {
+func cmdDoctor(args []string) error {
+	if rest, opts := flags(args, "lane", "json"); opts["lane"] != "" {
+		return cmdDoctorLane(rest, opts["json"] != "")
+	}
 	line := func(ok bool, name, detail string) {
 		mark := "✓"
 		if !ok {

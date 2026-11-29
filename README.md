@@ -208,6 +208,24 @@ kitt remembers what it started each app with. When the command, the environment 
 
 `checks` at the top of the file (before any `[table]`) are the repo's own: `kitt check` runs them from the lane's root after the apps' checks, whatever apps were touched. This is where CI's diff-wide steps go, e.g. `checks = ["bun run lint --diff {base}"]`. `kitt check --app worker` runs one app's checks only. A check that fails makes `kitt check` exit 1; a step CI only reports (coverage) ends in `|| true` to be as lenient here.
 
+### Doctor for a lane
+
+```
+kitt doctor --lane [lane]          # one line per check: "✓ name" or "✗ name  fix: ..."; exit 1 when one fails
+kitt doctor --lane --json          # the same as [{name, ok, fix}] for mods and scripts
+```
+
+It only looks: it never starts, stops, resets or seeds the database and writes nothing. It checks, where each applies, that the lane is set up and installed; with `[db]`, the database CLI for the kind (and Docker answering, for Supabase), the database up, this lane as its owner (else `kitt db use`), no pending migrations, the `check` lines passing (else `kitt db seed`) and no hosted record on the lane (else `kitt down`); that the `env_out` files `kitt up` writes exist and are not symlinks; and a device for a repo with an expo app. A repo adds its own tools without kitt knowing them:
+
+```toml
+[[doctor.check]]
+name = "e2e"
+run = "bunx e2e --version"      # from the lane's root; {db:KEY} and the other placeholders are filled
+fix = "bun add -d @e2e-dev/cli" # what the failing line says to do
+```
+
+A check that uses `{db:KEY}` while the database is down fails with "run `kitt db up`" instead of running. Plain `kitt doctor` says what kitt itself needs.
+
 ### Forks, status and cleanup
 
 ```
