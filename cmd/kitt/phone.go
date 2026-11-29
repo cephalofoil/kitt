@@ -115,7 +115,7 @@ func phone(lane Lane, host string, printOnly bool) (phoneView, error) {
 		return phoneView{}, fail("%s has no phone app with a `dev` command", lane.Repo)
 	}
 	var dbErr error
-	if cfg, dbErr = cfg.withDB(lane, []App{*expo}, false); dbErr != nil {
+	if cfg, dbErr = cfg.withDB(lane, runTexts(*expo)); dbErr != nil {
 		return phoneView{}, dbErr
 	}
 	if host == "" {

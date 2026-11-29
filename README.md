@@ -255,7 +255,9 @@ env = "./print-env.sh"                          # prints KEY=VALUE lines, for {d
 
 `up`, `down` and `status` are required; `env` only where something uses `{db:KEY}`. A key kitt does not know, a `kind` that is missing, or a `command` section without its lines is an error that names it. `up`, `down`, `status` and `env` are not allowed under `kind = "supabase"`.
 
-`{db:KEY}` works wherever `{port:<app>}` does: `[app.env]`, `env_out`, an app's `dev`, `setup` and `checks`, the repo's `checks`, and the `seed` and `check` lines. It is filled from the database's own output (for Supabase `API_URL`, `DB_URL`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `PUBLISHABLE_KEY` and the rest of `supabase status -o env`), and only while the database is up. While it is down, `kitt up`, `kitt phone` and `kitt check` stop with "run `kitt db up`" before they start anything; kitt never falls back to another value.
+`{db:KEY}` works wherever `{port:<app>}` does: `[app.env]`, `env_out`, an app's `dev`, `setup`, `stop` and `checks`, the repo's `setup` and `checks`, and the `seed` and `check` lines. It is filled from the database's own output (for Supabase `API_URL`, `DB_URL`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `PUBLISHABLE_KEY` and the rest of `supabase status -o env`), and only while the database is up.
+
+A command needs the database only for the lines it is about to run. `kitt up` and `kitt phone` need it for the app's `dev` and `[app.env]`, `kitt check` for the check lines, `kitt down` for `stop`, `kitt setup` for `setup`, `kitt db seed` for the seed lines. Where such a line uses `{db:KEY}` and the database is down, that command stops with "run `kitt db up`" and never runs the line with the placeholder left in; a `kitt check` of plain lint and test lines passes either way. kitt never falls back to another value.
 
 ```
 kitt db up [lane]       # start the database; says so when it is up already

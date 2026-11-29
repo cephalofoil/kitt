@@ -99,6 +99,9 @@ func (f *fakeDB) down() error { f.calls = append(f.calls, "down"); f.upNow = fal
 func (f *fakeDB) isUp() bool  { f.calls = append(f.calls, "isUp"); return f.upNow }
 func (f *fakeDB) env() (map[string]string, error) {
 	f.calls = append(f.calls, "env")
+	if !f.upNow {
+		return nil, errDBDown
+	}
 	return f.values, f.envErr
 }
 func (f *fakeDB) pending() ([]string, bool, error) {
@@ -129,7 +132,7 @@ func TestDBPlaceholderFillsFromDriverOutput(t *testing.T) {
 	useFake(t, f)
 	cfg, lane := dbRepo()
 	cfg.Apps[1].Env["Y"] = "{db:API_URL}"
-	cfg, err := cfg.withDB(lane, cfg.Apps, false)
+	cfg, err := cfg.withDB(lane, runTexts(cfg.Apps...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,17 +152,15 @@ func TestDBPlaceholderFailsWhileDown(t *testing.T) {
 	f := &fakeDB{upNow: false, values: map[string]string{"DB_URL": "should never be used"}}
 	useFake(t, f)
 	cfg, lane := dbRepo()
-	got, err := cfg.withDB(lane, cfg.Apps[:1], false)
+	got, err := cfg.withDB(lane, runTexts(cfg.Apps[:1]...))
 	if err == nil || !strings.Contains(err.Error(), "kitt db up") {
 		t.Fatalf("err %v, want it to say to run kitt db up", err)
 	}
 	if got.dbVals != nil {
 		t.Fatal("no value may fill in while the database is down")
 	}
-	for _, c := range f.calls {
-		if c == "env" {
-			t.Fatal("env must not be read from a database that is down")
-		}
+	if len(f.calls) != 1 || f.calls[0] != "env" {
+		t.Fatalf("one driver call says it is down: %v", f.calls)
 	}
 }
 
@@ -167,7 +168,7 @@ func TestDBPlaceholderOnlyForAppsRun(t *testing.T) {
 	f := &fakeDB{upNow: false}
 	useFake(t, f)
 	cfg, lane := dbRepo()
-	if _, err := cfg.withDB(lane, cfg.Apps[1:], false); err != nil {
+	if _, err := cfg.withDB(lane, runTexts(cfg.Apps[1:]...)); err != nil {
 		t.Fatalf("web has no {db:}: %v", err)
 	}
 	if len(f.calls) != 0 {
@@ -178,7 +179,7 @@ func TestDBPlaceholderOnlyForAppsRun(t *testing.T) {
 func TestDBPlaceholderUnknownKeyNamesWhatExists(t *testing.T) {
 	useFake(t, &fakeDB{upNow: true, values: map[string]string{"API_URL": "a", "ANON_KEY": "k"}})
 	cfg, lane := dbRepo()
-	_, err := cfg.withDB(lane, cfg.Apps, false)
+	_, err := cfg.withDB(lane, runTexts(cfg.Apps...))
 	if err == nil || !strings.Contains(err.Error(), "{db:DB_URL}") || !strings.Contains(err.Error(), "ANON_KEY, API_URL") {
 		t.Fatalf("err %v", err)
 	}
@@ -187,12 +188,12 @@ func TestDBPlaceholderUnknownKeyNamesWhatExists(t *testing.T) {
 func TestDBPlaceholderWithoutSectionOrWithBadSection(t *testing.T) {
 	cfg, lane := dbRepo()
 	cfg.DB = nil
-	if _, err := cfg.withDB(lane, cfg.Apps, false); err == nil || !strings.Contains(err.Error(), "no [db] section") {
+	if _, err := cfg.withDB(lane, runTexts(cfg.Apps...)); err == nil || !strings.Contains(err.Error(), "no [db] section") {
 		t.Fatalf("err %v", err)
 	}
 	cfg, _ = dbRepo()
 	cfg.DBErr = errors.New("[db] needs kind")
-	if _, err := cfg.withDB(lane, cfg.Apps, false); err == nil || !strings.Contains(err.Error(), "needs kind") {
+	if _, err := cfg.withDB(lane, runTexts(cfg.Apps...)); err == nil || !strings.Contains(err.Error(), "needs kind") {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -202,7 +203,7 @@ func TestDBPlaceholderInChecksAndRepoLines(t *testing.T) {
 	cfg, lane := dbRepo()
 	cfg.Apps = []App{{Name: "api", Checks: []string{"test --db {db:DB_URL}"}}}
 	cfg.Checks = []string{"lint {db:DB_URL}"}
-	got, err := cfg.withDB(lane, cfg.Apps, true)
+	got, err := cfg.withDB(lane, append(append([]string{}, cfg.Apps[0].Checks...), cfg.Checks...))
 	if err != nil {
 		t.Fatal(err)
 	}

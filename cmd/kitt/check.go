@@ -106,8 +106,16 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 			selected = append(selected, app)
 		}
 	}
+	// Check lines never see an app's env: only their own lines need the database.
+	var lines []string
+	for _, app := range selected {
+		lines = append(lines, app.Checks...)
+	}
+	if only == "" {
+		lines = append(lines, cfg.Checks...)
+	}
 	var dbErr error
-	if cfg, dbErr = cfg.withDB(lane, selected, only == ""); dbErr != nil {
+	if cfg, dbErr = cfg.withDB(lane, lines); dbErr != nil {
 		result.Failed = append(result.Failed, "database: "+dbErr.Error())
 		say("✗ %-8s %s\n", "database", dbErr)
 		return result, report.String()

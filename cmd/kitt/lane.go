@@ -762,8 +762,13 @@ func linkFiles(lane Lane, cfg RepoConfig, out io.Writer) {
 // setupLane prepares a fresh lane: the repo's setup lines, then the setup of
 // the apps the lane is about. The others are set up when first started or checked.
 func setupLane(lane Lane, cfg RepoConfig) {
-	for _, line := range cfg.Setup {
-		runSetup(lane.Path, cfg.expand(line, App{}, lane))
+	filled, err := cfg.withDB(lane, cfg.Setup)
+	if err != nil {
+		fmt.Printf("  setup   not run: %v\n", err)
+	} else {
+		for _, line := range cfg.Setup {
+			runSetup(lane.Path, filled.expand(line, App{}, lane))
+		}
 	}
 	for _, app := range cfg.Apps {
 		if lane.wants(app) {
@@ -864,9 +869,14 @@ func ensureSetup(lane Lane, cfg RepoConfig, app App) bool {
 		return true
 	}
 
+	filled, err := cfg.withDB(lane, app.Setup)
+	if err != nil {
+		fmt.Printf("%s is not installed in %s: %v\n", app.Name, lane.Name, err)
+		return false
+	}
 	dir := filepath.Join(lane.Path, filepath.FromSlash(app.Dir))
 	for _, line := range app.Setup {
-		if !runSetup(dir, cfg.expand(line, app, lane)) {
+		if !runSetup(dir, filled.expand(line, app, lane)) {
 			fmt.Printf("%s is not installed in %s: `kitt setup %s` tries again\n", app.Name, lane.Name, lane.Name)
 			return false
 		}

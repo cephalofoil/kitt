@@ -291,7 +291,7 @@ func upApps(lane Lane, only []string, printOnly, force bool) (lines, restarted [
 			running = append(running, app)
 		}
 	}
-	if cfg, err = cfg.withDB(lane, running, false); err != nil {
+	if cfg, err = cfg.withDB(lane, runTexts(running...)); err != nil {
 		return nil, nil, err
 	}
 
@@ -476,7 +476,12 @@ func stopApps(lane Lane, cfg RepoConfig, apps []App, closeTabs bool) []string {
 		if app.Stop == "" {
 			continue
 		}
-		line := cfg.expand(app.Stop, app, lane)
+		filled, err := cfg.withDB(lane, []string{app.Stop})
+		if err != nil {
+			lines = append(lines, fmt.Sprintf("%-8s stop not run: %s", app.Name, err))
+			continue
+		}
+		line := filled.expand(app.Stop, app, lane)
 		cmd := shell(appDir(app, lane), line)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			lines = append(lines, fmt.Sprintf("%-8s stop failed: %s", app.Name, firstLine(strings.TrimSpace(string(out)))))

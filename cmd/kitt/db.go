@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/url"
 	"path"
 	"path/filepath"
@@ -104,7 +106,8 @@ type dbDriver interface {
 	up() error
 	down() error
 	isUp() bool
-	// env is the database's own key=value output (API_URL, DB_URL, ...), for {db:KEY}.
+	// env is the database's own key=value output (API_URL, DB_URL, ...), for {db:KEY};
+	// errDBDown while the database is not up.
 	env() (map[string]string, error)
 	// pending lists the migrations of this lane the database has not applied; known is false where the driver cannot say.
 	pending() (names []string, known bool, err error)
@@ -139,7 +142,7 @@ func (d supabaseDriver) isUp() bool {
 func (d supabaseDriver) env() (map[string]string, error) {
 	out, err := run(d.dir, "supabase", "status", "-o", "env")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w (%v)", errDBDown, err)
 	}
 	return parseDBEnv(out), nil
 }
@@ -162,6 +165,9 @@ func (d commandDriver) down() error { return d.runLine(d.cfg.Down) }
 func (d commandDriver) isUp() bool  { return d.runLine(d.cfg.Status) == nil }
 
 func (d commandDriver) env() (map[string]string, error) {
+	if !d.isUp() {
+		return nil, errDBDown
+	}
 	if d.cfg.Env == "" {
 		return nil, fail("[db] has no `env` line, so {db:KEY} has nothing to read: add one that prints KEY=VALUE lines")
 	}
@@ -231,25 +237,9 @@ func parseMigrationList(out string) []string {
 
 var dbPlaceholder = regexp.MustCompile(`\{db(?::([A-Za-z0-9_-]*))?\}`)
 
-// dbRefs are the {db:KEY} keys the apps' lines (and, with repo, the repo's own) use.
-func (c RepoConfig) dbRefs(apps []App, repo bool) []string {
-	var texts []string
-	for _, app := range apps {
-		texts = append(texts, app.Dev, app.Stop)
-		texts = append(texts, app.Setup...)
-		texts = append(texts, app.Checks...)
-		for _, v := range app.Env {
-			texts = append(texts, v)
-		}
-	}
-	if repo {
-		texts = append(texts, c.Setup...)
-		texts = append(texts, c.Checks...)
-	}
-	if c.DB != nil {
-		texts = append(texts, c.DB.Seed...)
-		texts = append(texts, c.DB.Check...)
-	}
+// dbRefsIn are the {db:KEY} keys the given lines use. A command passes only the
+// lines it is about to run: it needs the database for those and no others.
+func dbRefsIn(texts []string) []string {
 	seen := map[string]bool{}
 	var refs []string
 	for _, text := range texts {
@@ -264,10 +254,26 @@ func (c RepoConfig) dbRefs(apps []App, repo bool) []string {
 	return refs
 }
 
-// withDB fills {db:KEY} for what a command is about to run: from the driver's own
-// env output, and only while the database is up. It never falls back to another value.
-func (c RepoConfig) withDB(lane Lane, apps []App, repo bool) (RepoConfig, error) {
-	refs := c.dbRefs(apps, repo)
+// runTexts are the lines `kitt up` and `kitt phone` run for an app: its dev line and its env.
+func runTexts(apps ...App) []string {
+	var texts []string
+	for _, app := range apps {
+		texts = append(texts, app.Dev)
+		for _, v := range app.Env {
+			texts = append(texts, v)
+		}
+	}
+	return texts
+}
+
+// errDBDown is what a driver's env answers while the database is not up.
+var errDBDown = errors.New("the database is not up")
+
+// withDB fills {db:KEY} for the lines a command is about to run, from the
+// driver's own env output (one call: it answers only while the database is up).
+// It never falls back to another value; lines that use no {db:} leave the database alone.
+func (c RepoConfig) withDB(lane Lane, texts []string) (RepoConfig, error) {
+	refs := dbRefsIn(texts)
 	if len(refs) == 0 {
 		return c, nil
 	}
@@ -277,20 +283,22 @@ func (c RepoConfig) withDB(lane Lane, apps []App, repo bool) (RepoConfig, error)
 	if c.DBErr != nil {
 		return c, c.DBErr
 	}
+	env, err := dbDriverFor(*c.DB, lane).env()
+	if errors.Is(err, errDBDown) {
+		return c, fail("kitt.toml uses {db:%s} and the database is not up: run `kitt db up`", refs[0])
+	}
+	if err != nil {
+		return c, err
+	}
+	return c.fillDB(env, refs)
+}
+
+// fillDB sets the values for refs from env, or says which key the database does not give.
+func (c RepoConfig) fillDB(env map[string]string, refs []string) (RepoConfig, error) {
 	for _, ref := range refs {
 		if ref == "" {
 			return c, fail("{db} needs a key: {db:DB_URL}, {db:API_URL}, ... (kitt db status shows what the database gives)")
 		}
-	}
-	driver := dbDriverFor(*c.DB, lane)
-	if !driver.isUp() {
-		return c, fail("kitt.toml uses {db:%s} and the database is not up: run `kitt db up`", refs[0])
-	}
-	env, err := driver.env()
-	if err != nil {
-		return c, err
-	}
-	for _, ref := range refs {
 		if _, ok := env[ref]; !ok {
 			return c, fail("{db:%s} is not in the database's output; it gives: %s", ref, strings.Join(sortedKeys(env), ", "))
 		}

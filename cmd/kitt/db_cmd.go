@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -71,7 +72,7 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 		if len(cfg.DB.Seed) == 0 {
 			return nil, fail("[db] has no `seed` lines: nothing to run")
 		}
-		cfg, err := cfg.withDB(lane, nil, false)
+		cfg, err := cfg.withDB(lane, cfg.DB.Seed)
 		if err != nil {
 			return nil, err
 		}
@@ -91,13 +92,13 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 // dbStatusLines is `kitt db status`: one fact per line.
 func dbStatusLines(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) []string {
 	lines := []string{"kind      " + cfg.DB.Kind}
-	if !d.isUp() {
+	env, envErr := d.env()
+	if errors.Is(envErr, errDBDown) {
 		down := "not known: the database is down (kitt db up)"
 		return append(lines, "target    "+down, "up        no", "pending   "+down, "seed      "+down)
 	}
-	env, err := d.env()
-	if err != nil {
-		lines = append(lines, "target    not known: "+err.Error())
+	if envErr != nil {
+		lines = append(lines, "target    not known: "+envErr.Error())
 	} else {
 		lines = append(lines, "target    "+dbTarget(*cfg.DB, env))
 	}
@@ -118,9 +119,15 @@ func dbStatusLines(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line
 	if len(cfg.DB.Check) == 0 {
 		return append(lines, "seed      no `check` line in [db]")
 	}
-	checked, err := cfg.withDB(lane, nil, false)
-	if err != nil {
-		return append(lines, "seed      not known: "+err.Error())
+	checked := cfg
+	if refs := dbRefsIn(cfg.DB.Check); len(refs) > 0 {
+		if envErr != nil {
+			return append(lines, "seed      not known: "+envErr.Error())
+		}
+		var err error
+		if checked, err = cfg.fillDB(env, refs); err != nil {
+			return append(lines, "seed      not known: "+err.Error())
+		}
 	}
 	for _, line := range cfg.DB.Check {
 		line = checked.expand(line, App{}, lane)
