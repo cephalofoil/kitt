@@ -61,7 +61,7 @@ func cmdStatus(args []string) error {
 
 	targets := dbTargets(lane, cfg)
 	if len(targets) == 0 {
-		fmt.Println("database  no database URL in the lane's env files")
+		fmt.Println("database  no database address in the lane's env files")
 	}
 	for _, t := range targets {
 		fmt.Printf("database  %s\n", t)
@@ -69,8 +69,19 @@ func cmdStatus(args []string) error {
 	return nil
 }
 
-// dbKey picks the variables that name a database: Supabase or Postgres URLs.
-var dbKey = regexp.MustCompile(`(?i)(supabase|database|postgres|(^|_)db)[a-z0-9_]*url$`)
+// dbKey picks the variables that name a database by their name: a database
+// word as one part of the key (SUPABASE, DATABASE, POSTGRES, PG, MYSQL, MONGO,
+// REDIS, DB, ...) and an ending that holds an address (URL, URI, DSN, HOST).
+// SUPABASE_URL, EXPO_PUBLIC_SUPABASE_URL, PLANNING_DATABASE_URL, MONGODB_URI,
+// REDIS_URL, DB_HOST and PGHOST all match; DB_PASSWORD and DASHBOARD_URL do not.
+var dbKey = regexp.MustCompile(`(?i)(^|_)(supabase|database|postgres|postgresql|pg|mysql|mariadb|mongo|mongodb|redis|valkey|db|turso|libsql|neon|planetscale|clickhouse|sqlite)([a-z0-9_]*_)?(url|uri|dsn|host|hostname)$`)
+
+// dbSchemes are URL schemes that are a database whatever the variable is called.
+var dbSchemes = map[string]bool{
+	"postgres": true, "postgresql": true, "mysql": true, "mariadb": true,
+	"mongodb": true, "mongodb+srv": true, "redis": true, "rediss": true, "valkey": true,
+	"libsql": true, "clickhouse": true, "sqlserver": true, "mssql": true, "cockroachdb": true,
+}
 
 // dbTargets lists, per env file of the lane, which host each database variable
 // points at, and the Supabase project ref when there is one: "<file>: KEY ->
@@ -113,8 +124,9 @@ func dbTargets(lane Lane, cfg RepoConfig) []string {
 	return out
 }
 
-// dbTargetsIn reads KEY=value lines and describes each database URL by host
-// (and project ref) only.
+// dbTargetsIn reads KEY=value lines and describes each database address by
+// host (and project ref) only: a variable whose name says database (dbKey), or
+// any variable whose value has a database scheme (postgres://, mongodb+srv://, ...).
 func dbTargetsIn(content string) []string {
 	var out []string
 	for _, line := range strings.Split(content, "\n") {
@@ -123,35 +135,96 @@ func dbTargetsIn(content string) []string {
 			continue
 		}
 		key, value, ok := strings.Cut(line, "=")
-		key = strings.TrimSpace(key)
-		if !ok || !dbKey.MatchString(key) {
+		if !ok {
 			continue
 		}
+		key = strings.TrimSpace(key)
 		value = strings.Trim(strings.TrimSpace(value), `"'`)
-		if desc := describeDB(value); desc != "" {
+		named := dbKey.MatchString(key)
+		if !named && !dbSchemes[schemeOf(value)] {
+			continue
+		}
+		desc := describeDB(value)
+		if desc == "" && named && hostKey(key) {
+			desc = describeHost(value)
+		}
+		if desc != "" {
 			out = append(out, key+" -> "+desc)
 		}
 	}
 	return out
 }
 
-// describeDB is "host" or "host (project ref)" for a URL value, "" for what is not one.
+func schemeOf(value string) string {
+	scheme, _, ok := strings.Cut(value, "://")
+	if !ok {
+		return ""
+	}
+	return strings.ToLower(scheme)
+}
+
+func hostKey(key string) bool {
+	k := strings.ToLower(key)
+	return strings.HasSuffix(k, "host") || strings.HasSuffix(k, "hostname")
+}
+
+// bareHost is a host name with an optional port: what a DB_HOST or PGHOST holds.
+var bareHost = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
+
+// describeHost describes a bare host value (DB_HOST=db.example.com:5432).
+func describeHost(value string) string {
+	if !bareHost.MatchString(value) {
+		return ""
+	}
+	host, _, _ := strings.Cut(value, ":")
+	return describeHostname(host, "")
+}
+
+// describeDB is "host" or "host (project ref)" for a URL value, "file (local)"
+// for a SQLite file, "" for what is not an address.
 func describeDB(value string) string {
+	lower := strings.ToLower(value)
+	if strings.HasPrefix(lower, "file:") || strings.HasPrefix(lower, "sqlite:") {
+		return "file (local)"
+	}
+	// A replica set lists several hosts (mongodb://a:27017,b:27017/db): url.Parse
+	// takes them as one, so the first one is described and the rest counted.
+	more := 0
+	if scheme := schemeOf(value); scheme != "" {
+		rest := value[len(scheme)+3:]
+		authority, _, _ := strings.Cut(rest, "/")
+		if at := strings.LastIndex(authority, "@"); at >= 0 {
+			authority = authority[at+1:]
+		}
+		if hosts := strings.Split(authority, ","); len(hosts) > 1 {
+			more = len(hosts) - 1
+			value = strings.Replace(value, authority, hosts[0], 1)
+		}
+	}
 	u, err := url.Parse(value)
 	if err != nil || u.Hostname() == "" {
 		return ""
 	}
-	host := u.Hostname()
+	desc := describeHostname(u.Hostname(), u.User.Username())
+	if more > 0 {
+		desc += fmt.Sprintf(" (+%d more hosts)", more)
+	}
+	return desc
+}
+
+// describeHostname adds what is known about a host: local, or the Supabase
+// project ref, from the host (<ref>.supabase.co, db.<ref>.supabase.co) or from
+// the pooler's user (postgres.<ref>).
+func describeHostname(host, user string) string {
 	switch host {
-	case "localhost", "127.0.0.1", "::1", "host.docker.internal":
+	case "localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal":
 		return host + " (local)"
 	}
 	ref := ""
 	if strings.HasSuffix(host, ".supabase.co") {
 		ref = strings.TrimSuffix(host, ".supabase.co")
 		ref = strings.TrimPrefix(ref, "db.")
-	} else if user := u.User.Username(); strings.HasPrefix(user, "postgres.") {
-		// The pooler puts the project ref after the role: postgres.<ref>.
+	} else if strings.HasPrefix(user, "postgres.") {
 		ref = strings.TrimPrefix(user, "postgres.")
 	}
 	if ref != "" && !strings.ContainsAny(ref, " /@:") {

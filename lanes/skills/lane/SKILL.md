@@ -68,7 +68,6 @@ A lane goes when its PR is merged, its tip is on the remote and its tree is clea
 ## Forbidden
 
 - Never `--no-verify`, `HUSKY=0` or any other way around a repo's hooks. If a hook fails, fix what it reports; if it cannot run, say so and stop.
-- Never change the simulator's or emulator's text size or Dynamic Type, and do not ask for proofs at large text sizes.
 - Never `--force` past another lane's hold on the stack or the emulator.
 - Never edit a linked env file (it is the main checkout's) or print its secrets.
 

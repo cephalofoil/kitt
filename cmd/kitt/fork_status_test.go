@@ -162,3 +162,47 @@ func TestHooksProblem(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// Other stacks than Supabase: names that say database, values whose scheme is one,
+// bare hosts, SQLite files and replica sets; never a password, a user or a path.
+func TestDBTargetsOtherStacks(t *testing.T) {
+	content := `MONGODB_URI=mongodb+srv://admin:s3cretMONGO@cluster0.ab12c.mongodb.net/shop?retryWrites=true
+MONGO_URL=mongodb://u:pw1@m1.internal:27017,m2.internal:27017,m3.internal:27017/app?replicaSet=rs0
+REDIS_URL=rediss://default:redisPASS@eu1-cache.upstash.io:6379
+MYSQL_DSN=mysql://root:rootPW@127.0.0.1:3306/app
+DB_HOST=db.prod.example.com:5432
+PGHOST=localhost
+DATABASE_URL=file:./dev.db
+CACHE=redis://cachehost:6379
+ANALYTICS_STORE=postgresql://reader:anaPW@warehouse.example.com/stats
+DB_PASSWORD=hunter2
+DASHBOARD_URL=https://dash.example.com
+SENTRY_DSN=https://abc@o1.ingest.sentry.io/1
+`
+	got := strings.Join(dbTargetsIn(content), "\n")
+	for _, secret := range []string{"s3cretMONGO", "pw1", "redisPASS", "rootPW", "anaPW", "hunter2", "admin", "reader", "/shop", "/stats", "dev.db", "replicaSet"} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("output leaks %q:\n%s", secret, got)
+		}
+	}
+	for _, want := range []string{
+		"MONGODB_URI -> cluster0.ab12c.mongodb.net",
+		"MONGO_URL -> m1.internal (+2 more hosts)",
+		"REDIS_URL -> eu1-cache.upstash.io",
+		"MYSQL_DSN -> 127.0.0.1 (local)",
+		"DB_HOST -> db.prod.example.com",
+		"PGHOST -> localhost (local)",
+		"DATABASE_URL -> file (local)",
+		"CACHE -> cachehost",
+		"ANALYTICS_STORE -> warehouse.example.com",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	for _, not := range []string{"DB_PASSWORD", "DASHBOARD_URL", "SENTRY_DSN"} {
+		if strings.Contains(got, not) {
+			t.Errorf("%s is not a database:\n%s", not, got)
+		}
+	}
+}
