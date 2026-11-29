@@ -45,6 +45,11 @@ const usage = `kitt — lanes for parallel work
   kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
         [--app a]                  one app's checks only; exits 1 when any check fails
+  kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
+                                 up and this lane's; --changed runs the checks of the apps the lane touched; exit 1 when a line fails
+  kitt ship [lane] [--force] [--dry-run]  kitt check, then one push and one draft pull request (body from [ship]); refuses on a
+                                 red check or a stale or failed proof unless --force, which the body names
+  kitt ship --ready [lane]       mark the lane's pull request ready: a person's step, agents never pass it
   kitt db up | down | status | seed | reset | use [lane] [--hosted]  the database of [db] in kitt.toml: start it, stop it,
                                  say where it points, what is pending and whether the seed is there, run the seed lines,
                                  or wipe it to the lane's migrations and seed (reset and use both make the lane its owner)
@@ -116,7 +121,7 @@ func main() {
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
-		"tracker": cmdTracker, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
+		"tracker": cmdTracker, "test": cmdTest, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 	}
 	command, ok := commands[args[0]]
 	if !ok {

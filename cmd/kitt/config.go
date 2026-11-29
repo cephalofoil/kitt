@@ -46,7 +46,10 @@ type RepoConfig struct {
 	Doctor DoctorCfg `toml:"doctor"`
 	// Tracker is where the repo's issues live; github unless [tracker] says linear.
 	Tracker TrackerCfg `toml:"tracker"`
-	Apps    []App      `toml:"app"`
+	// Test and Ship are the lines `kitt test` runs and the pull request `kitt ship` opens.
+	Test TestCfg `toml:"test"`
+	Ship ShipCfg `toml:"ship"`
+	Apps []App   `toml:"app"`
 
 	// Source says where the config came from: a kitt.toml path, or "detected".
 	Source string `toml:"-"`
@@ -56,6 +59,8 @@ type RepoConfig struct {
 	DBErr error `toml:"-"`
 	// TrackerErr is what is wrong with [tracker]; commands that need the tracker say it.
 	TrackerErr error `toml:"-"`
+	// TestErr and ShipErr are what is wrong with [test] and [ship].
+	TestErr, ShipErr error `toml:"-"`
 	// dbVals are the database's own values, filled by withDB for {db:KEY}.
 	dbVals map[string]string
 }
@@ -170,6 +175,7 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.Source = path
 			cfg.DBErr = checkDB(cfg.DB, meta)
 			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
+			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
 			break
 		}
 	}

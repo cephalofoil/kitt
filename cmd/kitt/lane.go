@@ -500,6 +500,9 @@ func cmdNew(args []string) error {
 		}
 		base = "origin/" + cfg.Base
 	}
+	if opts["base"] != "" {
+		entry.Base = strings.TrimPrefix(opts["base"], "origin/")
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

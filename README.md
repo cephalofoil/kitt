@@ -155,6 +155,51 @@ The same from the shell: `kitt new ENG-123 --branch tjark/eng-123-fix-login --pr
 
 A Linear lane shows its ticket in the dashboard where an issue lane shows its number, and `kitt ls --json` carries it as `Ticket`.
 
+## Tests
+
+`[test]` in `kitt.toml` names the lines of each layer, run from the lane's root with the placeholders filled (`{port}`, `{lane}`, `{db:KEY}` and the rest):
+
+```toml
+[test]
+unit = ["npm test"]
+db   = ["npm run test:db"]      # may use {db:DB_URL}
+e2e  = ["npm run e2e"]
+```
+
+`kitt test [lane]` runs `--unit` (the default), `--db`, `--e2e`, or `--changed`. Each line prints as `kitt check` prints its checks (the line as written, a database value never shown, a failing line's last output below it); every line runs, and the exit status is 1 when any failed. An unknown key under `[test]` is an error, and a layer with no lines says so.
+
+`--db` first puts the database right through the `[db]` driver: started when it is down, then reset to the lane's migrations and seed (`kitt db use`) when another lane owns it, none does, or migrations are pending. The hosted guard applies, and a target that is not local is never reset. A repo without `[db]` gets an error that says so.
+
+`--changed` runs the `checks` of the apps the lane touched, the ones `kitt check` would pick, and not the repo's own `checks`.
+
+## Ship
+
+`[ship]` shapes the pull request; both keys are optional templates:
+
+```toml
+[ship]
+title = "{ticket}: {title}"     # default: the lane's last commit subject
+body = """
+Closes {ticket}
+
+## Checks
+
+{checks}
+
+## Proof
+
+{proof}
+"""
+```
+
+`{ticket}` is the Linear ticket (`ENG-123`) or the GitHub issue (`#412`), `{title}` and `{url}` the issue's, `{branch}` the lane's branch, `{checks}` the check lines just run with their results, `{proof}` the last proof's verdict, shots, note and age, or `no proof`. The default body is `Closes {ticket}`, the checks and the proof.
+
+`kitt ship [lane]` runs `kitt check`, then pushes the branch once (`git push -u origin <branch>`) and opens `gh pr create --draft` into the lane's base: the branch given to `kitt new --base`, the lane a fork was made from, else the repo's base, so a stacked lane targets its parent. It refuses, pushing and opening nothing, when a check fails or the lane's proof is failed, still running or stale (the code changed since it); a lane with no proof needs none. `--force` ships anyway and the body ends with `shipped with --force: <what was ignored>`. `--dry-run` prints what it would do.
+
+When the branch has a pull request already, `kitt ship` opens no second one: it pushes once more only when the branch is ahead of origin's copy (a diverged branch is not pushed) and says what it found.
+
+**A draft stays a draft.** `kitt ship` never marks a pull request ready. `kitt ship --ready [lane]` does, for an existing pull request, and is the only path to `gh pr ready` in kitt. It is a person's step: agents and skills are expected never to pass it.
+
 ## How lanes stay apart
 
 - **Ports.** Each lane holds a slot; an app listens on its base port plus ten per slot (Metro 8081 in the main checkout, 8091 in the first lane). `kitt env` prints a lane's ports.

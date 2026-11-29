@@ -36,6 +36,8 @@ type LaneState struct {
 	// lane was made on when it was given one, Prompt what its agent was started with.
 	Ticket string `json:"ticket,omitempty"`
 	Branch string `json:"branch,omitempty"`
+	// Base is the branch the lane was made on when kitt new was given one (a stacked lane): kitt ship targets it.
+	Base   string `json:"base,omitempty"`
 	Prompt string `json:"prompt,omitempty"`
 	// AgentKind is what the lane's agent last started as (claude, opencode), when it was chosen.
 	AgentKind string    `json:"agent_kind,omitempty"`
