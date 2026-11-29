@@ -206,7 +206,6 @@ func TestDBConfigFollowSnapshotResetDump(t *testing.T) {
 	for name, toml := range map[string]string{
 		"dump without {dump}": "[db]\nkind = \"command\"\nup = \"u\"\ndown = \"d\"\nstatus = \"s\"\ndump = \"pg_dump\"\n",
 		"unknown follow":      "[db]\nkind = \"supabase\"\nfollow = \"always\"\n",
-		"supabase reset":      "[db]\nkind = \"supabase\"\nreset = \"x\"\n",
 	} {
 		if c := configFrom(t, toml); c.DBErr == nil {
 			t.Errorf("%s: no error", name)

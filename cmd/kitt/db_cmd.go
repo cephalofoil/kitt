@@ -44,7 +44,7 @@ func (c RepoConfig) dbReady() error {
 func runCheckLine(dir, line string) error {
 	out, err := shell(dir, line).CombinedOutput()
 	if err != nil {
-		return fail("%s", firstLine(strings.TrimSpace(orText(string(out), err.Error()))))
+		return fail("%s", lastLines(orText(string(out), err.Error()), errorTail))
 	}
 	return nil
 }

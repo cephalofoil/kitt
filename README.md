@@ -420,6 +420,8 @@ A reset or seed that fails aborts the start with its error: apps never start aga
 
 `kitt proof begin` resets this lane's database every time, so a proof starts from the seeded state, unless you pass `--keep-db` (then the database is left as it is, whatever `follow` says). `kitt claim --reset` forces a reset for the lane. A `command` database may name `reset = "..."` and `dump = "... {dump}"` (the path kitt gives it).
 
+A repo whose migrations do not replay from scratch (a squashed baseline, with the folded files still in the folder) can set `reset = "..."` under `kind = "supabase"`. That line runs, from `dir`, in place of `supabase db reset --local`; the owner record, the non-local refusal, the data dump and the seed lines are the same, and `up`, `down`, `status` and `env` stay the Supabase CLI's. When a driver or a line fails, the error carries the last five non-empty lines of its output (where the cause is printed), with the database's values shown as `{db:KEY}`.
+
 Before the first destructive reset in a repo, kitt dumps the data (no schema) to `db-dumps/<repo>-<UTC time>.sql` in kitt's own folder, never in the repo, readable by you only, and prints the path. That is the one dump: it holds what people made by hand before kitt managed the database. Later resets do not dump again. `kitt db status` prints the path while the file exists. A dump that fails stops the reset. `snapshot = false` in `[db]` turns the dump off.
 
 ## Proof

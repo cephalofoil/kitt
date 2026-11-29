@@ -39,7 +39,7 @@ func runTimeout(dir string, limit time.Duration, name string, args ...string) (s
 		if msg == "" {
 			msg = err.Error()
 		}
-		return strings.TrimSpace(out.String()), fmt.Errorf("%s %s: %s", name, firstWord(args), firstLine(msg))
+		return strings.TrimSpace(out.String()), fmt.Errorf("%s %s: %s", name, firstWord(args), lastLines(msg, errorTail))
 	}
 
 	return strings.TrimSpace(out.String()), nil
@@ -249,3 +249,21 @@ func flags(args []string, bools ...string) ([]string, map[string]string) {
 
 	return rest, opts
 }
+
+// lastLines is the last n non-empty lines of s: a command prints progress first and
+// what went wrong last.
+func lastLines(s string, n int) string {
+	var kept []string
+	for _, line := range strings.Split(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			kept = append(kept, line)
+		}
+	}
+	if len(kept) > n {
+		kept = kept[len(kept)-n:]
+	}
+	return strings.Join(kept, "\n")
+}
+
+// errorTail is how many lines of a failed command's output an error carries.
+const errorTail = 5

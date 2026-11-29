@@ -76,7 +76,7 @@ func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 			return lines, err
 		}
 		if err := d.dump(path); err != nil {
-			return lines, fail("not reset: the data dump before the first reset failed: %v", err)
+			return lines, fail("not reset: the data dump before the first reset failed: %s", scrubbed(cfg, env, err))
 		}
 		if err := os.Chmod(path, 0o600); err != nil {
 			return lines, fail("not reset: the data dump %s was not written: %v", path, err)
@@ -94,7 +94,7 @@ func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 	}
 
 	if err := d.reset(); err != nil {
-		return lines, fail("reset failed: %v", err)
+		return lines, fail("reset failed: %s", scrubbed(cfg, env, err))
 	}
 	lines = append(lines, "reset     the database holds "+lane.Name+"'s migrations")
 
@@ -118,6 +118,12 @@ func resetDB(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 	}
 	setDBOwner(lane)
 	return append(lines, "owner     "+lane.Name), nil
+}
+
+// scrubbed is a driver's error with the database's own values put back as {db:KEY}.
+func scrubbed(cfg RepoConfig, env map[string]string, err error) string {
+	cfg.dbVals = env
+	return cfg.scrub(err.Error())
 }
 
 func setDBOwner(lane Lane) {
@@ -166,7 +172,8 @@ func followDB(lane Lane, cfg RepoConfig, mode dbMode, runLine func(dir, line str
 		return lines, nil
 	}
 	if err := d.migrateUp(); err != nil {
-		return lines, fail("applying %d pending migrations failed: %v", len(names), err)
+		env, _ := d.env()
+		return lines, fail("applying %d pending migrations failed: %s", len(names), scrubbed(cfg, env, err))
 	}
 	return append(lines, fmt.Sprintf("migrated  %d pending migrations applied, nothing wiped", len(names))), nil
 }

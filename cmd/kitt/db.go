@@ -41,6 +41,7 @@ type DBCfg struct {
 	// Reset wipes the database and brings it to this lane's migrations and seed;
 	// Dump writes its data to the path {dump}. Both are optional: without Reset
 	// kitt never resets this database.
+	// Under kind = "supabase" it replaces `supabase db reset --local`, for a repo whose migrations do not replay from scratch.
 	Reset string `toml:"reset"`
 	Dump  string `toml:"dump"`
 	// Follow is "stack" (the database is put right whenever a lane takes the
@@ -66,7 +67,7 @@ func (d DBCfg) dir() string {
 func (d DBCfg) validate() error {
 	switch d.Kind {
 	case dbSupabase:
-		for key, line := range map[string]string{"up": d.Up, "down": d.Down, "status": d.Status, "env": d.Env, "reset": d.Reset, "dump": d.Dump} {
+		for key, line := range map[string]string{"up": d.Up, "down": d.Down, "status": d.Status, "env": d.Env, "dump": d.Dump} {
 			if line != "" {
 				return fail("[db] %s is only for kind = \"command\"; kind = \"supabase\" runs the Supabase CLI", key)
 			}
@@ -133,33 +134,45 @@ type dbDriver interface {
 }
 
 // dbDriverFor is swapped in tests: nothing in a test calls the real CLI.
-var dbDriverFor = func(cfg DBCfg, lane Lane) dbDriver {
+var dbDriverFor = newDBDriver
+
+func newDBDriver(cfg DBCfg, lane Lane) dbDriver {
 	dir := filepath.Join(lane.Path, filepath.FromSlash(cfg.dir()))
 	if cfg.Kind == dbSupabase {
-		return supabaseDriver{dir: dir}
+		return supabaseDriver{dir: dir, resetLine: cfg.Reset}
 	}
 	return commandDriver{dir: dir, cfg: cfg}
 }
 
-type supabaseDriver struct{ dir string }
+// repoLine runs one of the repo's own lines; tests swap it for a recorder.
+var repoLine = func(dir, line string) error { return commandDriver{dir: dir}.runLine(line) }
+
+// supabaseCLI runs the Supabase CLI; tests swap it for a recorder.
+var supabaseCLI = runTimeout
+
+type supabaseDriver struct {
+	dir string
+	// resetLine, when set, replaces `supabase db reset --local`.
+	resetLine string
+}
 
 func (d supabaseDriver) up() error {
-	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "start")
+	_, err := supabaseCLI(d.dir, 10*time.Minute, "supabase", "start")
 	return err
 }
 
 func (d supabaseDriver) down() error {
-	_, err := runTimeout(d.dir, 5*time.Minute, "supabase", "stop")
+	_, err := supabaseCLI(d.dir, 5*time.Minute, "supabase", "stop")
 	return err
 }
 
 func (d supabaseDriver) isUp() bool {
-	_, err := run(d.dir, "supabase", "status", "-o", "env")
+	_, err := supabaseCLI(d.dir, 30*time.Second, "supabase", "status", "-o", "env")
 	return err == nil
 }
 
 func (d supabaseDriver) env() (map[string]string, error) {
-	out, err := run(d.dir, "supabase", "status", "-o", "env")
+	out, err := supabaseCLI(d.dir, 30*time.Second, "supabase", "status", "-o", "env")
 	if err != nil {
 		return nil, fmt.Errorf("%w (%v)", errDBDown, err)
 	}
@@ -167,7 +180,7 @@ func (d supabaseDriver) env() (map[string]string, error) {
 }
 
 func (d supabaseDriver) pending() ([]string, bool, error) {
-	out, err := run(d.dir, "supabase", "migration", "list", "--local")
+	out, err := supabaseCLI(d.dir, 30*time.Second, "supabase", "migration", "list", "--local")
 	if err != nil {
 		return nil, true, err
 	}
@@ -177,17 +190,20 @@ func (d supabaseDriver) pending() ([]string, bool, error) {
 func (d supabaseDriver) canReset() bool { return true }
 
 func (d supabaseDriver) reset() error {
-	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "db", "reset", "--local")
+	if d.resetLine != "" {
+		return repoLine(d.dir, d.resetLine)
+	}
+	_, err := supabaseCLI(d.dir, 10*time.Minute, "supabase", "db", "reset", "--local")
 	return err
 }
 
 func (d supabaseDriver) migrateUp() error {
-	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "migration", "up", "--local")
+	_, err := supabaseCLI(d.dir, 10*time.Minute, "supabase", "migration", "up", "--local")
 	return err
 }
 
 func (d supabaseDriver) dump(path string) error {
-	_, err := runTimeout(d.dir, 10*time.Minute, "supabase", "db", "dump", "--local", "--data-only", "-f", path)
+	_, err := supabaseCLI(d.dir, 10*time.Minute, "supabase", "db", "dump", "--local", "--data-only", "-f", path)
 	return err
 }
 
@@ -211,7 +227,7 @@ func (d commandDriver) env() (map[string]string, error) {
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
-		return nil, fail("[db] env line failed: %s", firstLine(strings.TrimSpace(orText(errb.String(), err.Error()))))
+		return nil, fail("[db] env line failed: %s", lastLines(orText(errb.String(), err.Error()), errorTail))
 	}
 	return parseDBEnv(out.String()), nil
 }
@@ -234,7 +250,7 @@ func (d commandDriver) pending() ([]string, bool, error) { return nil, false, ni
 func (d commandDriver) runLine(line string) error {
 	out, err := shell(d.dir, line).CombinedOutput()
 	if err != nil {
-		return fail("%s: %s", line, firstLine(strings.TrimSpace(orText(string(out), err.Error()))))
+		return fail("%s: %s", line, lastLines(orText(string(out), err.Error()), errorTail))
 	}
 	return nil
 }
