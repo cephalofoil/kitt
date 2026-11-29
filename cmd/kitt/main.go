@@ -16,7 +16,7 @@ const usage = `kitt — lanes for parallel work
   kitt new <issue|ticket|name>   a new lane: worktree, branch, linked env files, setup
         [--prompt t] [--no-agent]  an issue lane starts an agent on the issue; --prompt gives any lane one
         [--prompt-env VAR]         the prompt from an environment variable (Linear's LINEAR_PROMPT)
-        [--blank] [--up] [--force]  a blank agent, whatever the lane is for · its dev servers started · past another lane's hold
+        [--blank] [--up] [--force] [--hosted]  a blank agent, whatever the lane is for · its dev servers started · past another lane's hold
         [--with claude|opencode]   the agent to start; the lane keeps it (default: [agent] kind)
         [--branch b] [--dir d]     the branch to use instead of branch_prefix + name · the repo by a directory
         [--apps web,admin]         the apps the lane is about, when not the repo's usual ones
@@ -28,13 +28,13 @@ const usage = `kitt — lanes for parallel work
   kitt backlog [--repo r] [--json]  the repo's open issues, and which of them has a lane
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator
         [--blank | --agent | --prompt t | --new-agent]  with a blank agent, one on its issue, one told t, or one more
-        [--no-up | --restart] [--force]  without the servers · with them stopped and started again · past another lane's hold
+        [--no-up | --restart] [--force] [--hosted]  without the servers · with them stopped and started again · past another lane's hold
         [--with claude|opencode]   the agent to start, kept for the lane
-  kitt up [lane] [app...]        start the lane's dev servers on its own ports
+  kitt up [lane] [app...] [--hosted]  start the lane's dev servers on its own ports
   kitt down [lane]               stop them
   kitt emu [lane] [--force]      point the emulator at the lane's Metro
-  kitt phone [lane] [--host ip]  a second Metro for a phone on the Wi-Fi, told this machine's address; prints the code to scan
-  kitt claim [lane]              take the stack for a test (single mode) and start the lane's servers
+  kitt phone [lane] [--host ip] [--hosted]  a second Metro for a phone on the Wi-Fi, told this machine's address; prints the code to scan
+  kitt claim [lane] [--hosted]   take the stack for a test (single mode) and start the lane's servers
         [--wait 10m] [--reason t]  wait for a lane holding it · say what for
   kitt release [lane] [--down]   hand the stack back; --down also stops the servers
   kitt who [--json]              which lane holds each repo's stack, and the emulator
@@ -43,11 +43,11 @@ const usage = `kitt — lanes for parallel work
   kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
         [--app a]                  one app's checks only; exits 1 when any check fails
-  kitt db up | down | status | seed [lane]  the database of [db] in kitt.toml: start it, stop it, say where it points,
+  kitt db up | down | status | seed [lane] [--hosted]  the database of [db] in kitt.toml: start it, stop it, say where it points,
                                  what is pending and whether the seed is there, or run the seed lines
   kitt fork <slice> [--lane l]   a sub-worktree of the lane for one slice: branch <lane-branch>-<slice> from its tip,
         [--apps a,b] [--no-setup]  installed (hooks included) so commits run the repo's hooks; kitt rm removes it
-  kitt proof begin [--wait 10m]  take the emulator (and the stack in single mode), load the lane's app
+  kitt proof begin [--wait 10m] [--hosted]  take the emulator (and the stack in single mode), load the lane's app
   kitt proof shot <label>        a screenshot into the proof
   kitt proof add <file> [label]  any other image into the proof
   kitt proof end --pass|--fail   release the emulator and the stack, write the proof page
@@ -77,7 +77,8 @@ the stack over and stop the lane that had it; a proof or a claim holds it until 
 
 [db] in kitt.toml names the database the apps use: kind "supabase" runs the Supabase CLI, kind "command" the
 repo's own lines. {db:KEY} in an app's env or lines is filled from the database's own output, and fails
-with "run kitt db up" while it is down.
+with "run kitt db up" while it is down. With [db], up, focus, claim, proof begin, phone and new --up refuse
+an app whose database variable points past this machine (naming it) unless --hosted; db seed likewise.
 
 A lane is named by its name, <repo>/<name>, its issue number or ticket, or nothing at all
 inside its directory.

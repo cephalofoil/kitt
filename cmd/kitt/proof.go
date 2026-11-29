@@ -24,7 +24,7 @@ func cmdProof(args []string) error {
 		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] | status")
 	}
 	sub, args := args[0], args[1:]
-	rest, opts := flags(args, "pass", "fail", "no-emulator")
+	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted")
 
 	laneArg := opts["lane"]
 	if sub == "open" || sub == "status" {
@@ -159,6 +159,11 @@ func cmdProof(args []string) error {
 func proofBegin(lane Lane, opts map[string]string) error {
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	useEmulator := lane.hasExpo(cfg) && opts["no-emulator"] == ""
+	// Before the stack or the emulator is taken: a hosted database needs --hosted.
+	uses, err := hostedCheck(lane, nil, opts["hosted"] != "")
+	if err != nil {
+		return err
+	}
 
 	wait := 10 * time.Minute
 	if value, err := time.ParseDuration(opts["wait"]); err == nil {
@@ -173,7 +178,7 @@ func proofBegin(lane Lane, opts map[string]string) error {
 		fmt.Println(note)
 	}
 	if cfg.Stack.single() && useEmulator {
-		for _, note := range startMetro(lane, cfg) {
+		for _, note := range startMetro(lane, cfg, opts["hosted"] != "") {
 			fmt.Println(note)
 		}
 	}
@@ -200,7 +205,7 @@ func proofBegin(lane Lane, opts map[string]string) error {
 	}
 	if err := updateState(func(s *State) {
 		entry := s.laneEntry(lane)
-		entry.Proof = &ProofState{Dir: dir, Status: "running", Started: time.Now()}
+		entry.Proof = &ProofState{Dir: dir, Status: "running", Started: time.Now(), Hosted: uses}
 	}); err != nil {
 		return err
 	}
@@ -302,6 +307,13 @@ figcaption{margin-top:8px;font-weight:600}
 <span class="verdict">%s</span>
 `, html.EscapeString(title), color, html.EscapeString(title), html.EscapeString(lane.Repo), html.EscapeString(lane.Branch),
 		commit, proof.Started.Format("2006-01-02 15:04"), proof.Status)
+	for _, u := range proof.Hosted {
+		ref := ""
+		if u.Ref != "" {
+			ref = " (" + u.Ref + ")"
+		}
+		fmt.Fprintf(&b, ` <span class="verdict" style="background:#9a6700">hosted database: %s</span>`, html.EscapeString(u.Host+ref))
+	}
 	if proof.Note != "" {
 		fmt.Fprintf(&b, `<div class="note">%s</div>`, html.EscapeString(proof.Note))
 	}

@@ -399,13 +399,16 @@ func joinInts(values []int) string {
 // cmdClaim takes the stack for an agent's test that is not a proof (curl
 // against the api, maestro, playwright) and starts the lane's servers.
 func cmdClaim(args []string) error {
-	rest, opts := flags(args, "force")
+	rest, opts := flags(args, "force", "hosted")
 	lane, err := findLane(strings.Join(rest, ""))
 	if err != nil {
 		return err
 	}
 	if !lane.Managed {
 		return fail("%s is not a lane yet: kitt adopt %s", lane.Name, lane.Name)
+	}
+	if _, err := hostedCheck(lane, nil, opts["hosted"] != ""); err != nil {
+		return err
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	if !cfg.Stack.single() {
@@ -427,7 +430,7 @@ func cmdClaim(args []string) error {
 	for _, note := range notes {
 		fmt.Println(note)
 	}
-	lines, err := up(lane, nil, false)
+	lines, err := up(lane, nil, false, opts["hosted"] != "")
 	for _, line := range lines {
 		fmt.Println(line)
 	}

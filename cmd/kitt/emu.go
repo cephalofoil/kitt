@@ -95,6 +95,7 @@ func cmdEmu(args []string) error {
 type focusOpts struct {
 	Servers bool // the lane's dev servers and its app in the emulator; --no-up turns it off
 	Force   bool // breaks another lane's hard lease (single mode)
+	Hosted  bool // lets the servers start against a database that is not local
 }
 
 // focusStack takes the repo's stack for a lane being gone into (single mode):
@@ -126,6 +127,9 @@ func focus(lane Lane, agentPane string, o focusOpts) ([]string, error) {
 	var notes []string
 	if o.Servers {
 		var err error
+		if _, err = hostedCheck(lane, nil, o.Hosted); err != nil {
+			return nil, err
+		}
 		if notes, err = focusStack(lane, cfg, o.Force); err != nil {
 			return nil, err
 		}
@@ -142,7 +146,7 @@ func focus(lane Lane, agentPane string, o focusOpts) ([]string, error) {
 	}
 	if lane.Managed && !lane.hasExpo(cfg) {
 		// A lane without a phone app: start what it runs, nothing to load into the emulator.
-		if lines, err := up(lane, nil, false); err != nil {
+		if lines, err := up(lane, nil, false, o.Hosted); err != nil {
 			notes = append(notes, "dev servers: "+err.Error())
 		} else {
 			notes = append(notes, strings.Join(lines, " · "))
@@ -150,7 +154,7 @@ func focus(lane Lane, agentPane string, o focusOpts) ([]string, error) {
 	}
 	if lane.Managed && lane.hasExpo(cfg) {
 		// Going into a lane means seeing its app: start what is not running and wait for Metro.
-		notes = append(notes, startMetro(lane, cfg)...)
+		notes = append(notes, startMetro(lane, cfg, o.Hosted)...)
 		if message, err := pointEmulator(lane); err != nil {
 			notes = append(notes, "emulator: "+err.Error())
 		} else {
@@ -162,11 +166,11 @@ func focus(lane Lane, agentPane string, o focusOpts) ([]string, error) {
 
 // startMetro starts what of a lane is not running, restarts what was started
 // with a config that has changed since, and waits for Metro.
-func startMetro(lane Lane, cfg RepoConfig) []string {
+func startMetro(lane Lane, cfg RepoConfig, hosted bool) []string {
 	port := cfg.expo().port(lane.Slot)
 	wasUp := listening(port)
 	var notes []string
-	_, restarted, err := upApps(lane, nil, false, false)
+	_, restarted, err := upApps(lane, nil, false, false, hosted)
 	if err != nil {
 		notes = append(notes, "dev servers: "+err.Error())
 	}
@@ -183,7 +187,7 @@ func startMetro(lane Lane, cfg RepoConfig) []string {
 }
 
 func cmdFocus(args []string) error {
-	rest, opts := flags(args, "agent", "blank", "new-agent", "no-up", "restart", "force")
+	rest, opts := flags(args, "agent", "blank", "new-agent", "no-up", "restart", "force", "hosted")
 	if opts["no-up"] != "" && opts["restart"] != "" {
 		// One leaves the servers as they are, the other stops and starts them.
 		return fail("usage: kitt focus [lane] [--no-up | --restart]: --no-up starts nothing, --restart starts the running servers again")
@@ -202,12 +206,15 @@ func cmdFocus(args []string) error {
 	if err := withAgentKind(lane, &cfg, opts["with"]); err != nil {
 		return err
 	}
-	o := focusOpts{Servers: opts["no-up"] == "", Force: opts["force"] != ""}
+	o := focusOpts{Servers: opts["no-up"] == "", Force: opts["force"] != "", Hosted: opts["hosted"] != ""}
 	// The stack is taken first, before an agent is started or a server restarted:
 	// a lane whose stack another lane's test holds goes no further. A focus
 	// without servers takes no lease.
 	var notes []string
 	if o.Servers {
+		if _, err = hostedCheck(lane, nil, o.Hosted); err != nil {
+			return err
+		}
 		if notes, err = focusStack(lane, cfg, o.Force); err != nil {
 			return err
 		}
@@ -256,7 +263,7 @@ func cmdFocus(args []string) error {
 			time.Sleep(500 * time.Millisecond)
 		}
 		if len(running) > 0 {
-			if _, err := up(lane, running, false); err != nil {
+			if _, err := up(lane, running, false, o.Hosted); err != nil {
 				return err
 			}
 			// Going into the lane starts what its Metro lacks: it waits here, so it is not started twice.

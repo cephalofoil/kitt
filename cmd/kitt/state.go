@@ -43,6 +43,8 @@ type LaneState struct {
 	Proof     *ProofState  `json:"proof,omitempty"`
 	// Dev is how each app's dev server was last started, by app name.
 	Dev map[string]DevStart `json:"dev,omitempty"`
+	// Hosted is set while the lane's apps were started with --hosted against a hosted database.
+	Hosted *HostedState `json:"hosted,omitempty"`
 }
 
 // DevStart is what an app's dev server was started with: the pane it runs in
@@ -80,6 +82,8 @@ type ProofState struct {
 	Note    string    `json:"note,omitempty"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitempty"`
+	// Hosted is the stamp of a proof begun with --hosted: the hosted databases it ran against.
+	Hosted []HostedUse `json:"hosted,omitempty"`
 }
 
 func statePath() string { return filepath.Join(configDir(), "state.json") }

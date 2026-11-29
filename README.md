@@ -230,7 +230,7 @@ kind = "supabase"            # supabase | command
 dir = "."                    # where the database project lives, from the lane's root
 seed = ["make seed"]         # run from the lane's root by kitt db seed
 check = ["make seeded"]      # exits 0 when the seed is there; kitt db status runs it
-# hosted = ["*.example.com"] # hosts that mean a database kitt did not start (kept for the hosted guard)
+# local = ["postgres"]      # hosts that count as this machine beside loopback (a compose service, a box on the LAN)
 
 [[app]]
 name = "api"
@@ -240,7 +240,7 @@ DATABASE_URL = "{db:DB_URL}"
 
 Two kinds:
 
-- `supabase` runs the Supabase CLI in `dir`: `supabase start`, `supabase stop`, `supabase status -o env` for the values, `supabase migration list --local` for the migrations the database has not applied. `hosted` defaults to `*.supabase.co` and `*.pooler.supabase.com`.
+- `supabase` runs the Supabase CLI in `dir`: `supabase start`, `supabase stop`, `supabase status -o env` for the values, `supabase migration list --local` for the migrations the database has not applied.
 - `command` runs the repo's own lines, for a Compose Postgres or anything else, from `dir`:
 
 ```toml
@@ -263,10 +263,33 @@ A command needs the database only for the lines it is about to run. `kitt up` an
 kitt db up [lane]       # start the database; says so when it is up already
 kitt db down [lane]     # stop it
 kitt db status [lane]   # kind, target, up or not, pending migrations, seed check: one fact per line
-kitt db seed [lane]     # run the seed lines; refuses while the database is down
+kitt db seed [lane]     # run the seed lines; refuses while the database is down or not local
 ```
 
 `kitt db status` says whether the address the database gives is local or hosted, its host and, for Supabase, the project ref (never a password or a key), the migrations of this lane it has not applied (a `command` database does not report them), and whether the `check` lines pass. `kitt status` points to it with one line when `[db]` exists.
+
+### Hosted databases
+
+With `[db]` in kitt.toml, an app never starts against a database that is not on this machine by accident. Before `kitt up`, `focus`, `claim`, `proof begin`, `phone` and `new --up` start anything, kitt reads each app's environment as it would start (its `env_files`, the linked files in its directory, `[app.env]` with `{db:KEY}` filled; the lane's own values win over a linked file). A database variable (by name, like `DATABASE_URL` or `EXPO_PUBLIC_SUPABASE_URL`, or by a `postgres://`-style value) whose host is not loopback and not matched by `local` makes the command refuse, naming every offender on its own line: the app, the variable, the file it comes from (marked "linked from the main checkout" when it is one of the `link` files), the host and, for Supabase, the project ref. A repo without `[db]` is never checked.
+
+```
+kitt: refusing to start: a database variable points at a database that is not local
+  api  DATABASE_URL  from apps/api/.env.local (linked from the main checkout)  ->  db.abcdefgh.supabase.co (project abcdefgh)
+set the variable in kitt.toml from {db:KEY} to use the local database, or pass --hosted to start against this one on purpose
+```
+
+`--hosted` is the way through, on `up`, `focus`, `claim`, `proof begin`, `phone`, `new --up` and `db seed`. The dashboard never passes it and shows the refusal text. `kitt db seed` has its own check: it refuses when the database's own target (`DB_URL`, else `API_URL`) is not local.
+
+A start with `--hosted` is remembered for the lane until the next start without it or `kitt down`: `kitt status` and `kitt db status` begin with a `hosted` line, the dashboard row carries a `hosted` marker, and a `kitt proof begin --hosted` over a hosted database stamps the proof, whose page shows "hosted database: <host> (<ref>)" beside the verdict.
+
+`[db.hosted_env]` adds variables to the apps started with `--hosted` against a hosted database, for read-only options:
+
+```toml
+[db.hosted_env]
+PGOPTIONS = "-c default_transaction_read_only=on"
+```
+
+That is best effort. It reaches only clients that read the variable (libpq and the drivers built on it); a hosted service's HTTP API, an ORM that sets its own session, or a tool run by hand is not stopped. The guard reads the files and values kitt knows about: a secret an app fetches at run time, or an env file that is not in `env_files` or `link`, is not seen.
 
 ## Proof
 

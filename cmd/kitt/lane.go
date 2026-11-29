@@ -334,7 +334,7 @@ func describeRepo(cfg RepoConfig) {
 // --- kitt new ----------------------------------------------------------------
 
 func cmdNew(args []string) error {
-	rest, opts := flags(args, "agent", "blank", "no-agent", "focus", "no-setup", "up", "force")
+	rest, opts := flags(args, "agent", "blank", "no-agent", "focus", "no-setup", "up", "force", "hosted")
 	var apps []string
 	if opts["apps"] != "" {
 		apps = strings.Split(opts["apps"], ",")
@@ -394,7 +394,7 @@ func cmdNew(args []string) error {
 				}
 			}
 			if opts["up"] != "" {
-				started, _, err := upApps(lane, nil, false, opts["force"] != "")
+				started, _, err := upApps(lane, nil, false, opts["force"] != "", opts["hosted"] != "")
 				for _, line := range started {
 					fmt.Println("  " + line)
 				}
@@ -553,7 +553,7 @@ func cmdNew(args []string) error {
 	}
 	if opts["up"] != "" {
 		// The agent has the lane's shell pane, the dev servers get a tab of their own.
-		started, _, err := upApps(lane, nil, false, opts["force"] != "")
+		started, _, err := upApps(lane, nil, false, opts["force"] != "", opts["hosted"] != "")
 		for _, line := range started {
 			fmt.Println("  " + line)
 		}

@@ -27,8 +27,8 @@ func TestDBConfigSupabaseDefaults(t *testing.T) {
 	if cfg.DB.dir() != "." || !reflect.DeepEqual(cfg.DB.Seed, []string{"make seed"}) || !reflect.DeepEqual(cfg.DB.Check, []string{"make seeded"}) {
 		t.Fatalf("parsed %+v", cfg.DB)
 	}
-	if got := cfg.DB.hostedPatterns(); !reflect.DeepEqual(got, []string{"*.supabase.co", "*.pooler.supabase.com"}) {
-		t.Fatalf("hosted defaults %v", got)
+	if len(cfg.DB.Local) != 0 {
+		t.Fatalf("local defaults to nothing beyond loopback: %v", cfg.DB.Local)
 	}
 }
 
@@ -40,7 +40,10 @@ up = "docker compose up -d db"
 down = "docker compose stop db"
 status = "docker compose exec db pg_isready"
 env = "./print-env.sh"
-hosted = ["*.rds.amazonaws.com"]
+local = ["*.dev.example.com"]
+
+[db.hosted_env]
+PGOPTIONS = "-c default_transaction_read_only=on"
 `)
 	if cfg.DBErr != nil {
 		t.Fatal(cfg.DBErr)
@@ -48,8 +51,8 @@ hosted = ["*.rds.amazonaws.com"]
 	if cfg.DB.Up != "docker compose up -d db" || cfg.DB.Env != "./print-env.sh" || cfg.DB.dir() != "infra" {
 		t.Fatalf("parsed %+v", cfg.DB)
 	}
-	if got := cfg.DB.hostedPatterns(); !reflect.DeepEqual(got, []string{"*.rds.amazonaws.com"}) {
-		t.Fatalf("hosted %v", got)
+	if !reflect.DeepEqual(cfg.DB.Local, []string{"*.dev.example.com"}) || cfg.DB.HostedEnv["PGOPTIONS"] != "-c default_transaction_read_only=on" {
+		t.Fatalf("local %v hosted_env %v", cfg.DB.Local, cfg.DB.HostedEnv)
 	}
 }
 
@@ -61,7 +64,8 @@ func TestDBConfigErrors(t *testing.T) {
 		"supabase with up":     {"[db]\nkind = \"supabase\"\nup = \"u\"\n", "only for kind = \"command\""},
 		"unknown kind":         {"[db]\nkind = \"mongo\"\n", "not known"},
 		"no kind":              {"[db]\nseed = [\"x\"]\n", "needs kind"},
-		"bad hosted pattern":   {"[db]\nkind = \"supabase\"\nhosted = [\"[\"]\n", "not a valid pattern"},
+		"bad local pattern":    {"[db]\nkind = \"supabase\"\nlocal = [\"[\"]\n", "not a valid pattern"},
+		"old hosted key":       {"[db]\nkind = \"supabase\"\nhosted = [\"*.x.co\"]\n", "hosted"},
 		"unknown key, command": {"[db]\nkind = \"command\"\nup = \"u\"\ndown = \"d\"\nstatus = \"s\"\nreset = \"r\"\n", "reset"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -275,13 +279,13 @@ func fixedRun(failOn string, ran *[]string) func(dir, line string) error {
 func TestDBUpDownCallTheDriver(t *testing.T) {
 	f := &fakeDB{}
 	cfg, lane := dbRepo()
-	if out, err := runDB("up", cfg, lane, f, nil); err != nil || out[0] != "database  up" {
+	if out, err := runDB("up", cfg, lane, f, nil, false); err != nil || out[0] != "database  up" {
 		t.Fatalf("%v %v", out, err)
 	}
-	if out, _ := runDB("up", cfg, lane, f, nil); out[0] != "database  already up" {
+	if out, _ := runDB("up", cfg, lane, f, nil, false); out[0] != "database  already up" {
 		t.Fatalf("up twice: %v", out)
 	}
-	if _, err := runDB("down", cfg, lane, f, nil); err != nil {
+	if _, err := runDB("down", cfg, lane, f, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(f.calls, ","); got != "isUp,up,isUp,down" {
@@ -290,15 +294,15 @@ func TestDBUpDownCallTheDriver(t *testing.T) {
 }
 
 func TestDBSeedRunsLinesFromLaneRoot(t *testing.T) {
-	f := &fakeDB{upNow: true, values: map[string]string{"DB_URL": "pg://x"}}
+	f := &fakeDB{upNow: true, values: map[string]string{"DB_URL": "postgresql://postgres:pw@127.0.0.1:54322/postgres"}}
 	useFake(t, f)
 	cfg, lane := dbRepo()
 	cfg.DB.Seed = []string{"make seed", "load {db:DB_URL} {lane}"}
 	var ran []string
-	if _, err := runDB("seed", cfg, lane, f, fixedRun("", &ran)); err != nil {
+	if _, err := runDB("seed", cfg, lane, f, fixedRun("", &ran), false); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/lane $ make seed", "/lane $ load pg://x one"}
+	want := []string{"/lane $ make seed", "/lane $ load postgresql://postgres:pw@127.0.0.1:54322/postgres one"}
 	if !reflect.DeepEqual(ran, want) {
 		t.Fatalf("ran %v want %v", ran, want)
 	}
@@ -308,15 +312,15 @@ func TestDBSeedRefusesWhileDownAndStopsOnFailure(t *testing.T) {
 	cfg, lane := dbRepo()
 	cfg.DB.Seed = []string{"one", "two", "three"}
 	var ran []string
-	if _, err := runDB("seed", cfg, lane, &fakeDB{upNow: false}, fixedRun("", &ran)); err == nil || !strings.Contains(err.Error(), "kitt db up") || len(ran) != 0 {
+	if _, err := runDB("seed", cfg, lane, &fakeDB{upNow: false}, fixedRun("", &ran), false); err == nil || !strings.Contains(err.Error(), "kitt db up") || len(ran) != 0 {
 		t.Fatalf("down: %v ran %v", err, ran)
 	}
-	_, err := runDB("seed", cfg, lane, &fakeDB{upNow: true}, fixedRun("two", &ran))
+	_, err := runDB("seed", cfg, lane, &fakeDB{upNow: true}, fixedRun("two", &ran), false)
 	if err == nil || !strings.Contains(err.Error(), "two") || len(ran) != 2 {
 		t.Fatalf("failure: %v ran %v", err, ran)
 	}
 	cfg.DB.Seed = nil
-	if _, err := runDB("seed", cfg, lane, &fakeDB{upNow: true}, nil); err == nil || !strings.Contains(err.Error(), "no `seed`") {
+	if _, err := runDB("seed", cfg, lane, &fakeDB{upNow: true}, nil, false); err == nil || !strings.Contains(err.Error(), "no `seed`") {
 		t.Fatalf("no seed lines: %v", err)
 	}
 }
@@ -428,12 +432,12 @@ func TestUpNeedsTheDatabaseForDBPlaceholders(t *testing.T) {
 
 	f := &fakeDB{upNow: false}
 	useFake(t, f)
-	if _, _, err := upApps(lane, []string{"api"}, true, false); err == nil || !strings.Contains(err.Error(), "kitt db up") {
+	if _, _, err := upApps(lane, []string{"api"}, true, false, false); err == nil || !strings.Contains(err.Error(), "kitt db up") {
 		t.Fatalf("down: %v", err)
 	}
 
-	f.upNow, f.values = true, map[string]string{"DB_URL": "pg://local"}
-	lines, _, err := upApps(lane, []string{"api"}, true, false)
+	f.upNow, f.values = true, map[string]string{"DB_URL": "postgresql://postgres:pw@127.0.0.1:54322/postgres"}
+	lines, _, err := upApps(lane, []string{"api"}, true, false, false)
 	if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "serve 8000") {
 		t.Fatalf("up: %v %v", lines, err)
 	}

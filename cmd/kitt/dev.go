@@ -231,7 +231,7 @@ func appDir(app App, lane Lane) string {
 // cmdUp starts a lane's dev servers in the lane's dev tab, one pane each. An
 // app that already answers on its port is left alone.
 func cmdUp(args []string) error {
-	rest, opts := flags(args, "print")
+	rest, opts := flags(args, "print", "hosted")
 	laneArg, only := "", []string{}
 	if len(rest) > 0 {
 		laneArg, only = rest[0], rest[1:]
@@ -244,54 +244,34 @@ func cmdUp(args []string) error {
 		}
 		only = rest
 	}
-	started, err := up(lane, only, opts["print"] != "")
+	started, err := up(lane, only, opts["print"] != "", opts["hosted"] != "")
 	for _, line := range started {
 		fmt.Println(line)
 	}
 	return err
 }
 
-func up(lane Lane, only []string, printOnly bool) ([]string, error) {
-	lines, _, err := upApps(lane, only, printOnly, false)
+func up(lane Lane, only []string, printOnly, hosted bool) ([]string, error) {
+	lines, _, err := upApps(lane, only, printOnly, false, hosted)
 	return lines, err
 }
 
 // upApps is `up` with what some callers need beyond it: force takes the stack
-// past another lane's hard lease (single mode), and restarted names the apps
-// that were running and started again because their config changed.
-func upApps(lane Lane, only []string, printOnly, force bool) (lines, restarted []string, err error) {
+// past another lane's hard lease (single mode), hosted lets apps start against a
+// database that is not local, and restarted names the apps that were running
+// and started again because their config changed. Every start goes through here.
+func upApps(lane Lane, only []string, printOnly, force, hosted bool) (lines, restarted []string, err error) {
 	if !lane.Managed {
 		return nil, nil, fail("%s is not a lane yet: kitt adopt %s", lane.Name, lane.Name)
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
-	// Unnamed, `up` starts the apps the lane is about; any other starts when named.
-	touched := map[string]bool{}
-	if len(only) == 0 && !lane.IsMain {
-		for _, app := range touchedApps(lane, cfg) {
-			touched[app.Name] = true
-		}
-	}
-	wanted := func(app App) bool {
-		if len(only) == 0 {
-			// What the lane is about, and whatever it has changed files of since.
-			return lane.wants(app) || touched[app.Name]
-		}
-		for _, name := range only {
-			if name == app.Name {
-				return true
-			}
-		}
-		return false
-	}
-
-	// {db:KEY} needs the database up; say so before the stack is taken from anyone.
-	var running []App
-	for _, app := range cfg.Apps {
-		if app.Dev != "" && wanted(app) {
-			running = append(running, app)
-		}
-	}
+	// {db:KEY} needs the database up, and a hosted one needs --hosted: say so before the stack is taken from anyone.
+	running := wantedApps(lane, cfg, only)
 	if cfg, err = cfg.withDB(lane, runTexts(running...)); err != nil {
+		return nil, nil, err
+	}
+	uses, err := guardHosted(lane, cfg, running, hosted)
+	if err != nil {
 		return nil, nil, err
 	}
 
@@ -306,19 +286,20 @@ func upApps(lane Lane, only []string, printOnly, force bool) (lines, restarted [
 		}
 		lines = append(lines, notes...)
 	}
+	if !printOnly {
+		setHosted(lane, uses)
+	}
 	workspace := ""
 	var started map[string]DevStart
 	if entry := loadState().Lanes[lane.key()]; entry != nil {
 		started = entry.Dev
 	}
-	for _, app := range cfg.Apps {
-		if app.Dev == "" || !wanted(app) {
-			continue
-		}
+	for _, app := range running {
 		port := app.port(lane.Slot)
 		dir := appDir(app, lane)
 		command := cfg.expand(app.Dev, app, lane)
 		env := appEnv(cfg, app, lane, dir)
+		withHostedEnv(cfg, app, lane, env, uses)
 		hash := devHash(command, dir, app, env)
 
 		if listening(port) {
@@ -455,6 +436,7 @@ func down(lane Lane) []string {
 		}
 	}
 	lines := stopApps(lane, cfg, apps, true)
+	setHosted(lane, nil)
 	// The phone Metro ran in a dev tab too (devPane): it went with them.
 	forgetPhone(lane)
 	return lines

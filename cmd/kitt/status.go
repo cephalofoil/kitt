@@ -29,6 +29,9 @@ func cmdStatus(args []string) error {
 	case !lane.Managed:
 		kind = "worktree, not a lane yet (kitt adopt)"
 	}
+	if lane.State != nil && lane.State.Hosted != nil {
+		fmt.Println(hostedLine(lane.State.Hosted))
+	}
 	fmt.Printf("lane      %s  (%s)\n", lane.Name, kind)
 	fmt.Printf("path      %s\n", lane.Path)
 	fmt.Printf("branch    %s\n", orText(lane.Branch, "(none)"))

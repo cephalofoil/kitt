@@ -105,7 +105,7 @@ func answers(host string, port int) bool {
 
 // phone starts a lane's phone Metro unless it runs already, and returns how a
 // phone reaches it.
-func phone(lane Lane, host string, printOnly bool) (phoneView, error) {
+func phone(lane Lane, host string, printOnly, hosted bool) (phoneView, error) {
 	if !lane.Managed {
 		return phoneView{}, fail("%s is not a lane yet: kitt adopt %s", lane.Name, lane.Name)
 	}
@@ -117,6 +117,10 @@ func phone(lane Lane, host string, printOnly bool) (phoneView, error) {
 	var dbErr error
 	if cfg, dbErr = cfg.withDB(lane, runTexts(*expo)); dbErr != nil {
 		return phoneView{}, dbErr
+	}
+	uses, err := guardHosted(lane, cfg, []App{*expo}, hosted)
+	if err != nil {
+		return phoneView{}, err
 	}
 	if host == "" {
 		if host = lanHost(); host == "" {
@@ -145,6 +149,7 @@ func phone(lane Lane, host string, printOnly bool) (phoneView, error) {
 	app.Port += port - expo.port(lane.Slot)
 	dir := appDir(app, lane)
 	env, backends := phoneMetroEnv(cfg, app, lane, dir, host)
+	withHostedEnv(cfg, app, lane, env, uses)
 	command := cfg.expand(app.Dev, app, lane)
 
 	view := phoneView{URL: fmt.Sprintf("http://%s:%d", host, port), Notes: notes}
@@ -237,12 +242,12 @@ func qr(text string) string {
 }
 
 func cmdPhone(args []string) error {
-	rest, opts := flags(args, "print", "link")
+	rest, opts := flags(args, "print", "link", "hosted")
 	lane, err := findLane(strings.Join(rest, ""))
 	if err != nil {
 		return err
 	}
-	view, err := phone(lane, opts["host"], opts["print"] != "")
+	view, err := phone(lane, opts["host"], opts["print"] != "", opts["hosted"] != "")
 	if err != nil {
 		return err
 	}

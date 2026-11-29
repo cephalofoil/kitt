@@ -26,8 +26,12 @@ type DBCfg struct {
 	// Seed lines run from the lane's root; Check lines exit 0 when the seed is there.
 	Seed  []string `toml:"seed"`
 	Check []string `toml:"check"`
-	// Hosted are host patterns that mean a database kitt did not start; a kind's defaults apply when empty.
-	Hosted []string `toml:"hosted"`
+	// Local are host patterns kitt treats as this machine's own beside loopback
+	// (a compose service name, a box on the LAN); any other database host is hosted.
+	Local []string `toml:"local"`
+	// HostedEnv is added to the env of apps started with --hosted (read-only
+	// options such as PGOPTIONS): best effort, only clients that honour it.
+	HostedEnv map[string]string `toml:"hosted_env"`
 	// Up, Down, Status and Env are the command kind's lines. Status exits 0 when
 	// the database is up; Env prints KEY=VALUE lines for {db:KEY}.
 	Up     string `toml:"up"`
@@ -46,17 +50,6 @@ func (d DBCfg) dir() string {
 		return "."
 	}
 	return d.Dir
-}
-
-// hostedPatterns are the host globs that name a hosted database.
-func (d DBCfg) hostedPatterns() []string {
-	if len(d.Hosted) > 0 {
-		return d.Hosted
-	}
-	if d.Kind == dbSupabase {
-		return []string{"*.supabase.co", "*.pooler.supabase.com"}
-	}
-	return nil
 }
 
 // validate says what is wrong with a [db] section, in the words of the file.
@@ -80,9 +73,9 @@ func (d DBCfg) validate() error {
 	default:
 		return fail("[db] kind %q is not known: use \"supabase\" or \"command\"", d.Kind)
 	}
-	for _, pattern := range d.Hosted {
+	for _, pattern := range d.Local {
 		if _, err := path.Match(pattern, "x"); err != nil {
-			return fail("[db] hosted pattern %q is not a valid pattern", pattern)
+			return fail("[db] local pattern %q is not a valid pattern", pattern)
 		}
 	}
 	return nil

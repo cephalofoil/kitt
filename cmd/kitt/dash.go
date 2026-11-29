@@ -1012,5 +1012,5 @@ func marks(row LaneView) string {
 	if row.Lease != nil && row.Lease.Kind == "hard" {
 		out += yellow.Render("⚿")
 	}
-	return out
+	return out + hostedMark(row)
 }

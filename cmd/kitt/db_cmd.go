@@ -17,7 +17,7 @@ func cmdDB(args []string) error {
 	default:
 		return fail("kitt db %s is not a command: up, down, status or seed", sub)
 	}
-	rest, _ = flags(rest)
+	rest, opts := flags(rest, "hosted")
 	lane, err := findLane(strings.Join(rest, ""))
 	if err != nil {
 		return err
@@ -26,7 +26,7 @@ func cmdDB(args []string) error {
 	if err := cfg.dbReady(); err != nil {
 		return err
 	}
-	lines, err := runDB(sub, cfg, lane, dbDriverFor(*cfg.DB, lane), runCheckLine)
+	lines, err := runDB(sub, cfg, lane, dbDriverFor(*cfg.DB, lane), runCheckLine, opts["hosted"] != "")
 	for _, line := range lines {
 		fmt.Println(line)
 	}
@@ -50,7 +50,7 @@ func runCheckLine(dir, line string) error {
 }
 
 // runDB is one `kitt db` subcommand over a driver: what it prints and whether it failed.
-func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) ([]string, error) {
+func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error, hosted bool) ([]string, error) {
 	switch sub {
 	case "up":
 		if d.isUp() {
@@ -66,15 +66,24 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 		}
 		return []string{"database  stopped"}, nil
 	case "seed":
-		if !d.isUp() {
-			return nil, fail("the database is not up: run `kitt db up` first")
-		}
 		if len(cfg.DB.Seed) == 0 {
 			return nil, fail("[db] has no `seed` lines: nothing to run")
 		}
-		cfg, err := cfg.withDB(lane, cfg.DB.Seed)
-		if err != nil {
-			return nil, err
+		// One driver call says whether it is up, where it points and what {db:KEY} gives.
+		env, err := d.env()
+		if errors.Is(err, errDBDown) {
+			return nil, fail("the database is not up: run `kitt db up` first")
+		}
+		if use, ok := seedTarget(cfg, env); ok && !hosted {
+			return nil, fail("refusing to seed: the database target is not local\n  %s  ->  %s\npass --hosted to seed it on purpose", use.Key, use.target())
+		}
+		if refs := dbRefsIn(cfg.DB.Seed); len(refs) > 0 {
+			if err != nil {
+				return nil, err
+			}
+			if cfg, err = cfg.fillDB(env, refs); err != nil {
+				return nil, err
+			}
 		}
 		var lines []string
 		for _, line := range cfg.DB.Seed {
@@ -91,7 +100,11 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 
 // dbStatusLines is `kitt db status`: one fact per line.
 func dbStatusLines(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line string) error) []string {
-	lines := []string{"kind      " + cfg.DB.Kind}
+	var lines []string
+	if lane.State != nil && lane.State.Hosted != nil {
+		lines = append(lines, hostedLine(lane.State.Hosted))
+	}
+	lines = append(lines, "kind      "+cfg.DB.Kind)
 	env, envErr := d.env()
 	if errors.Is(envErr, errDBDown) {
 		down := "not known: the database is down (kitt db up)"
@@ -165,4 +178,23 @@ func describeHostOnly(value string) string {
 	desc := describeDB(value)
 	host, _, _ := strings.Cut(desc, " ")
 	return host
+}
+
+// seedTarget says whether the driver's own target (DB_URL, else API_URL) is not local.
+func seedTarget(cfg RepoConfig, env map[string]string) (HostedUse, bool) {
+	for _, key := range []string{"DB_URL", "API_URL"} {
+		value, ok := env[key]
+		if !ok {
+			continue
+		}
+		host := dbHostOf("DB_URL", value)
+		if host == "" {
+			host = describeHostOnly(value)
+		}
+		if host == "" || isLocalHost(host, cfg.DB.Local) {
+			return HostedUse{}, false
+		}
+		return HostedUse{Key: key, Host: host, Ref: hostRef(key, value)}, true
+	}
+	return HostedUse{}, false
 }
