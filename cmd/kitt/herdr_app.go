@@ -102,7 +102,7 @@ func (a *appBackend) list() (*appList, error) {
 	if a.cached != nil && time.Since(a.at) < 2*time.Second {
 		return a.cached, nil
 	}
-	out, err := runTimeout("", 10*time.Second, "herdr-app", "ls")
+	out, err := runTimeout("", 10*time.Second, tool("herdr-app"), "ls")
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func (a *appBackend) do(command string, args map[string]any) (appMade, error) {
 	data, _ := json.Marshal(args)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "herdr-app", "do", command, string(data))
+	cmd := exec.CommandContext(ctx, tool("herdr-app"), "do", command, string(data))
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -169,7 +169,7 @@ func (*appBackend) kind() string { return herdrApp }
 // terminalCwds reads where each terminal is now from herdr-core.
 func terminalCwds() map[string]string {
 	cwds := map[string]string{}
-	out, err := runTimeout("", 10*time.Second, "hc", "ls", "--json")
+	out, err := runTimeout("", 10*time.Second, tool("hc"), "ls", "--json")
 	if err != nil {
 		return cwds
 	}
@@ -324,7 +324,7 @@ func (a *appBackend) startAgent(space string, lane Lane, kind, _ string, tab str
 
 // agentReady is whether a terminal's program reports an agent status yet.
 func agentReady(terminal string) bool {
-	out, err := runTimeout("", 5*time.Second, "hc", "get", terminal, "--json")
+	out, err := runTimeout("", 5*time.Second, tool("hc"), "get", terminal, "--json")
 	if err != nil {
 		return false
 	}
@@ -338,7 +338,7 @@ func agentReady(terminal string) bool {
 
 func (*appBackend) prompt(terminal, text string) error {
 	// "--": a prompt that starts with a dash is text, not an option.
-	_, err := runTimeout("", 90*time.Second, "hc", "send", "--", terminal, text)
+	_, err := runTimeout("", 90*time.Second, tool("hc"), "send", "--", terminal, text)
 	return err
 }
 

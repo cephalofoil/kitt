@@ -48,6 +48,7 @@ const usage = `kitt — lanes for parallel work
   kitt release [lane] [--down]   hand the stack back; --down also stops the servers
   kitt who [--json]              which lane holds each repo's stack, and the emulator
   kitt open [lane] [app]         open the lane's web app in the browser
+  kitt open --pr <n> [--repo r]  open a pull request on GitHub
   kitt env [lane]                the lane's ports
   kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
@@ -82,11 +83,17 @@ const usage = `kitt — lanes for parallel work
         [--home] [--yes]           write into kitt's folder, not the repo · take everything without asking
   kitt detect [path]             print what kitt detects in a repo; registers and writes nothing
   kitt herdr [use app|tui|auto]  which herdr kitt uses and why · set it for good
+  kitt herdr install [--no-layout]  put kitt into the herdr app: its mod, a kitt button beside the tab bar, ctrl-shift-j
+  kitt herdr uninstall           take it out again
   kitt opencode [install|uninstall]  pr-watch and the herdr app's status for opencode: in lanes by themselves, everywhere with install
   kitt doctor                    what kitt needs and whether it is there
   kitt doctor --lane [lane] [--json]  one lane's checks, read-only: setup, database (CLI, Docker, up, owner, migrations,
                                  seed, hosted), env_out files, device, and the repo's [[doctor.check]]; exit 1 on a failure
   kitt logo                      the dashboard's logo in its variants (KITT_LOGO picks one)
+  kitt view                      what the dashboards show, as JSON (the view model, docs/contract.md)
+  kitt serve [--detach|--status|--stop]  keep that view in view.json for the herdr app's mod, as it changes
+  kitt act --action <id> [--row <row>]   run one action a dashboard shows (JSON in docs/contract.md)
+  kitt config get|set|test [--repo r]    the settings: kitt's own and a repo's kitt.toml, as JSON
 
 The emulator is an Android emulator through adb or, on a Mac, a booted iOS simulator;
 kitt picks the one running (Android first). KITT_PLATFORM=android|ios, or platform in
@@ -132,6 +139,7 @@ func main() {
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
+		"serve": cmdServe, "view": cmdView, "act": cmdAct, "config": cmdConfig,
 	}
 	command, ok := commands[args[0]]
 	if !ok {
@@ -163,7 +171,11 @@ func cmdDoctor(args []string) error {
 		{"git", "worktrees"}, {"gh", "issues and pull requests"}, {"herdr", "the herdr TUI: workspaces and agents"},
 		{"herdr-app", "the herdr app: spaces and agents"}, {"hc", "herdr-core, the herdr app's terminals"},
 	} {
+		// The herdr app's programs are found where it installs them, PATH or not.
 		path, err := exec.LookPath(tool.name)
+		if found := toolPath(tool.name); found != "" {
+			path, err = found, nil
+		}
 		line(err == nil, tool.name, tool.why+"  "+path)
 	}
 	// opencode is a lane agent to choose, not a need: only said when it is there.

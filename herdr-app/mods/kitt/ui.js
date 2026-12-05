@@ -1,0 +1,109 @@
+// kitt's mod: the look. Small builders over gpui-kit, colours from theme() only
+// (the shape of Solvo Guss's board: proportional UI font, tiles, rounded rows,
+// pills, key caps, ring spinners). Never .line_height(n) with a number: it is a
+// multiple, not px, and text vanishes.
+
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { theme, settings } from "herdr";
+import * as M from "./model.js";
+
+export const TEXT = { label: 11, meta: 12.5, small: 13, row: 14, title: 14.5, head: 15, mono: 13 };
+export const ROW_H = 32;
+
+export function metrics() {
+  const s = settings() || {};
+  const mono = typeof s.font_family === "string" && s.font_family ? s.font_family : "JetBrains Mono";
+  return { mono, zoom: Number(s.zoom) || 1 };
+}
+
+/**
+ * The palette of one render: the theme, a base a step below its darkest colour
+ * on dark themes (so "dim" text reads as muted, never grey on grey), and tones.
+ */
+export function paint() {
+  const t = theme(), dark = (settings() || {}).dark !== false;
+  const darkest = M.baseColor([t.background, t.canvas, t.chrome, t.ansi0], dark) || t.background;
+  const base = dark ? M.darken(darkest, 0.35) : darkest;
+  return { t, dark, base, color: (tone) => (tone === "dim" ? t.muted : M.toneColor(tone, t, dark)) };
+}
+
+/** A colour with alpha (#rgb, #rrggbb); other values as they are. */
+export const tint = (c, a = "26") => M.withAlpha(c, a) || c;
+
+export const Icon = (name, size = 13) => svg(`mods/kitt/icons/${name}.svg`).size(size).flex_none();
+
+export const Spinner = (color, size = 12) => Icon("spinner", size).text_color(color).spin(900);
+
+export const Text = (text, color, size = TEXT.row) => div().min_w(0).truncate().text_size(size).text_color(color).child(String(text));
+
+export const Mono = (text, color, f, size = TEXT.mono) => div().min_w(0).truncate().font_family(f.mono).text_size(size).text_color(color).child(String(text));
+
+/** A pill: tinted fill in its colour; opts.fixed keeps it whole, else it shrinks with an ellipsis. */
+export function Pill(text, color, opts = {}) {
+  const fill = M.withAlpha(color, opts.alpha || "2e");
+  let el = h_flex().h(opts.h || 22).px(opts.px === undefined ? 7 : opts.px).gap(5).items_center().rounded(6)
+    .text_size(opts.size || TEXT.meta).text_color(color);
+  el = opts.fixed ? el.flex_none() : el.flex_shrink(1).min_w(0);
+  el = fill ? el.bg(fill) : el.border_1().border_color(color);
+  if (opts.bold) el = el.font_semibold();
+  if (opts.icon) el = el.child(opts.spin ? Spinner(color, 12) : Icon(opts.icon, 12));
+  return el.child(opts.fixed ? String(text) : div().min_w(0).truncate().child(String(text)));
+}
+
+export function KeyCap(text, t, f, base) {
+  return div().flex_none().min_w(22).h(22).px(6).flex().items_center().justify_center().rounded(5)
+    .border_1().border_color(t.input).bg(base || t.background).font_family(f.mono).text_size(12).text_color(t.foreground).child(String(text));
+}
+
+export const Dot = (color, size = 7) => div().size(size).flex_none().rounded(size / 2).bg(color);
+export const Ring = (color, size = 7) => div().size(size).flex_none().rounded(size / 2).border(1.5).border_color(color);
+
+/** A letter on a coloured tile; the letter takes what reads best on it. */
+export function Tile(letter, color, t, size = 20) {
+  return h_flex().size(size).flex_none().rounded(5).bg(color).items_center().justify_center()
+    .text_size(size > 18 ? 11.5 : 10.5).font_bold().text_color(M.readableOn(color, [t.background, t.foreground])).child(letter);
+}
+
+/** The kitt wordmark (cmd/kitt/logo.go): "ki" in the text colour, "tt" in the accent; px a pixel. */
+export function Wordmark(t, accent, px) {
+  const color = { w: t.foreground, b: accent };
+  return v_flex().flex_none().children(M.LOGO.map((row) => h_flex().flex_none().children(M.logoRuns(row).map((r) =>
+    div().w(px * r.n).h(px).flex_none().when(r.c !== ".", (el) => el.bg(color[r.c]))))));
+}
+
+/** An on/off switch. */
+export function Switch(id, on, p, onClick) {
+  const t = p.t, accent = p.color("accent");
+  return h_flex().id(id).flex_none().gap(7).items_center().cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); })
+    .child(h_flex().w(30).h(18).p(2).rounded(9).bg(on ? accent : t.input).when(on, (el) => el.justify_end())
+      .child(div().size(14).rounded(7).bg(on ? M.readableOn(accent, [t.background, t.foreground]) : t.muted)))
+    .child(Text(on ? "on" : "off", on ? t.foreground : t.muted, TEXT.small));
+}
+
+/** A button: outlined, or tinted in its colour when primary; key: the key that does the same. */
+export function Button(id, label, p, onClick, opts = {}) {
+  const t = p.t, color = opts.color || t.foreground;
+  let el = h_flex().id(id).flex_none().h(opts.h || 28).px(opts.icon && !label ? 7 : 10).gap(6).items_center().rounded(7).border_1()
+    .border_color(opts.primary ? color : t.border).text_size(TEXT.small).text_color(color);
+  if (opts.primary) el = el.bg(tint(color, "26"));
+  if (opts.tooltip) el = el.tooltip(opts.tooltip);
+  if (opts.off) el = el.opacity(0.45);
+  else el = el.cursor_pointer().hover((s) => s.bg(opts.primary ? tint(color, "40") : t.hover))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); cx.notify(); });
+  if (opts.icon) el = el.child(opts.spin ? Spinner(color, 13) : Icon(opts.icon, 14).text_color(opts.iconColor || color));
+  if (label) el = el.child(String(label));
+  if (opts.key) el = el.child(Text(opts.key, t.muted, TEXT.label));
+  return el;
+}
+
+/** A QR code from rows of "0"/"1", px a module, with a quiet zone of 3 modules. */
+export function QR(rows, px) {
+  const dark = "#111111", light = "#ffffff";
+  return v_flex().flex_none().p(px * 3).bg(light).rounded(6)
+    .children(rows.map((row) => h_flex().flex_none().children(M.qrRuns(row).map((r) =>
+      div().w(px * r.n).h(px).flex_none().bg(r.dark ? dark : light)))));
+}

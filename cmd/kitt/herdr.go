@@ -140,10 +140,10 @@ func herdrName() string {
 }
 
 func appAnswers() bool {
-	if _, err := exec.LookPath("herdr-app"); err != nil {
+	if !hasTool("herdr-app") {
 		return false
 	}
-	_, err := runTimeout("", 3*time.Second, "herdr-app", "status")
+	_, err := runTimeout("", 3*time.Second, tool("herdr-app"), "status")
 	return err == nil
 }
 
@@ -194,8 +194,14 @@ func agentName(lane string) string {
 func cmdHerdr(args []string) error {
 	rest, _ := flags(args)
 	if len(rest) > 0 {
+		switch rest[0] {
+		case "install":
+			return cmdHerdrInstall(args[1:])
+		case "uninstall":
+			return cmdHerdrUninstall(args[1:])
+		}
 		if rest[0] != "use" || len(rest) < 2 || !validHerdrMode(rest[1]) {
-			return fail("usage: kitt herdr [use app|tui|auto]")
+			return fail("usage: kitt herdr [use app|tui|auto | install [--layout name] [--no-layout] [--dry-run] | uninstall]")
 		}
 		g := loadGlobal()
 		g.Herdr = rest[1]

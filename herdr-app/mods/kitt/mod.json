@@ -1,1 +1,11 @@
-{ "place": "none", "title": "kitt", "focusable": true }
+{
+  "place": "none",
+  "title": "kitt",
+  "focusable": true,
+  "overlay": { "width": 240, "height": 60 },
+  "palette": [
+    { "title": "kitt: lanes", "command": "mod.open", "args": { "name": "kitt" }, "words": "dashboard lanes worktrees" },
+    { "title": "kitt: new lane", "command": "kitt.new", "words": "ticket issue worktree" },
+    { "title": "kitt: settings", "command": "kitt.settings", "words": "config kitt.toml" }
+  ]
+}

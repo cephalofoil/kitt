@@ -383,7 +383,19 @@ func recordDev(lane Lane, app string, start DevStart) {
 
 // cmdOpen opens a lane's web app in the browser.
 func cmdOpen(args []string) error {
-	rest, _ := flags(args)
+	rest, opts := flags(args)
+	// A pull request opens on GitHub: the UIs never call gh themselves.
+	if number := opts["pr"]; number != "" {
+		repo, err := findRepo(opts["repo"])
+		if err != nil {
+			return err
+		}
+		if _, err := run(repo.Path, "gh", "pr", "view", number, "--web"); err != nil {
+			return err
+		}
+		fmt.Println("opened PR #" + number)
+		return nil
+	}
 	laneArg := ""
 	if len(rest) > 0 {
 		laneArg = rest[0]
