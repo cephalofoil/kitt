@@ -1,4 +1,4 @@
-import type { PrWatchCheck, PrWatchCheckState, PrWatchSnapshot } from '../types'
+import type { PrWatchCheck, PrWatchCheckState, PrWatchSnapshot } from './types'
 
 type RollupItem = {
   __typename?: string

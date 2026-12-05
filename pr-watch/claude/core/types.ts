@@ -1,3 +1,5 @@
+// GENERATED from pr-watch/core/types.ts: do not edit here. Edit there, then run `bun pr-watch/sync-core.ts`.
+
 export type PrWatchCheckState = 'pass' | 'fail' | 'running' | 'queued' | 'skipped'
 
 export type PrWatchCheck = {
@@ -39,20 +41,4 @@ export type PrWatchGit = {
   /** The remote's default branch, as `origin/main`; empty when none was found. */
   base: string
   baseSha: string
-}
-
-declare module 'claude-code' {
-  interface PluginState {
-    'pr-watch': {
-      snapshot: PrWatchSnapshot | null
-      git: PrWatchGit | null
-      hiddenPr: string | null
-      hiddenRebase: string | null
-      isLoaded: boolean
-      /** What a key is doing right now, as the band shows it; null when none is. */
-      doing: string | null
-      /** The key whose steps failed, why, and the few words Claude is sent when the person has it resolved. */
-      halted: { key: string; why: string; text: string } | null
-    }
-  }
 }

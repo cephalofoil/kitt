@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import type { TuiPlugin, TuiPluginModule } from '@opencode-ai/plugin/tui'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 
-import { duration, headline, overall } from '../../pr-watch/hooks/parse'
-import type { PrWatchGit, PrWatchSnapshot } from '../../pr-watch/types'
-import { type Answer, createSteps, runIn, stream, tail, TOOL, why } from './steps'
+import { duration, headline, overall } from '../core/parse'
+import { type Answer, createSteps, MOST, tail, why } from '../core/steps'
+import type { PrWatchGit, PrWatchSnapshot } from '../core/types'
+import { runIn, stream, TOOL } from './host'
 
 // The TUI half of pr-watch: the band above the prompt, its keys, and the full
 // view. A key runs its fixed steps itself, without a turn; the one thing it
@@ -160,9 +161,12 @@ const tui: TuiPlugin = async (api, options) => {
     return status !== undefined && status.type !== 'idle'
   }
 
-  const steps = createSteps(run, () => {
-    void refreshGit()
-    void refreshPr()
+  const steps = createSteps(run, {
+    tools: TOOL,
+    onChange: what => {
+      void refreshGit()
+      if (what === 'all') void refreshPr()
+    },
   })
 
   // --- What is known: the branch, the pull request ---------------------------
@@ -399,7 +403,7 @@ const tui: TuiPlugin = async (api, options) => {
 
     const text = await write(
       'PR text',
-      `${WRITE.pr}\n\nBranch ${now.branch} onto ${onto}.\n\nChecks: ${checks}. Say of the checks only this.\n\nCommits:\n${commits.slice(0, 200_000)}\n\nFiles:\n${stat}` +
+      `${WRITE.pr}\n\nBranch ${now.branch} onto ${onto}.\n\nChecks: ${checks}. Say of the checks only this.\n\nCommits:\n${commits.slice(0, MOST)}\n\nFiles:\n${stat}` +
         (proof === null || proof === '' ? '' : `\n\nkitt proof status:\n${proof}`),
     )
 

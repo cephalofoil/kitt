@@ -1,6 +1,7 @@
 import { type Plugin, type PluginModule, tool } from '@opencode-ai/plugin'
 
-import { type Answer, createSteps, runIn, TOOL } from './steps'
+import { type Answer, createSteps } from '../core/steps'
+import { runIn, TOOL } from './host'
 
 // The server half of pr-watch: the tools the model calls to act on the branch,
 // and the rule that holds a merge until the person says yes. What is drawn
@@ -12,7 +13,7 @@ const MERGE = ['gh pr merge*', 'gh api *pulls/*/merge*']
 const said = (out: Answer): string => ('deny' in out ? out.deny : out.result)
 
 const server: Plugin = async ({ directory }) => {
-  const steps = createSteps(runIn(() => directory))
+  const steps = createSteps(runIn(() => directory), { tools: TOOL })
 
   return {
     // Merging is held until the person says yes, whoever asked for it and however

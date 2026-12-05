@@ -1,9 +1,11 @@
-import type { PrWatchCheck, PrWatchGit, PrWatchIssue, PrWatchLog, PrWatchSnapshot } from '../../pr-watch/types'
-import { countBoxes, issueNumber, parseChecks, parseLog } from '../../pr-watch/hooks/parse'
+// GENERATED from pr-watch/core/steps.ts: do not edit here. Edit there, then run `bun pr-watch/sync-core.ts`.
 
-// The fixed steps of pr-watch, with nothing of a host in them: the server
-// plugin runs them as tools the model calls, the TUI plugin runs them for a
-// key. Both hand in how a command is run.
+import { countBoxes, issueNumber, parseChecks, parseLog } from './parse'
+import type { PrWatchCheck, PrWatchGit, PrWatchIssue, PrWatchLog, PrWatchSnapshot } from './types'
+
+// The fixed steps of pr-watch, with nothing of a host in them. The Claude Code
+// mod and the opencode plugin both run them, as tools the model calls and for
+// a key of the band; each hands in how a command is run.
 
 export type Ran = { exitCode: number | null; stdout: string; stderr: string }
 export type Run = (argv: readonly string[], timeoutMs?: number) => Promise<Ran | null>
@@ -11,68 +13,17 @@ export type Run = (argv: readonly string[], timeoutMs?: number) => Promise<Ran |
 /** `isDone` marks a step that went through: a key reads it, the model never sees it. */
 export type Answer = { result: string; isDone?: true } | { deny: string }
 
-export const TOOL = {
-  commit: 'pr_watch_commit',
-  push: 'pr_watch_push',
-  rebase: 'pr_watch_rebase_and_push',
-} as const
+/** What a host hands in: how it names its tools, what time it is, and what to do once the branch or the PR moved. */
+export type Host = {
+  tools: { commit: string }
+  now?: () => number | Promise<number>
+  onChange?: (what: 'git' | 'all') => void | Promise<void>
+}
 
 const FIELDS =
   'number,title,body,state,isDraft,headRefOid,headRefName,closingIssuesReferences,statusCheckRollup'
 // How much of a diff a model is shown.
-const MOST = 200_000
-
-const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' }
-
-/** Runs commands in the directory `cwd` names at the time of the call. */
-export function runIn(cwd: () => string): Run {
-  return async (argv, timeoutMs = 20_000) => {
-    try {
-      const child = Bun.spawn([...argv], {
-        cwd: cwd(),
-        env: ENV,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
-        timeout: timeoutMs,
-        windowsHide: true,
-      })
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited,
-      ])
-
-      return { exitCode, stdout, stderr }
-    } catch {
-      return null
-    }
-  }
-}
-
-/** Runs a command that takes its time, handing on the line it last wrote. */
-export async function stream(
-  cwd: string,
-  argv: readonly string[],
-  onLine: (line: string) => void,
-  timeoutMs: number,
-): Promise<Ran | null> {
-  try {
-    const child = Bun.spawn([...argv], { cwd, env: ENV, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, windowsHide: true })
-    const errors = new Response(child.stderr).text()
-    const decoder = new TextDecoder()
-    let stdout = ''
-
-    for await (const piece of child.stdout) {
-      stdout = `${stdout}${decoder.decode(piece, { stream: true }).replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')}`.slice(-20_000)
-      onLine((stdout.split(/[\r\n]+/).filter(one => one.trim() !== '').pop() ?? '').trim())
-    }
-
-    return { exitCode: await child.exited, stdout, stderr: await errors }
-  } catch {
-    return null
-  }
-}
+export const MOST = 200_000
 
 export const why = (ran: { stderr: string; stdout: string } | null): string =>
   ((ran?.stderr || ran?.stdout) ?? 'git did not answer').trim().split('\n').filter(Boolean).pop() ?? ''
@@ -80,14 +31,21 @@ export const why = (ran: { stderr: string; stdout: string } | null): string =>
 export const tail = (ran: { stderr: string; stdout: string } | null, most: number): string =>
   `${ran?.stdout ?? ''}\n${ran?.stderr ?? ''}`.split(/\r?\n/).filter(line => line.trim() !== '').slice(-most).join('\n')
 
-export function createSteps(run: Run, onChange: () => void = () => {}) {
-  let base: string | null = null
-  let tried: { key: string; conflicts: string[] | null } | null = null
-  let issue: (PrWatchIssue & { at: number }) | null = null
-  // The remote head the model was shown when a push was refused: a forced push is
-  // leased to exactly that commit, so it cannot overwrite anything newer.
-  let shown: { branch: string; sha: string } | null = null
-  const logs = new Map<string, PrWatchLog>()
+/** What the steps remember between calls: kept apart from them, so a host may make the steps anew for each call. */
+export function createState() {
+  return {
+    base: null as string | null,
+    tried: null as { key: string; conflicts: string[] | null } | null,
+    issue: null as (PrWatchIssue & { at: number }) | null,
+    // The remote head the model was shown when a push was refused: a forced push is
+    // leased to exactly that commit, so it cannot overwrite anything newer.
+    shown: null as { branch: string; sha: string } | null,
+    logs: new Map<string, PrWatchLog>(),
+  }
+}
+
+export function createSteps(run: Run, host: Host, state = createState()) {
+  const onChange = async (what: 'git' | 'all') => void (await host.onChange?.(what))
 
   async function text(argv: readonly string[]): Promise<string | null> {
     const ran = await run(argv)
@@ -99,20 +57,20 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
 
   /** The remote's default branch (`origin/main`), asked once: origin's HEAD, else main, else master. */
   async function findBase(): Promise<string | null> {
-    if (base !== null) return base
+    if (state.base !== null) return state.base
 
     const head = await text(['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
 
     if (head !== null && head !== '') {
-      base = head
+      state.base = head
 
-      return base
+      return state.base
     }
     for (const name of ['origin/main', 'origin/master']) {
       if ((await text(['git', 'rev-parse', '--verify', '--quiet', name])) !== null) {
-        base = name
+        state.base = name
 
-        return base
+        return state.base
       }
     }
 
@@ -135,13 +93,13 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
     const head = (await text(['git', 'rev-parse', 'HEAD'])) ?? ''
     const key = `${head}:${baseSha}`
 
-    if (behind === 0) tried = { key, conflicts: [] }
-    if (onto !== null && behind > 0 && tried?.key !== key) {
+    if (behind === 0) state.tried = { key, conflicts: [] }
+    if (onto !== null && behind > 0 && state.tried?.key !== key) {
       // Merges the two tips in memory: nothing in the work tree or the index moves.
       const merged = await run(['git', 'merge-tree', '--write-tree', '--name-only', 'HEAD', onto])
       const names = merged?.stdout.split(/\r?\n\r?\n/)[0]?.split(/\r?\n/).slice(1).filter(Boolean) ?? []
 
-      tried = {
+      state.tried = {
         key,
         conflicts: merged === null || (merged.exitCode ?? 2) > 1 ? null : merged.exitCode === 0 ? [] : names,
       }
@@ -155,7 +113,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
       behind,
       ahead,
       unpushed: unpushed === null ? null : Number(unpushed),
-      conflicts: tried?.conflicts ?? null,
+      conflicts: state.tried?.conflicts ?? null,
       base: onto ?? '',
       baseSha,
     }
@@ -163,28 +121,28 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
 
   /** Brings the default branch's remote tip up to date, so "behind" is true. */
   async function fetchBase() {
-    if (base !== null) await run(['git', 'fetch', '--quiet', 'origin', base.replace(/^origin\//, '')], 30_000)
+    if (state.base !== null) await run(['git', 'fetch', '--quiet', 'origin', state.base.replace(/^origin\//, '')], 30_000)
   }
 
   // --- The pull request: checks, failing log, issue ---------------------------
 
   async function loadIssue(number: number, now: number) {
-    if (issue !== null && issue.number === number && now - issue.at < 300_000) return issue
+    if (state.issue !== null && state.issue.number === number && now - state.issue.at < 300_000) return state.issue
 
     const ran = await text(['gh', 'issue', 'view', String(number), '--json', 'title,body'])
 
-    if (ran === null) return issue?.number === number ? issue : null
+    if (ran === null) return state.issue?.number === number ? state.issue : null
 
     const data = JSON.parse(ran) as { title?: string; body?: string }
-    issue = { number, title: data.title ?? '', ...countBoxes(data.body ?? ''), at: now }
+    state.issue = { number, title: data.title ?? '', ...countBoxes(data.body ?? ''), at: now }
 
-    return issue
+    return state.issue
   }
 
   async function loadLog(check: PrWatchCheck) {
     if (check.jobId === null) return null
 
-    const kept = logs.get(check.jobId)
+    const kept = state.logs.get(check.jobId)
 
     if (kept !== undefined) return kept
 
@@ -194,7 +152,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
     if (ran === null || ran.exitCode !== 0 || ran.stdout.trim() === '') return null
 
     const log = { jobId: check.jobId, ...parseLog(ran.stdout) }
-    logs.set(check.jobId, log)
+    state.logs.set(check.jobId, log)
 
     return log
   }
@@ -215,7 +173,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
       closingIssuesReferences?: { number?: number }[]
       statusCheckRollup?: Parameters<typeof parseChecks>[0]
     }
-    const now = Date.now()
+    const now = await (host.now?.() ?? Date.now())
     const checks = parseChecks(data.statusCheckRollup ?? [], now)
     const found = issueNumber(data.closingIssuesReferences, data.title, data.body ?? '')
     const failed: PrWatchLog[] = []
@@ -254,7 +212,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
           : `Retry refused: ${(ran?.stderr ?? 'gh did not answer').trim().split('\n')[0]}`,
       )
     }
-    for (const check of failed) if (check.jobId !== null) logs.delete(check.jobId)
+    for (const check of failed) if (check.jobId !== null) state.logs.delete(check.jobId)
 
     return said
   }
@@ -302,7 +260,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
     const sha = (await text(['git', 'rev-parse', '--short', 'HEAD'])) ?? ''
     const left = (await run(['git', 'status', '--porcelain']))?.stdout.split(/\r?\n/).filter(Boolean).length ?? 0
 
-    onChange()
+    await onChange('git')
 
     return {
       result: `Committed ${sha} ${subject}. ${left === 0 ? 'Nothing is left uncommitted.' : `${left} files are still uncommitted.`} Not pushed.`,
@@ -317,7 +275,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
 
     const isForced = input.force_with_lease === true
     const upstream = await text(['git', 'rev-parse', '--abbrev-ref', '@{upstream}'])
-    const lease = shown !== null && shown.branch === git.branch ? `--force-with-lease=${git.branch}:${shown.sha}` : '--force-with-lease'
+    const lease = state.shown !== null && state.shown.branch === git.branch ? `--force-with-lease=${git.branch}:${state.shown.sha}` : '--force-with-lease'
     const argv = isForced
       ? ['git', 'push', lease, 'origin', git.branch]
       : upstream === null
@@ -326,8 +284,8 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
     const pushed = await run(argv, 180_000)
 
     if (pushed?.exitCode === 0) {
-      shown = null
-      onChange()
+      state.shown = null
+      await onChange('all')
 
       return { result: `Pushed ${git.branch} to origin${isForced ? ' with --force-with-lease' : ''}.`, isDone: true }
     }
@@ -341,7 +299,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
     const sha = (await text(['git', 'rev-parse', `origin/${git.branch}`])) ?? ''
     const theirs = (await text(['git', 'log', '--format=%h %an: %s', '-10', `HEAD..origin/${git.branch}`])) ?? ''
 
-    shown = { branch: git.branch, sha }
+    state.shown = { branch: git.branch, sha }
 
     return {
       result:
@@ -356,7 +314,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
 
     if ('deny' in git) return git
     if (git.modified + git.untracked > 0) {
-      return { deny: `There are uncommitted changes. Commit them first (${TOOL.commit}), then call this tool again.` }
+      return { deny: `There are uncommitted changes. Commit them first (${host.tools.commit}), then call this tool again.` }
     }
 
     const onto = git.base.replace(/^origin\//, '')
@@ -373,8 +331,8 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
       // Back to exactly where the branch was: nothing half-done is left behind.
       await run(['git', 'rebase', '--abort'])
       // Merging the two tips can be clean where replaying commit by commit is not: what the rebase hit is what is known now.
-      tried = { key: `${git.head}:${(await text(['git', 'rev-parse', git.base])) ?? ''}`, conflicts: files.split(/\r?\n/).filter(Boolean) }
-      onChange()
+      state.tried = { key: `${git.head}:${(await text(['git', 'rev-parse', git.base])) ?? ''}`, conflicts: files.split(/\r?\n/).filter(Boolean) }
+      await onChange('git')
 
       return {
         result:
@@ -397,7 +355,7 @@ export function createSteps(run: Run, onChange: () => void = () => {}) {
         ? `${did} and pushed it to origin/${git.branch}${isRebased && upstream !== null ? ' with --force-with-lease; its commits have new ids' : ''}. A PR can be opened from it now.`
         : `The push was refused: ${why(pushed)}\n${did}; only the push is missing.`
 
-    onChange()
+    await onChange('all')
 
     return pushed?.exitCode === 0 ? { result: outcome, isDone: true } : { result: outcome }
   }

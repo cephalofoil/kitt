@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "pr-watch",
-      "source": "./pr-watch",
+      "source": "./pr-watch/claude",
       "description": "PR checks, uncommitted work and rebase state above the prompt"
     },
     {

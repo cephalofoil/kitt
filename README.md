@@ -174,6 +174,19 @@ The tools, as Claude sees them:
 - `mcp__pr-watch__push` `{ force_with_lease? }`: pushes. A refused push answers with the commits the remote holds; forcing then overwrites exactly those.
 - `mcp__pr-watch__rebase_and_push`: rebases onto the default branch and pushes with lease. A conflicting rebase is undone and answered with the files.
 
+### In the repo, and in opencode
+
+```
+pr-watch/
+  core/        what both share: the git and gh steps, reading the checks, the types
+  claude/      the Claude Code mod, as the marketplace installs it
+  opencode/    the same band, keys and tools as an opencode plugin
+```
+
+Claude Code installs a mod by copying its one folder, so `claude/core/` and `claude/types/index.d.ts` are rendered from `core/` and committed. After a change in `core/`, run `bun pr-watch/sync-core.ts`; a test fails while the two differ.
+
+The opencode plugin is not published yet. In this repo `.opencode/` loads it from source. In opencode a key is a chord after the leader (`ctrl+x i` commits, `p` pushes or opens the PR, `o` rebases, `f` resolves, `d` cancels, `w` opens the full view), every key can be clicked, and a merge asks through opencode's own permission prompt.
+
 The branch name sits at the end of the hint line. `/pr-watch` opens the full view of the PR. Keys work once the band has focus (click it, or ctrl+x tab).
 
 ## License
