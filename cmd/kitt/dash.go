@@ -1057,8 +1057,10 @@ func phoneLine(device *DeviceState) string {
 		return dim.Render("phone: h sends a lane")
 	case !relayRunning(device):
 		return dim.Render("phone → ") + yellow.Render(device.Name) + dim.Render(" (relay down: h again)")
+	case device.Open > 0 && device.fromHere():
+		return dim.Render("phone → ") + magenta.Render(device.Name) + yellow.Render(fmt.Sprintf(" only this machine (emulator) connected: open %s:%d on the phone", device.Host, device.Port))
 	case device.Open > 0:
-		return dim.Render("phone → ") + magenta.Render(device.Name) + green.Render(" connected")
+		return dim.Render("phone → ") + magenta.Render(device.Name) + green.Render(" connected ("+device.Addr+")")
 	default:
 		return dim.Render("phone → ") + magenta.Render(device.Name) + yellow.Render(fmt.Sprintf(" not connected: open %s:%d", device.Host, device.Port))
 	}

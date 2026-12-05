@@ -275,6 +275,13 @@ func metroReload(port int) error {
 	return nil
 }
 
+// fromHere says whether the last connection came from this machine itself: an
+// emulator reaches the relay through it, a phone never does.
+func (d *DeviceState) fromHere() bool {
+	ip := net.ParseIP(d.Addr)
+	return d.Addr == d.Host || (ip != nil && ip.IsLoopback())
+}
+
 // phoneStatus is one line on the phone: where it is sent and whether it is there.
 func phoneStatus(device *DeviceState) string {
 	switch {
@@ -282,6 +289,8 @@ func phoneStatus(device *DeviceState) string {
 		return "no lane on the phone: kitt phone use <lane>"
 	case !relayRunning(device):
 		return fmt.Sprintf("phone → %s, but its relay is not running: kitt phone use %s", device.Name, device.Name)
+	case device.Open > 0 && device.fromHere():
+		return fmt.Sprintf("phone → %s  connected from this machine (the emulator?), not a phone: open http://%s:%d on the phone", device.Name, device.Host, device.Port)
 	case device.Open > 0:
 		return fmt.Sprintf("phone → %s  connected (%s)", device.Name, device.Addr)
 	default:
