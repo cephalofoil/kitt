@@ -23,6 +23,10 @@ const usage = `kitt — lanes for parallel work
         [--name lane]              the lane's name, where the one from the branch is taken
         [--repo r] [--base ref] [--focus] [--no-setup]
   kitt pr <number>               check an open pull request out as a lane, to look at it before the merge
+  kitt review [<number>]         the repo's review lane: one worktree that stays, its servers running, a PR checked out
+        [--rebase] [--check]       into it; installs only when a lockfile changed, Metro reloads from its cache, and the
+        [--no-up] [--no-phone]     phone's address is the same for every PR · on the base first · the checks after
+        [--host ip] [--repo r]     · without starting servers · without the phone's address; no number: what is on it
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
   kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
@@ -34,7 +38,10 @@ const usage = `kitt — lanes for parallel work
   kitt up [lane] [app...] [--hosted]  start the lane's dev servers on its own ports
   kitt down [lane]               stop them
   kitt emu [lane] [--force]      point the emulator at the lane's Metro
-  kitt phone [lane] [--host ip] [--hosted]  a second Metro for a phone on the Wi-Fi, told this machine's address; prints the code to scan
+  kitt phone [lane] [--host ip] [--hosted]  the lane's Metro for a phone on the Wi-Fi (a second one, told this machine's address,
+                                 unless the app has phone = "shared"); prints the code to scan
+  kitt phone use [lane]          send the lane to the phone: one address ([device] port, 8080) the dev client keeps, the app reloads
+  kitt phone status | off        which lane is on the phone and whether it is connected · end the relay
   kitt claim [lane] [--hosted]   take the stack for a test (single mode) and start the lane's servers
         [--reset]                  and reset the database for the lane
         [--wait 10m] [--reason t]  wait for a lane holding it · say what for
@@ -122,7 +129,7 @@ func main() {
 	commands := map[string]func([]string) error{
 		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
-		"rm": cmdRm, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
+		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 	}

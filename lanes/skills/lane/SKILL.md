@@ -36,6 +36,29 @@ kitt down            # stop them
 
 `kitt up` leaves alone whatever already answers on its port. In the single mode it also takes the stack from the lane that had it, unless that lane is in the middle of a test.
 
+An app with `own = "touched"` in kitt.toml (an API in a container) runs in a lane only when the lane changes its files. Every other lane talks to the main checkout's, which `kitt up` starts when it is down: `{port:api}` is then the main checkout's port. A lane that changes the API gets its own, on its own port.
+
+## The phone: one device, like the emulator
+
+The person tests on a real phone on the Wi-Fi. The dev client keeps one address (`[device] port`, default 8080), where kitt's relay listens and passes everything on to the lane that is on the phone.
+
+```bash
+kitt phone use      # send this lane to the phone: starts what it runs, the app reloads on it
+kitt phone status   # which lane is on the phone, and whether the phone is connected
+```
+
+When you finish something the person should look at, say so and offer `kitt phone use` (or the `h` key in the dashboard). Do not send your lane to the phone on your own while it shows another: the person may be looking at it. After the person's feedback, keep working; Metro reloads the phone with your next save.
+
+## Review a pull request without a lane of its own: kitt review
+
+```bash
+kitt review 512            # the repo's review lane: PR 512 checked out, installs only on a changed lockfile, servers kept running
+kitt review 512 --check    # the same, then the checks
+kitt review                # what is on the review lane
+```
+
+The review lane is one worktree that stays and runs on the main checkout's kitt.toml. Do not commit there: a change is lost on the next PR. Fix a PR in its own lane (`kitt pr <number>`).
+
 ## Check before you report
 
 ```bash

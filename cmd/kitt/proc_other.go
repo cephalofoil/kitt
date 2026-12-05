@@ -22,6 +22,12 @@ func parentOf(pid int) int {
 
 func setRawCmdLine(cmd *exec.Cmd, line string) {}
 
+// detach starts a process in a session of its own, so it outlives the terminal
+// it was started from (the phone's relay).
+func detach(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
 // processAlive reports whether a process with this pid exists. A process of
 // another user answers EPERM: it exists all the same.
 func processAlive(pid int) bool {

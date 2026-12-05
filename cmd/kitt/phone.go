@@ -127,6 +127,9 @@ func phone(lane Lane, host string, printOnly, hosted bool) (phoneView, error) {
 			return phoneView{}, fail("this machine has no address on a network: join the phone's Wi-Fi, or name the address with --host")
 		}
 	}
+	if expo.Phone == "shared" {
+		return sharedPhone(lane, cfg, *expo, host, printOnly, hosted)
+	}
 	port := phonePort(cfg, *expo, lane)
 	if port == 0 {
 		return phoneView{}, fail("no free port next to %s's %d", expo.Name, expo.port(lane.Slot))
@@ -211,6 +214,51 @@ func phone(lane Lane, host string, printOnly, hosted bool) (phoneView, error) {
 	return view, nil
 }
 
+// sharedPhone is phone for an app with phone = "shared": the phone loads the
+// lane's own Metro on this machine's address, started if it is not up. The app
+// names its backends by the address it was loaded from, so they must answer on
+// the network too; what does not is said.
+func sharedPhone(lane Lane, cfg RepoConfig, app App, host string, printOnly, hosted bool) (phoneView, error) {
+	port := app.port(lane.Slot)
+	view := phoneView{URL: fmt.Sprintf("http://%s:%d", host, port)}
+	view.Link = view.URL
+	if app.Scheme != "" {
+		view.Link = app.Scheme + "://expo-development-client/?url=" + url.QueryEscape(view.URL)
+	}
+	if !listening(port) {
+		if printOnly {
+			view.Notes = append(view.Notes, fmt.Sprintf("start it: kitt up %s %s", lane.Name, app.Name))
+			return view, nil
+		}
+		lines, _, err := upApps(lane, []string{app.Name}, false, false, hosted)
+		if err != nil {
+			return view, err
+		}
+		view.Notes = append(view.Notes, lines...)
+		for waited := 0; waited < 90 && !listening(port); waited += 2 {
+			time.Sleep(2 * time.Second)
+		}
+	}
+	if listening(port) && !answers(host, port) {
+		view.Notes = append(view.Notes, fmt.Sprintf("Metro answers this machine only on %d, not %s", port, host))
+	}
+	env := appEnv(cfg, app, lane, appDir(app, lane))
+	_, backends := phoneEnv(env, host)
+	for _, key := range sortedKeys(env) {
+		backend, ok := backends[key]
+		if !ok || answers(host, backend) {
+			continue
+		}
+		if listening(backend) {
+			view.Notes = append(view.Notes, fmt.Sprintf("%s: port %d answers this machine only, not %s", key, backend, host))
+		} else {
+			view.Notes = append(view.Notes, fmt.Sprintf("%s: nothing answers on %d", key, backend))
+		}
+	}
+	_ = updateState(func(s *State) { s.laneEntry(lane).Phone = host })
+	return view, nil
+}
+
 // qr draws a text as a QR code, two rows of it to a line. The colours are set,
 // not the terminal's: a camera wants dark on light.
 func qr(text string) string {
@@ -242,6 +290,9 @@ func qr(text string) string {
 }
 
 func cmdPhone(args []string) error {
+	if took, err := cmdPhoneDevice(args); took {
+		return err
+	}
 	rest, opts := flags(args, "print", "link", "hosted")
 	lane, err := findLane(strings.Join(rest, ""))
 	if err != nil {

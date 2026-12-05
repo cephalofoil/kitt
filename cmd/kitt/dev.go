@@ -360,6 +360,10 @@ func upApps(lane Lane, only []string, printOnly, force, hosted bool) (lines, res
 		recordDev(lane, app.Name, DevStart{Pane: pane, Hash: hash, At: time.Now()})
 		lines = append(lines, fmt.Sprintf("%-8s starting on %d", app.Name, port))
 	}
+	// What the lane talks to but does not run its own of: the main checkout's, up as well.
+	if !printOnly && hasHerdr() {
+		lines = append(lines, mainsFor(lane, cfg, running, hosted)...)
+	}
 	if len(lines) == 0 {
 		lines = append(lines, "nothing to start: no app of this repo has a `dev` command")
 	}

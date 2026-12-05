@@ -14,6 +14,13 @@ func setRawCmdLine(cmd *exec.Cmd, line string) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: line}
 }
 
+// detach starts a process outside this one's console and process group, so it
+// outlives the terminal it was started from (the phone's relay).
+func detach(cmd *exec.Cmd) {
+	const detachedProcess, newProcessGroup = 0x00000008, 0x00000200
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: detachedProcess | newProcessGroup, HideWindow: true}
+}
+
 // processAlive reports whether a process with this pid is still running.
 func processAlive(pid int) bool {
 	if pid <= 0 {

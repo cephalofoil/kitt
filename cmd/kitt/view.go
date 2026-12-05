@@ -41,6 +41,8 @@ type LaneView struct {
 	Up         []string
 	Down       []string
 	InEmulator bool
+	// OnPhone says the phone on the Wi-Fi is sent this lane (kitt phone use).
+	OnPhone bool
 	// Lease is the repo's stack lease when this lane holds it (the single mode).
 	Lease *Lease
 	// Touched are the apps the lane changed files of, against its base branch.
@@ -237,6 +239,7 @@ func views(withPRs bool) []LaneView {
 				view.PR = prs[view.Branch]
 			}
 			view.InEmulator = state.Emulator != nil && state.Emulator.Lane == view.key()
+			view.OnPhone = state.Device != nil && state.Device.Lane == view.key()
 			if leased && lease.Lane == view.key() {
 				held := lease
 				view.Lease = &held
@@ -279,7 +282,7 @@ func cmdLs(args []string) error {
 		type row struct {
 			Repo, Name, Path, Branch, Agent string
 			Slot, Dirty, Ahead, Behind      int
-			Managed, InEmulator             bool
+			Managed, InEmulator, OnPhone    bool
 			// Issue and Ticket say what the lane is for: a GitHub issue, a tracker's ENG-123.
 			Issue  int    `json:",omitempty"`
 			Ticket string `json:",omitempty"`
@@ -306,7 +309,7 @@ func cmdLs(args []string) error {
 		var list []row
 		for _, v := range rows {
 			item := row{Repo: v.Repo, Name: v.Name, Path: v.Path, Branch: v.Branch, Agent: v.Agent, Slot: v.Slot,
-				Dirty: v.Dirty, Ahead: v.Ahead, Behind: v.Behind, Managed: v.Managed, InEmulator: v.InEmulator, PR: v.PR, Lease: v.Lease,
+				Dirty: v.Dirty, Ahead: v.Ahead, Behind: v.Behind, Managed: v.Managed, InEmulator: v.InEmulator, OnPhone: v.OnPhone, PR: v.PR, Lease: v.Lease,
 				Space: v.Workspace, Servers: []server{}, Touched: v.Touched, IsMain: v.IsMain, Install: v.Install}
 			if item.Touched == nil {
 				item.Touched = []string{}
@@ -383,6 +386,9 @@ func plainRow(v LaneView) string {
 	parts = append(parts, fmt.Sprintf("%-10s", proofText(v)))
 	if v.InEmulator {
 		parts = append(parts, "emulator")
+	}
+	if v.OnPhone {
+		parts = append(parts, "phone")
 	}
 	if v.Lease != nil {
 		parts = append(parts, "stack:"+v.Lease.Kind)
