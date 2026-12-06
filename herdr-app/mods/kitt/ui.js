@@ -65,11 +65,17 @@ export function Tile(letter, color, t, size = 20) {
     .text_size(size > 18 ? 11.5 : 10.5).font_bold().text_color(M.readableOn(color, [t.background, t.foreground])).child(letter);
 }
 
-/** The kitt wordmark (cmd/kitt/logo.go): "ki" in the text colour, "tt" in the accent; px a pixel. */
-export function Wordmark(t, accent, px) {
-  const color = { w: t.foreground, b: accent };
-  return v_flex().flex_none().children(M.LOGO.map((row) => h_flex().flex_none().children(M.logoRuns(row).map((r) =>
-    div().w(px * r.n).h(px).flex_none().when(r.c !== ".", (el) => el.bg(color[r.c]))))));
+/**
+ * The kitt wordmark (cmd/kitt/logo.go, logoWord): "ki" in the text colour, "tt"
+ * in kitt's blue, as two SVGs of the same pixel map (icons/logo-ki.svg and
+ * logo-tt.svg, made from M.LOGO), so it stays crisp at every zoom; h its height.
+ */
+export function Wordmark(t, h) {
+  const w = Math.round(h * M.LOGO_ASPECT * 10) / 10;
+  const layer = (name, color) => svg(`mods/kitt/icons/${name}.svg`).absolute().top(0).left(0).w(w).h(h).text_color(color);
+  return div().relative().flex_none().w(w).h(h)
+    .child(layer("logo-ki", t.foreground))
+    .child(layer("logo-tt", M.LOGO_BLUE));
 }
 
 /** An on/off switch. */

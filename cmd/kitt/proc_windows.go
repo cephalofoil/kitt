@@ -14,11 +14,15 @@ func setRawCmdLine(cmd *exec.Cmd, line string) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: line}
 }
 
-// detach starts a process outside this one's console and process group, so it
-// outlives the terminal it was started from (the phone's relay).
+// detach starts a process in a hidden console of its own and its own process
+// group, so it outlives the terminal it was started from (kitt serve, the
+// phone's relay). Not DETACHED_PROCESS: a process with no console at all makes
+// Windows open a new console window, a Windows Terminal, for every console
+// program it runs (git, gh, herdr-app), and kitt serve runs them all the time.
+// The children inherit this hidden console instead.
 func detach(cmd *exec.Cmd) {
-	const detachedProcess, newProcessGroup = 0x00000008, 0x00000200
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: detachedProcess | newProcessGroup, HideWindow: true}
+	const createNoWindow, newProcessGroup = 0x08000000, 0x00000200
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow | newProcessGroup, HideWindow: true}
 }
 
 // processAlive reports whether a process with this pid is still running.

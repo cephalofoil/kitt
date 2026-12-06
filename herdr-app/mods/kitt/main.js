@@ -35,6 +35,9 @@ import {
 const PICK = "kitt.pick";
 const PENDING = "kitt.pending";
 const TOASTER = "kitt.toaster";
+const TOGGLE_PRESS = "kitt.toggle-press";
+// The band at the bottom of the tab bar the tabs and its buttons stand in (sheet-tabs' TAB_HEIGHT).
+const TAB_BAND = 35;
 const ITEM_H = 35;
 const HEAD_H = 24;
 
@@ -263,19 +266,24 @@ export default class Kitt extends View {
     const on = slot.slot && slot.shown;
     const need = v && v.ready ? v.header.needs_me : 0;
     const stale = !v || M.ageSeconds(v, Date.now()) > M.STALE_AFTER_S;
-    const accent = p.color("accent");
+    const bad = p.color("bad");
     const tip = need ? `kitt · ${M.attentionSummary(v)}` : on ? "back to the terminals (ctrl-shift-j)" : "kitt: your lanes (ctrl-shift-j)";
-    return h_flex().id("root").size_full().items_center().justify_center().px(4)
-      .child(h_flex().id("kitt-button").relative().h(30).px(9).gap(7).items_center().rounded(8).cursor_pointer()
-        .when(on, (el) => el.bg(tint(accent, "2e")))
-        .hover((s) => s.bg(on ? tint(accent, "40") : t.hover))
-        .tooltip(tip)
-        .on_click((_e, cx) => { showBoard(!on); cx.notify(); })
-        .child(Wordmark(t, accent, 2))
-        .when(need > 0, (el) => el.child(h_flex().absolute().top(0).right(0).min_w(16).h(16).px(4).rounded(8)
-          .items_center().justify_center().bg(p.color("bad")).text_size(10.5).font_bold()
-          .text_color(M.readableOn(p.color("bad"), [t.background, t.foreground])).child(String(need))))
-        .when(need === 0 && stale && Boolean(this.good), (el) => el.child(div().absolute().top(3).right(3).child(Ring(t.muted, 6)))));
+    // Drawn as the tab bar draws its Files and Changes buttons (sheet-tabs): 28 high,
+    // centred in the 35 px band the tabs stand in at the bottom of the bar, the
+    // selected fill while the board shows.
+    return h_flex().id("root").size_full().items_end().pl(8).pr(2)
+      .child(h_flex().h(TAB_BAND).flex_none().items_center()
+        .child(h_flex().id("kitt-button").h(28).px(9).gap(6).flex_none().items_center().rounded(7).cursor_pointer()
+          .when(on, (el) => el.bg(t.selected))
+          .hover((s) => s.bg(t.hover))
+          .tooltip(tip)
+          // The board takes a press on the tab bar as "back to the terminals"; not this one.
+          .on_mouse_down("left", () => setShared(TOGGLE_PRESS, Date.now()))
+          .on_click((_e, cx) => { showBoard(!on); cx.notify(); })
+          .child(div().opacity(on ? 1 : 0.86).child(Wordmark(t, 13)))
+          .when(need > 0, (el) => el.child(h_flex().min_w(17).h(17).px(5).rounded(9).items_center().justify_center()
+            .bg(bad).text_size(10.5).font_bold().text_color(M.readableOn(bad, [t.background, t.foreground])).child(String(need))))
+          .when(need === 0 && stale && Boolean(this.good), (el) => el.child(Ring(t.muted, 6)))));
   }
 
   // ---- the launcher: mod.open (ctrl-shift-j, the palette) --------------------------
@@ -346,6 +354,19 @@ export default class Kitt extends View {
     if (pend.cmd === "new") this.openNew("input");
     else if (pend.cmd === "backlog") this.openNew("backlog");
     else if (pend.cmd === "settings") this.openSettings();
+  }
+
+  // The tab bar keeps the tab that was open marked while the board covers it,
+  // and picking that tab again changes nothing the app reports. So a press on
+  // the tab bar above the board (a tab, +) takes the board away: the tab picked
+  // shows. The kitt button marks its own presses (TOGGLE_PRESS); those it handles.
+  pressOutside(e, cx) {
+    if (!this.slot || e.button !== "left" || !M.isTabBarPress(e.local_position, e.bounds)) return;
+    cx.timer.after(60, () => {
+      const pressed = Number(shared(TOGGLE_PRESS)) || 0;
+      if (Date.now() - pressed < 500) return;
+      if (M.slotState(layout()).shown) showBoard(false);
+    });
   }
 
   goBack() {
@@ -536,6 +557,7 @@ export default class Kitt extends View {
       .bg(p.base).text_color(t.foreground).text_size(TEXT.row)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
       .on_mouse_down("left", () => this.handle.focus())
+      .on_mouse_down_out((e, cx) => this.pressOutside(e, cx))
       .on_key_down((e, cx) => this.boardKeyDown(e, cx))
       .child(this.boardHeader(v, widthPx, f, p))
       .child(div().flex_1().min_h(0).relative()
@@ -560,7 +582,7 @@ export default class Kitt extends View {
     const t = p.t, accent = p.color("accent");
     const can = v.board.find((a) => a.id === "new");
     return v_flex().pt(70).gap(12).items_center()
-      .child(Wordmark(t, accent, 5))
+      .child(Wordmark(t, 44))
       .child(div().h(6))
       .child(Text(v.header.repos.length ? "No lanes yet" : "No repo yet", t.foreground, TEXT.head).font_semibold())
       .child(Text(v.header.repos.length ? "A lane is a worktree for one ticket, with its own ports, agent and proof." : "Run kitt repo add inside a repo, or add one in Settings.", t.muted, TEXT.small))
@@ -585,7 +607,7 @@ export default class Kitt extends View {
     else right = div();
     const showAll = board("all");
     return h_flex().flex_none().h(52).px(16).gap(10).items_center().border_b(1).border_color(t.border).min_w(0)
-      .when(plan.logo, (el) => el.child(div().pr(4).child(Wordmark(t, accent, 2))))
+      .when(plan.logo, (el) => el.child(div().pr(4).child(Wordmark(t, 17))))
       .child(need > 0
         ? Pill(need === 1 ? "1 lane needs you" : `${need} lanes need you`, p.color("bad"), { icon: "warning", bold: true, fixed: true })
         : Pill(h ? M.plural(h.lanes, "lane", "lanes") : "lanes", t.muted, { icon: "lanes", fixed: true }))
@@ -1377,7 +1399,7 @@ export default class Kitt extends View {
       .when(Boolean(counts && (counts.errors || counts.warnings)), (el) => el.child(Pill(String(counts.errors || counts.warnings), p.color(counts.errors ? "bad" : "warn"), { h: 18, px: 6, size: 11.5, fixed: true, bold: true })));
     return v_flex().w(200).flex_none().h_full().p(10).gap(2).border_r(1).border_color(t.border)
       .children(nav.map((s, i) => item(s.id, s.title,
-        s.id === "kitt" ? h_flex().w(18).flex_none().justify_center().child(Wordmark(t, p.color("accent"), 1)) : Tile(s.title[0].toUpperCase(), t[M.tileColor(s.id)] || t.accent, t, 18),
+        s.id === "kitt" ? h_flex().w(18).flex_none().justify_center().child(Wordmark(t, 5.5)) : Tile(s.title[0].toUpperCase(), t[M.tileColor(s.id)] || t.accent, t, 18),
         this.screen === "section" && this.sec === i, () => { this.screen = "section"; this.sec = i; this.cursor = 0; }, bySec[s.id], pendingSecs.has(s.id))))
       .when(Boolean(this.cfg && this.cfg.repo), (el) => el.child(div().flex_none().h(1).mt(8).mb(8).bg(t.border))
         .child(item("test", "Test", h_flex().w(18).flex_none().justify_center().child(Icon("check", 14).text_color(t.muted)), this.screen === "test", (cx) => this.runTest(cx))));

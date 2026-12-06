@@ -122,3 +122,19 @@ func TestPatchLayoutRefusesWithoutTabBar(t *testing.T) {
 		t.Error("a layout without a tab bar is refused, not changed")
 	}
 }
+
+func TestPatchLayoutWidensAnOlderButton(t *testing.T) {
+	tree := layoutTree(t, shippedMain)
+	if _, err := patchLayout(tree, "windows"); err != nil {
+		t.Fatal(err)
+	}
+	// As an older install wrote it, read back from the file.
+	tree = layoutTree(t, strings.Replace(encodeTree(t, tree), `"px":96`, `"px":74`, 1))
+	changed, err := patchLayout(tree, "windows")
+	if err != nil || !changed {
+		t.Fatalf("an older button's width is corrected: changed %v, err %v", changed, err)
+	}
+	if px := findNodeByID(tree, toggleNodeID)["size"].(map[string]any)["px"]; px != toggleWidth {
+		t.Errorf("the button is %v wide, want %d", px, toggleWidth)
+	}
+}

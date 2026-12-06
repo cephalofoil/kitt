@@ -551,6 +551,36 @@ export const LOGO = [
   "ww..www.wwww....bbb....bbb",
 ];
 
+/** The terminal's bright blue (ANSI 12) the TUI draws the "tt" in: kitt's colour, whatever the theme. */
+export const LOGO_BLUE = "#3b78ff";
+
+/** Width over height of the wordmark as the TUI shows it (its pixels a little taller than wide). */
+export const LOGO_ASPECT = 234 / 76;
+
+/** One colour of the wordmark as SVG (icons/logo-ki.svg: "w", logo-tt.svg: "b"). */
+export function logoSVG(ch) {
+  const rects = [];
+  LOGO.forEach((row, y) => {
+    let x = 0;
+    for (const r of logoRuns(row)) {
+      if (r.c === ch) rects.push(`<rect x="${x}" y="${y}" width="${r.n}" height="1"/>`);
+      x += r.n;
+    }
+  });
+  const w = LOGO[0].length, h = LOGO.length;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="currentColor" shape-rendering="crispEdges">${rects.join("")}</svg>\n`;
+}
+
+/**
+ * A press outside the board, as on_mouse_down_out reports it: is it on the tab
+ * bar above the board (then the board goes, so the tab picked shows)? Not the
+ * right end, where the panel and window buttons are (reserve px).
+ */
+export function isTabBarPress(local, bounds, reserve = 320) {
+  if (!local || !bounds) return false;
+  return local.y < 0 && local.y > -64 && local.x >= 0 && local.x < bounds.width - reserve;
+}
+
 /** A logo row as runs of one colour: [{ c, n }], for one div per run. */
 export function logoRuns(row) {
   const runs = [];

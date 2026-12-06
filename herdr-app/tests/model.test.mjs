@@ -186,3 +186,20 @@ test("logo and QR rows become runs", () => {
   assert.deepEqual(M.qrRuns("1100"), [{ dark: true, n: 2 }, { dark: false, n: 2 }]);
   assert.equal(M.LOGO.every((r) => r.length === M.LOGO[0].length), true);
 });
+
+test("the wordmark SVGs are the logo's pixel map, ki and tt", () => {
+  const icons = path.join(here, "..", "mods", "kitt", "icons");
+  assert.equal(fs.readFileSync(path.join(icons, "logo-ki.svg"), "utf8"), M.logoSVG("w"));
+  assert.equal(fs.readFileSync(path.join(icons, "logo-tt.svg"), "utf8"), M.logoSVG("b"));
+  assert.equal(M.LOGO_BLUE, "#3b78ff");
+});
+
+test("a press on the tab bar above the board, not on its right end", () => {
+  const bounds = { x: 300, y: 50, width: 1500, height: 900 };
+  assert.ok(M.isTabBarPress({ x: 200, y: -20 }, bounds), "a tab");
+  assert.ok(!M.isTabBarPress({ x: 1400, y: -20 }, bounds), "Files, Changes, the window buttons");
+  assert.ok(!M.isTabBarPress({ x: 200, y: 30 }, bounds), "inside the board");
+  assert.ok(!M.isTabBarPress({ x: -40, y: -20 }, bounds), "the sidebar");
+  assert.ok(!M.isTabBarPress({ x: 200, y: -200 }, bounds), "far above");
+  assert.ok(!M.isTabBarPress(undefined, bounds));
+});

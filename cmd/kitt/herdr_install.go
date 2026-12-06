@@ -42,6 +42,8 @@ const (
 	tabRowNodeID  = "kitt-tab-row"
 	kittKey       = "ctrl-shift-j"
 	kittKeyAction = "mod.open:kitt"
+	// toggleWidth is the kitt button's block: the wordmark, a count, the tab bar's padding.
+	toggleWidth = 96
 )
 
 var shippedLayouts = []string{"main", "terminals", "win98"}
@@ -445,7 +447,13 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 // active tab. It reports whether it changed anything.
 func patchLayout(tree map[string]any, goos string) (bool, error) {
 	changed := false
-	if findNodeByID(tree, toggleNodeID) == nil {
+	if node := findNodeByID(tree, toggleNodeID); node != nil {
+		// An older install's button: the width this mod draws it in.
+		if size, _ := node["size"].(map[string]any); size == nil || fmt.Sprint(size["px"]) != fmt.Sprint(toggleWidth) {
+			node["size"] = map[string]any{"px": toggleWidth}
+			changed = true
+		}
+	} else {
 		parent, index := findParentOf(tree, func(n map[string]any) bool {
 			mod := contentMod(n)
 			return mod == "sheet-tabs" || mod == "tabs" || mod == "tabs-copy" || strings.HasSuffix(mod, "-tabs")
@@ -455,7 +463,7 @@ func patchLayout(tree map[string]any, goos string) (bool, error) {
 		}
 		children := parent["children"].([]any)
 		tabs := children[index].(map[string]any)
-		toggle := map[string]any{"id": toggleNodeID, "type": "block", "content": map[string]any{"mod": modName, "props": map[string]any{"view": "toggle"}}, "size": map[string]any{"px": 74}}
+		toggle := map[string]any{"id": toggleNodeID, "type": "block", "content": map[string]any{"mod": modName, "props": map[string]any{"view": "toggle"}}, "size": map[string]any{"px": toggleWidth}}
 		// Where the window's own buttons are drawn by the tab bar on the right
 		// (Windows, Linux) the button goes left of the tabs; on a Mac, where the
 		// traffic lights are left, it goes right.
