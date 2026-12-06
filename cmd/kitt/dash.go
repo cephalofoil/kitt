@@ -294,6 +294,12 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		d.mode, d.input = "new", ""
 	case "b":
 		return d.openBacklog(d.repoAtCursor())
+	case "w":
+		// herdr closes a repo's lanes with the repo's own workspace: this opens them again.
+		if repo := d.repoAtCursor(); repo != "" {
+			return start("reopening "+repo+" in "+herdrName(), "restore", repo)
+		}
+		return d, nil
 	}
 	// An open pull request: enter checks it out as a lane, o shows it on GitHub.
 	if at := d.cursor - len(rows); row == nil && at >= 0 && at < len(d.prs) {
@@ -910,7 +916,7 @@ func (d dash) phoneWindow(width, height int) string {
 func legend(width int) string {
 	keys := [][2]string{
 		{"enter", "open lane"}, {"e", "emulator"}, {"h", "to phone"}, {"o", "browser"}, {"g", "agent"}, {"i", "install"}, {"u", "up"}, {"d", "down"}, {"c", "check"},
-		{"p", "proof"}, {"n", "new"}, {"b", "backlog"}, {"a", "adopt"}, {"x", "remove"}, {"t", "all worktrees"}, {"q", "quit"},
+		{"p", "proof"}, {"n", "new"}, {"b", "backlog"}, {"a", "adopt"}, {"x", "remove"}, {"t", "all worktrees"}, {"w", "reopen in herdr"}, {"q", "quit"},
 	}
 	var b strings.Builder
 	line := 2
