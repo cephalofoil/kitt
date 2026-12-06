@@ -226,6 +226,69 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 
 `kitt ship` refuses a lane whose last proof failed or is stale; `kitt prove` is how to get a fresh one.
 
+## Proof sheets
+
+A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. The agent that proved the change writes the sheet's spec (`proof.json`) after reading its shots; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
+
+```
+kitt prove plan-week --no-post        # the run: shots into the lane's proof
+kitt proof sheet init                 # the issue's sheet folder: shots copied in as v1-*, proof.json started
+kitt proof sheet marks before.png after.png   # boxes around what differs, as marks to paste
+kitt proof sheet --grid               # the sheet with a pixel grid over every shot, to place marks by
+kitt proof sheet                      # draw it: <issue>-v<n>.png next to proof.json
+kitt proof sheet post                 # upload it and post, or edit, the issue's one proof comment
+kitt proof sheet prune --dry-run      # what would go: the proofs of done or canceled issues
+```
+
+A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sheets/<issue>/`, with `proof.json`, a `shots/` folder and one PNG per version. Without an argument the commands work on the current lane's issue; they also take the spec, its folder or the issue (`ENG-123`, `#412`).
+
+**Panels.** `compare` puts the same screen before and after side by side with a numbered "What changed" list: every change to an existing screen, and a bug's symptom and fix. `feature` shows something new with numbered notes; `sequence` the steps of a flow with a chevron between them.
+
+**Drawing on the shots.** A mark is in the pixels of the shot file:
+
+| kind | fields | draws |
+|---|---|---|
+| `box`, `circle` | `x`, `y`, `w`, `h` | an outline around something |
+| `arrow` | `from`, `to` | an arrow pointing at it |
+| `highlight` | `x`, `y`, `w`, `h` | a marker-pen fill over it |
+| `path` | `points` | a freehand line: an underline, a stroke around an odd shape |
+| `note` | `x`, `y`, `text` | a short label written onto the shot |
+| `redact` | `x`, `y`, `w`, `h` | a solid block over private data, drawn under everything else |
+
+`n` puts a numbered badge on a mark, which must match a line of the panel's `changes` or `notes`. `tone` is `accent`, `ink`, `warning` or `danger`; without it a mark on an after shot is the accent and one on a before shot dashed ink. A mark outside its shot is refused, naming the shot's size (the usual cause is reading coordinates off a scaled view).
+
+`kitt proof sheet marks <before> <after>` compares two shots of one screen at one size and prints a box per changed region, numbered top to bottom, as JSON to paste into the after shot's marks; the phone status bar is left out unless `--all`, and `--out preview.png` draws them. `kitt proof sheet grid <shot>` draws a shot with its pixel grid; `kitt proof sheet --grid` the whole sheet so (written to `<issue>-v<n>.grid.png`, never posted).
+
+**The spec.** `issue` (the tracker's id, checked against `[tracker]`), `title`, `verdict` (`pass`, `partial`, `fail`), `summary`, `after` (`"<branch> <sha>"`), `panels`; optional `subject` (whose account; `athlete` is read too), `journey`, `before`, `checks` (`{ac, result: proven | not proven | not visible, note}`), `history` and `comment`. A field kitt does not know is an error, as is every bad field, each named with its path.
+
+**Versions.** `kitt proof sheet init` after a new proof on a new commit moves the spec to the next version: v1 goes into `history` if there is none, a line for the new version is added (its note is the agent's to write), `after` and `verdict` become the new proof's, and the shots are copied in as `v<n>-*` next to the old ones. Each version renders to its own PNG; the sheet shows "Version n" and the last three versions. `post` edits the same comment, so the issue shows the latest sheet only. A comment deleted by hand is posted again.
+
+**Posting.** Linear hosts the PNG and the comment shows it inline: the verdict, summary, journey, subject and commit, the sheet, one line per criterion. GitHub cannot host it, so the comment says where the sheet is. kitt's own older proof comments on the issue are removed (only kitt's account's, only those that open with `**Proof`). A sheet made from a hosted-database proof (`init --hosted`) is never posted.
+
+**Pruning.** `kitt proof sheet prune` removes a lane's proof folder and a sheet folder once the issue is done or canceled (the comment keeps the record). It keeps folders without an issue in their name, of open or unknown issues, of lanes that still exist, and sheets never posted. A person runs it; agents never do. With `prune = true` under `[proof]` in `kitt.toml`, `kitt rm` and `kitt rm --merged` prune the repo's proofs after removing lanes; it is off unless a repo turns it on.
+
+**The look.** Without configuration a sheet is in kitt's look: a dark ground, kitt's blue, the system fonts, and the wordmark in the footer. A repo makes it its own in `kitt.toml`, every key optional:
+
+```toml
+[proof.sheet]
+theme   = "dark"                                  # or "light": the look the colors start from
+subject = "Athlete"                               # the label of the spec's subject
+footer  = "Proof sheet for {issue}"               # {issue} and {version} are filled
+logo    = false                                   # no kitt wordmark
+tokens  = "packages/design-tokens/colors.json"    # a JSON file the colors may name values of
+
+[proof.sheet.colors]                              # a hex color, or a dotted path into tokens
+canvas = "dark.background"                        # canvas panel ink secondary tertiary border rim
+accent = "semantic.accent"                        # accent accentInk pass warning danger
+pass   = "dark.text"                              # a Pass and a proven check; the accent when left out
+
+[proof.sheet.fonts]                               # font files, relative to the repo
+regular = "apps/mobile/assets/fonts/Satoshi-Regular.otf"
+medium  = "apps/mobile/assets/fonts/Satoshi-Medium.otf"
+bold    = "apps/mobile/assets/fonts/Satoshi-Bold.otf"
+badge   = "apps/mobile/assets/fonts/Switzer-Bold.otf"   # the numbers and the labels
+```
+
 ## How lanes stay apart
 
 - **Ports.** Each lane holds a slot; an app listens on its base port plus ten per slot (Metro 8081 in the main checkout, 8091 in the first lane). `kitt env` prints a lane's ports.
@@ -269,6 +332,8 @@ reverse = [54321]            # ports besides the apps' own the device must reach
 
 [proof]
 guide = "docs/proof.md"      # or the text itself: test accounts, how to reach a screen
+# prune = true               # kitt rm also removes the proofs of done or canceled issues (default false)
+# [proof.sheet]              # how proof sheets look: see Proof sheets
 
 # [stack]
 # mode = "single"            # one lane's servers at a time (default "parallel")

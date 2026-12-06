@@ -1225,7 +1225,11 @@ func cmdRm(args []string) error {
 		}
 	}
 	// A fork whose commits are all in its lane's branch has nothing a deleted branch would lose.
-	return removeLane(lane, cfg, force, forkMerged(lane))
+	if err := removeLane(lane, cfg, force, forkMerged(lane)); err != nil {
+		return err
+	}
+	autoPrune(os.Stdout, RepoRef{Name: lane.Repo, Path: lane.Main})
+	return nil
 }
 
 // removeLane takes a lane away: its servers, its leases, its links, its worktree

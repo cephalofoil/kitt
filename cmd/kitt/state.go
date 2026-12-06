@@ -122,12 +122,14 @@ type CheckResult struct {
 }
 
 type ProofState struct {
-	Dir     string    `json:"dir"`
-	Status  string    `json:"status"`
-	Shots   int       `json:"shots"`
-	Commit  string    `json:"commit"`
-	Tree    string    `json:"tree,omitempty"`
-	Note    string    `json:"note,omitempty"`
+	Dir    string `json:"dir"`
+	Status string `json:"status"`
+	Shots  int    `json:"shots"`
+	Commit string `json:"commit"`
+	Tree   string `json:"tree,omitempty"`
+	Note   string `json:"note,omitempty"`
+	// Journey is the [[journey]] kitt prove ran for this proof.
+	Journey string    `json:"journey,omitempty"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitempty"`
 	// Hosted is the stamp of a proof begun with --hosted: the hosted databases it ran against.

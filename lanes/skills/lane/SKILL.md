@@ -117,3 +117,32 @@ kitt proof end --pass            # or: --fail --note "what is wrong"
 - Commits after a proof make it stale. Prove again after the last change.
 
 Say in your report that the proof exists and what it shows; the person opens it from the dashboard.
+
+## The proof sheet: show what changed
+
+Loose shots are not a proof anyone reads. An issue's proof is one **sheet**: the shots in panels, the change drawn onto them and numbered, a verdict per acceptance criterion. One comment on the issue carries it and is edited with each new version.
+
+```bash
+kitt prove <journey> --no-post   # or proof begin / shot / end: the shots
+kitt proof sheet init            # the issue's folder: shots copied in as v1-*, proof.json started
+# read every shot, write proof.json, draw the marks
+kitt proof sheet --grid          # the sheet with a pixel grid over each shot: check every mark against it
+kitt proof sheet                 # the sheet itself; read the PNG
+kitt proof sheet post            # the issue's one proof comment, posted or edited
+```
+
+1. **Read every shot** with the Read tool before writing anything. Do not judge from file names, logs or an exit code. For each visible acceptance criterion, name the shot that shows it and what is on screen: real data, the number or state it asks for, nothing cut off, no error state, no spinner left behind. A criterion with no shot is not proven.
+2. **Pick the panels**, in the order the person meets the screens. `compare` for every change to an existing screen and for a bug (the same journey on the base and on the branch: `kitt fork` or a lane at the base, never a bare `git worktree`); `feature` for something new; `sequence` for a flow. Drop shots that show nothing.
+3. **Draw what changed.** Marks are in the shot file's pixels (the Read tool says how it scaled the picture; multiply back). `kitt proof sheet marks <before> <after>` boxes what differs between two shots of one screen: keep, merge or drop its boxes, never paste them unread. Then:
+   - `box` or `circle` around a changed element, `arrow` to point at a small one, `highlight` over a text or row, `path` to underline or trace an odd shape, `note` for a short label on the shot (`"44 pt target"`), `redact` over private data.
+   - Number each mark (`n`) after its line in the panel's `changes` or `notes`, one line per change, written for the person using the app.
+   - `tone: "danger"` for what is wrong on a fail or partial sheet, `"warning"` for what needs a look.
+4. **Check the marks**: render with `--grid`, read it, move any mark that is off its target, then render without the grid and read that too. Every mark on its target, nothing cut off.
+5. **Fill the rest**: `summary` (one or two sentences on what changed for the person), `subject` and `journey` when they matter, `before` for a compare (`"main <sha>"`), `checks` with one row per visible criterion: `proven`, `not proven` (say what the shot shows instead) or `not visible`.
+6. **Post** with `kitt proof sheet post`. It uploads the sheet, posts or edits the one comment, and removes kitt's older proof comments.
+
+**A new version after a fix**: prove again, then `kitt proof sheet init`. proof.json moves to the next version (history gets v1 and a line for this one, `after` and `verdict` are the new proof's) and the new shots arrive as `v2-*`. Write the history line's note (what changed since the last version), point the panels at the new shots (a `compare` of the old shot labelled `"Proof v1"` and the new one labelled `"Proof v2"` shows the fix), update `checks`, render, read, post. The same comment is edited.
+
+A revised sheet keeps the layout and criterion names. Rewrite the cleared summary, results and notes after reading the new shots. Keep historical screenshots in `compare.before`; use imported current shots in `compare.after`, feature and sequence panels. For each visible check, set `evidence` to the exact `src` of a displayed current shot. `post` checks these references before updating the issue.
+
+A sheet from a proof on a hosted database (`init --hosted`) shows real people's data and is never posted. Never run `kitt proof sheet prune` on your own: it deletes proof folders, and that is the person's call (or the repo's, with `[proof] prune`).

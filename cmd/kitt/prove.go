@@ -99,6 +99,11 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 	if err := proofBeginFn(lane, opts); err != nil {
 		return err
 	}
+	_ = updateState(func(s *State) {
+		if entry := s.Lanes[lane.key()]; entry != nil && entry.Proof != nil {
+			entry.Proof.Journey = journey.Name
+		}
+	})
 	// Screens of a hosted database show real people's data: they never go to a third party.
 	noPost := opts["no-post"] != ""
 	if opts["hosted"] != "" {
