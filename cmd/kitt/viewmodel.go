@@ -471,6 +471,10 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	r.Cells["agent"] = agentWord(row.Agent)
 	r.Cells["git"] = gitWord(row)
 	r.Cells["pr"] = prWord(lanePR(row))
+	if r.Cells["ticket"].State == "pr" {
+		// The PR is up front already.
+		r.Cells["pr"] = Cell{Text: "", Tone: toneDim, State: "none"}
+	}
 	r.Cells["proof"] = proofWord(row)
 	r.Cells["status"] = laneStatus(row)
 	r.Attention = r.Cells["status"].State == "me"
@@ -511,8 +515,11 @@ func ticketCell(row LaneView, tracker string) Cell {
 	case st.Issue > 0:
 		return Cell{Text: fmt.Sprintf("#%d", st.Issue), Tone: toneFg, State: "github"}
 	}
-	// No ticket (the main checkout, a lane for a PR or a name): the lane's
-	// name, cut short, says which it is.
+	// No ticket: its pull request (a link to it), else the lane's name (the
+	// main checkout, work under a name), cut short.
+	if pr := lanePR(row); pr != nil {
+		return Cell{Text: fmt.Sprintf("PR #%d", pr.Number), Tone: toneFg, State: "pr"}
+	}
 	return Cell{Text: shorten(row.Name, 16), Tone: toneFg, State: "lane"}
 }
 
