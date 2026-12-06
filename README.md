@@ -265,7 +265,7 @@ A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sh
 
 **Posting.** Linear hosts the PNG and the comment shows it inline: the verdict, summary, journey, subject and commit, the sheet, one line per criterion. GitHub cannot host it, so the comment says where the sheet is. kitt's own older proof comments on the issue are removed (only kitt's account's, only those that open with `**Proof`). A sheet made from a hosted-database proof (`init --hosted`) is never posted.
 
-**Pruning.** `kitt proof sheet prune` removes a lane's proof folder and a sheet folder once the issue is done or canceled (the comment keeps the record). It keeps folders without an issue in their name, of open or unknown issues, of lanes that still exist, and sheets never posted.
+**Pruning.** `kitt proof sheet prune` removes a lane's proof folder and a sheet folder once the issue is done or canceled (the comment keeps the record). It keeps folders without an issue in their name, of open or unknown issues, of lanes that still exist, and sheets never posted. A person runs it; agents never do. With `prune = true` under `[proof]` in `kitt.toml`, `kitt rm` and `kitt rm --merged` prune the repo's proofs after removing lanes; it is off unless a repo turns it on.
 
 **The look.** Without configuration a sheet is in kitt's look: a dark ground, kitt's blue, the system fonts, and the wordmark in the footer. A repo makes it its own in `kitt.toml`, every key optional:
 
@@ -332,6 +332,7 @@ reverse = [54321]            # ports besides the apps' own the device must reach
 
 [proof]
 guide = "docs/proof.md"      # or the text itself: test accounts, how to reach a screen
+# prune = true               # kitt rm also removes the proofs of done or canceled issues (default false)
 # [proof.sheet]              # how proof sheets look: see Proof sheets
 
 # [stack]

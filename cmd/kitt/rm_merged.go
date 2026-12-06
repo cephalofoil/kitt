@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"time"
 )
@@ -91,5 +92,8 @@ func cmdRmMerged(repoName string, dryRun bool) error {
 		verb = "would remove"
 	}
 	fmt.Printf("%s %d, kept %d\n", verb, removed, kept)
+	if !dryRun && removed > 0 {
+		autoPrune(os.Stdout, repo)
+	}
 	return nil
 }

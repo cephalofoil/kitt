@@ -124,6 +124,9 @@ func (d DeviceCfg) port() int {
 type ProofCfg struct {
 	Guide  string `toml:"guide"`
 	WaitMs int    `toml:"wait_ms"`
+	// Prune: kitt rm and kitt rm --merged also remove the proofs of finished issues.
+	// Off unless the repo turns it on: deleting files is a person's choice.
+	Prune bool `toml:"prune"`
 	// Sheet is how the repo's proof sheets look; kitt's own look without it.
 	Sheet SheetCfg `toml:"sheet"`
 }

@@ -22,7 +22,7 @@ const sheetUsage = `usage:
         [--all] [--out preview.png] [--json]          --all: the status bar too
   kitt proof sheet grid <shot.png> [--out file.png]   one shot with its coordinate grid
   kitt proof sheet post <spec|folder|issue>           the sheet on the issue: one comment, edited on each version
-  kitt proof sheet prune [--dry-run] [--repo r]       remove the proofs of finished issues`
+  kitt proof sheet prune [--dry-run] [--repo r]       remove the proofs of finished issues ([proof] prune: kitt rm does it too)`
 
 func sheetsDir(repo string) string { return filepath.Join(configDir(), "proofs", repo, "sheets") }
 
@@ -742,47 +742,74 @@ func planPrune(dirs []proofFolder, states map[string]ticketState) prunePlan {
 func sheetPrune(out io.Writer, args []string) error {
 	_, opts := flags(args, "dry-run")
 	state := loadState()
-	removed := false
+	removed := 0
 	for _, repo := range loadGlobal().Repos {
 		if opts["repo"] != "" && repo.Name != opts["repo"] {
 			continue
 		}
-		if !isDir(filepath.Join(configDir(), "proofs", repo.Name)) {
-			continue
-		}
-		cfg := loadRepoConfig(repo.Path, "")
-		dirs := proofFolders(repo, cfg, state)
-		var issues []string
-		seen := map[string]bool{}
-		for _, d := range dirs {
-			if d.Issue != "" && !seen[d.Issue] {
-				seen[d.Issue] = true
-				issues = append(issues, d.Issue)
-			}
-		}
-		sort.Strings(issues)
-		states, err := proofIssueStates(cfg, repo.Path, issues)
+		n, err := pruneRepo(out, repo, state, opts["dry-run"] != "", true)
 		if err != nil {
-			fmt.Fprintf(out, "%s: %s; nothing removed\n", repo.Name, err)
-			continue
+			return err
 		}
-		plan := planPrune(dirs, states)
-		for _, d := range plan.Remove {
-			removed = true
-			verb := "removed"
-			if opts["dry-run"] != "" {
-				verb = "would remove"
-			} else if err := os.RemoveAll(d.Path); err != nil {
-				return err
-			}
-			fmt.Fprintf(out, "%s  %s/%s  (%s is %s)\n", verb, repo.Name, d.Name, d.Issue, states[d.Issue].Name)
+		removed += n
+	}
+	if removed == 0 {
+		fmt.Fprintln(out, "no proofs of finished issues")
+	}
+	return nil
+}
+
+// autoPrune is [proof] prune: after kitt rm took lanes away, the proofs of the
+// repo's finished issues go too. Off by default; a failure only says so, since
+// the lanes are gone already.
+func autoPrune(out io.Writer, repo RepoRef) {
+	if !loadRepoConfig(repo.Path, "").Proof.Prune {
+		return
+	}
+	if _, err := pruneRepo(out, repo, loadState(), false, false); err != nil {
+		fmt.Fprintf(out, "proofs not pruned: %v\n", err)
+	}
+}
+
+// pruneRepo removes one repo's proofs of done or canceled issues and says what it
+// removed, and with showKept what it kept and why.
+func pruneRepo(out io.Writer, repo RepoRef, state State, dryRun, showKept bool) (int, error) {
+	if !isDir(filepath.Join(configDir(), "proofs", repo.Name)) {
+		return 0, nil
+	}
+	cfg := loadRepoConfig(repo.Path, "")
+	dirs := proofFolders(repo, cfg, state)
+	var issues []string
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		if d.Issue != "" && !seen[d.Issue] {
+			seen[d.Issue] = true
+			issues = append(issues, d.Issue)
 		}
+	}
+	if len(issues) == 0 {
+		return 0, nil
+	}
+	sort.Strings(issues)
+	states, err := proofIssueStates(cfg, repo.Path, issues)
+	if err != nil {
+		fmt.Fprintf(out, "%s: %s; nothing removed\n", repo.Name, err)
+		return 0, nil
+	}
+	plan := planPrune(dirs, states)
+	for _, d := range plan.Remove {
+		verb := "removed"
+		if dryRun {
+			verb = "would remove"
+		} else if err := os.RemoveAll(d.Path); err != nil {
+			return 0, err
+		}
+		fmt.Fprintf(out, "%s  %s/%s  (%s is %s)\n", verb, repo.Name, d.Name, d.Issue, states[d.Issue].Name)
+	}
+	if showKept {
 		for _, k := range plan.Keep {
 			fmt.Fprintf(out, "kept     %s/%s  (%s)\n", repo.Name, k.Dir.Name, k.Reason)
 		}
 	}
-	if !removed {
-		fmt.Fprintln(out, "no proofs of finished issues")
-	}
-	return nil
+	return len(plan.Remove), nil
 }

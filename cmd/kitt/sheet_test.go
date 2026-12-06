@@ -678,6 +678,37 @@ func TestSheetPruneCommand(t *testing.T) {
 	}
 }
 
+func TestAutoPrune(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("KITT_HOME", home)
+	repo := t.TempDir()
+	done := filepath.Join(home, "proofs/steig/sheets/STG-1")
+	os.MkdirAll(done, 0o755)
+	os.WriteFile(filepath.Join(done, "proof.json"), []byte(`{"comment":"c"}`), 0o644)
+	asked := 0
+	old := proofIssueStates
+	proofIssueStates = func(RepoConfig, string, []string) (map[string]ticketState, error) {
+		asked++
+		return map[string]ticketState{"STG-1": {"Done", "done"}}, nil
+	}
+	t.Cleanup(func() { proofIssueStates = old })
+	ref := RepoRef{Name: "steig", Path: repo}
+
+	// Off unless the repo says so: nothing asked, nothing removed.
+	os.WriteFile(filepath.Join(repo, "kitt.toml"), []byte("[tracker]\nkind = \"linear\"\nteam = \"STG\"\n"), 0o644)
+	var out bytes.Buffer
+	autoPrune(&out, ref)
+	if asked != 0 || !exists(done) || out.Len() != 0 {
+		t.Fatalf("prune ran while off: asked %d, %q", asked, out.String())
+	}
+
+	os.WriteFile(filepath.Join(repo, "kitt.toml"), []byte("[tracker]\nkind = \"linear\"\nteam = \"STG\"\n[proof]\nprune = true\n"), 0o644)
+	autoPrune(&out, ref)
+	if asked != 1 || exists(done) || !strings.Contains(out.String(), "removed  steig/sheets/STG-1  (STG-1 is Done)") || strings.Contains(out.String(), "kept") {
+		t.Errorf("prune on: asked %d, %q", asked, out.String())
+	}
+}
+
 func TestLinearComments(t *testing.T) {
 	calls, _ := linearServer(t,
 		`{"data":{"issue":{"id":"uuid-1","identifier":"ENG-1","state":{"name":"Todo"},"labels":{"nodes":[]}}}}`,

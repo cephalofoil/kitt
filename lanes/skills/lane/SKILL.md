@@ -143,4 +143,4 @@ kitt proof sheet post            # the issue's one proof comment, posted or edit
 
 **A new version after a fix**: prove again, then `kitt proof sheet init`. proof.json moves to the next version (history gets v1 and a line for this one, `after` and `verdict` are the new proof's) and the new shots arrive as `v2-*`. Write the history line's note (what changed since the last version), point the panels at the new shots (a `compare` of the old shot labelled `"Proof v1"` and the new one labelled `"Proof v2"` shows the fix), update `checks`, render, read, post. The same comment is edited.
 
-A sheet from a proof on a hosted database (`init --hosted`) shows real people's data and is never posted. When the issue is done, `kitt proof sheet prune` clears its folders here.
+A sheet from a proof on a hosted database (`init --hosted`) shows real people's data and is never posted. Never run `kitt proof sheet prune` on your own: it deletes proof folders, and that is the person's call (or the repo's, with `[proof] prune`).
