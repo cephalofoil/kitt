@@ -46,7 +46,12 @@
     {
       "id": "ticket",
       "title": "issue",
-      "chars": 9
+      "chars": 16
+    },
+    {
+      "id": "state",
+      "title": "ticket",
+      "chars": 12
     },
     {
       "id": "pr",
@@ -59,11 +64,6 @@
       "chars": 30
     },
     {
-      "id": "marks",
-      "title": "running",
-      "chars": 14
-    },
-    {
       "id": "title",
       "title": "summary",
       "chars": 0
@@ -72,6 +72,11 @@
       "id": "proof",
       "title": "proof",
       "chars": 12
+    },
+    {
+      "id": "marks",
+      "title": "",
+      "chars": 8
     }
   ],
   "sections": [
@@ -135,17 +140,22 @@
               "tone": "dim",
               "state": "none"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "",
               "tone": "dim"
             },
             "ticket": {
-              "text": "",
-              "tone": "dim",
-              "state": "none"
+              "text": "main",
+              "tone": "fg",
+              "state": "lane"
             },
             "title": {
-              "text": "main · the main checkout",
+              "text": "the main checkout",
               "tone": "dim"
             }
           },
@@ -443,6 +453,11 @@
               "text": "",
               "tone": "dim",
               "state": "none"
+            },
+            "state": {
+              "text": "in progress",
+              "tone": "warn",
+              "state": "progress"
             },
             "status": {
               "text": "answer the agent",
@@ -855,6 +870,11 @@
               "tone": "dim",
               "state": "none"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "",
               "tone": "dim"
@@ -1256,6 +1276,11 @@
               "state": "merged"
             },
             "proof": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "state": {
               "text": "",
               "tone": "dim",
               "state": "none"
@@ -1815,7 +1840,12 @@
         {
           "id": "ticket",
           "title": "linear",
-          "chars": 9
+          "chars": 16
+        },
+        {
+          "id": "state",
+          "title": "ticket",
+          "chars": 12
         },
         {
           "id": "pr",
@@ -1828,11 +1858,6 @@
           "chars": 30
         },
         {
-          "id": "marks",
-          "title": "running",
-          "chars": 14
-        },
-        {
           "id": "title",
           "title": "summary",
           "chars": 0
@@ -1841,6 +1866,11 @@
           "id": "proof",
           "title": "proof",
           "chars": 12
+        },
+        {
+          "id": "marks",
+          "title": "",
+          "chars": 8
         }
       ],
       "rows": [
@@ -1886,6 +1916,11 @@
               "text": "",
               "tone": "dim",
               "state": "none"
+            },
+            "state": {
+              "text": "in review",
+              "tone": "accent",
+              "state": "review"
             },
             "status": {
               "text": "no pull request yet",

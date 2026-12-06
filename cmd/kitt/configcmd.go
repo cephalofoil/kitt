@@ -77,6 +77,7 @@ var configSchema = []Field{
 	{Key: "tracker.kind", Type: "enum", Choices: []string{"github", "linear"}, Section: "tracker", Label: "Tracker", Help: "where issues come from", Default: "github"},
 	{Key: "tracker.team", Type: "string", Section: "tracker", Label: "Linear team", Help: "the team's key", Example: "ENG"},
 	{Key: "tracker.ready", Type: "string", Section: "tracker", Label: "Ready state", Help: "the state the backlog lists", Example: "Todo"},
+	{Key: "tracker.status", Type: "bool", Section: "tracker", Label: "Ticket status", Help: "a board column with each lane's ticket status: Linear's state, or GitHub's open, in progress, in review, done", Default: "true"},
 	{Key: "tracker.started", Type: "string", Section: "tracker", Label: "Started state", Help: "the state a new lane moves its issue to", Example: "In Progress"},
 	{Key: "proof.guide", Type: "text", Section: "proof", Label: "Proof guide", Help: "test accounts, how to reach a screen: a file or the text", Example: "docs/proof.md"},
 	{Key: "proof.wait_ms", Type: "int", Section: "proof", Label: "Wait", Help: "how long proof begin waits for the app, in ms", Default: "8000"},
@@ -281,7 +282,7 @@ func repoSettings(repo RepoRef) *RepoSettings {
 		"emulator.platform": cfg.Emulator.Platform, "emulator.serial": cfg.Emulator.Serial, "emulator.simulator": cfg.Emulator.Simulator,
 		"emulator.reverse": orEmptyInts(cfg.Emulator.Reverse), "device.port": cfg.Device.port(), "stack.mode": cfg.Stack.Mode,
 		"stack.lease_ttl": cfg.Stack.LeaseTTL, "stack.keep": orEmpty(cfg.Stack.Keep), "tracker.kind": cfg.Tracker.Kind, "tracker.team": cfg.Tracker.Team,
-		"tracker.ready": cfg.Tracker.Ready, "tracker.started": cfg.Tracker.Started, "proof.guide": cfg.Proof.Guide, "proof.wait_ms": cfg.Proof.WaitMs,
+		"tracker.ready": cfg.Tracker.Ready, "tracker.started": cfg.Tracker.Started, "tracker.status": cfg.Tracker.Status, "proof.guide": cfg.Proof.Guide, "proof.wait_ms": cfg.Proof.WaitMs,
 		"ship.title": cfg.Ship.Title, "ship.body": cfg.Ship.Body, "test.unit": orEmpty(cfg.Test.Unit), "test.db": orEmpty(cfg.Test.DB), "test.e2e": orEmpty(cfg.Test.E2E),
 	}
 	rs.Effective = eff

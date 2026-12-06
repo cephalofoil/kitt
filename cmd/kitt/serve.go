@@ -124,10 +124,14 @@ func gather(withPRs bool) viewIn {
 	}
 	phoneApp := false
 	in.Trackers = map[string]string{}
+	in.NoStatus = map[string]bool{}
 	bySlug := map[string]string{}
 	for _, repo := range global.Repos {
 		cfg := loadRepoConfig(repo.Path, "")
 		in.Trackers[repo.Name] = cmp.Or(cfg.Tracker.Kind, "github")
+		if !cfg.Tracker.showStatus() {
+			in.NoStatus[repo.Name] = true
+		}
 		if slug := repoSlug(repo.Path); slug != "" {
 			bySlug[slug] = repo.Name
 		}
@@ -141,6 +145,11 @@ func gather(withPRs bool) viewIn {
 		phoneApp = phoneApp || cfg.expo() != nil
 	}
 	if withPRs {
+		shown := map[string]bool{}
+		for _, repo := range global.Repos {
+			shown[repo.Name] = !in.NoStatus[repo.Name]
+		}
+		fillTicketStates(in.Lanes, global.Repos, shown, in.Trackers)
 		// Your pull requests across GitHub: those no lane holds.
 		me, mine, _ := myPRs(time.Minute)
 		in.Me = me

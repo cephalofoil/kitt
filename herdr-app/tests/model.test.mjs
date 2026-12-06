@@ -127,7 +127,7 @@ test("columns: the low-value ones go first as the board narrows", () => {
   const narrow = M.fitColumns(v.columns, 760);
   const ids = narrow.map((c) => c.id);
   assert.deepEqual(wide.slice(0, 2), ["icon", "ticket"], "the ticket in front, no mark, no lane name");
-  assert.deepEqual(wide, ["icon", "ticket", "pr", "status", "marks", "title", "proof"], "the summary second to last, proof last");
+  assert.deepEqual(wide, ["icon", "ticket", "state", "pr", "status", "title", "proof", "marks"], "ticket status after the ticket; proof, then the run icons, last");
   assert.ok(!wide.includes("apps") && wide.includes("status"), "no apps column");
   assert.ok(ids.includes("ticket") && ids.includes("status") && ids.includes("title"));
   assert.ok(narrow.find((c) => c.id === "status").px >= 150);

@@ -47,11 +47,11 @@ func contractInput() viewIn {
 	return viewIn{
 		Lanes: []laneIn{
 			{View: main, Usual: "claude"},
-			{View: blocked, Openings: openings, Usual: "claude"},
+			{View: blocked, Openings: openings, Usual: "claude", Ticket: &ticketState{"in progress", "progress"}},
 			{View: working, Openings: openings, Usual: "claude"},
 			{View: shipped, Openings: openings, Usual: "claude"},
 			{View: stray},
-			{View: ticket, Openings: openings, Usual: "claude"},
+			{View: ticket, Openings: openings, Usual: "claude", Ticket: &ticketState{"In Review", "review"}},
 		},
 		PRs: []prRow{{Repo: "shop", PR: &PR{Number: 80, Title: "Bump deps", State: "OPEN", Checks: "pass", Branch: "deps/bump", Author: "ana",
 			Reviewers: []string{"me"}, Review: "REVIEW_REQUIRED"}}},
@@ -159,6 +159,12 @@ func TestViewRowsAndActions(t *testing.T) {
 	eng := rows["lane:app/eng-12"]
 	if c := eng.Cells["ticket"]; c.Text != "ENG-12" || c.State != "linear" || eng.Cells["icon"].State != "linear" {
 		t.Errorf("a Linear lane's ticket is its identifier: %+v %+v", c, eng.Cells["icon"])
+	}
+	if c := eng.Cells["state"]; c.Text != "in review" || c.State != "review" {
+		t.Errorf("a Linear ticket's status is its workflow state: %+v", c)
+	}
+	if c := rows["lane:shop/main"].Cells["ticket"]; c.Text != "main" || c.State != "lane" {
+		t.Errorf("no ticket: the lane's name: %+v", c)
 	}
 	if c := eng.Cells["status"]; c.State != "ready" || c.Text != "no pull request yet" {
 		t.Errorf("commits without a PR: %+v", c)

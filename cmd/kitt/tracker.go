@@ -50,9 +50,15 @@ type TrackerCfg struct {
 	Team    string `toml:"team"`
 	Ready   string `toml:"ready"`
 	Started string `toml:"started"`
+	// Status shows each lane's ticket status on the board (on unless false):
+	// Linear's workflow state, or a GitHub issue's open / in progress / in
+	// review / done.
+	Status *bool `toml:"status"`
 }
 
 func (t TrackerCfg) linear() bool { return t.Kind == "linear" }
+
+func (t TrackerCfg) showStatus() bool { return t.Status == nil || *t.Status }
 
 // checkTracker validates [tracker], names a key kitt does not know, and fills the defaults.
 func checkTracker(t *TrackerCfg, meta toml.MetaData) error {

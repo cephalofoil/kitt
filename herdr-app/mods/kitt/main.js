@@ -709,7 +709,7 @@ export default class Kitt extends View {
   columnHead(cols, sec, p) {
     const t = p.t;
     return h_flex().flex_none().h(22).px(8).gap(10).items_center().when(Boolean(sec.parent), (e) => e.ml(24))
-      .children(cols.map((c) => this.cellBox(c, Text(c.id === "mark" || c.id === "icon" ? "" : (c.title || c.id).toUpperCase(), t.muted, TEXT.label))));
+      .children(cols.map((c) => this.cellBox(c, Text((c.title || "").toUpperCase(), t.muted, TEXT.label))));
   }
 
   cellBox(c, el) {
@@ -763,7 +763,16 @@ export default class Kitt extends View {
         const icon = { issue: "issue", linear: "ticket", main: "home", review: "review", pr: "pr", lane: "branch", worktree: "folder" }[cell.state] || "branch";
         return div().id(`ic-${row.id}`).flex_none().tooltip(cell.text || cell.state).child(Icon(icon, 14).text_color(cell.tone === "dim" ? t.muted : color));
       }
-      case "ticket": return this.linkCell(row, cell.text, "issue", cell.state === "linear" ? "opens on Linear" : "opens on GitHub", f, p);
+      case "ticket":
+        // No ticket: the lane's name, cut short by kitt.
+        if (cell.state === "lane") return div().id(`tk-${row.id}`).min_w(0).tooltip(`lane ${row.cells.name ? row.cells.name.text : ""}`).child(Mono(cell.text, t.foreground, f, TEXT.mono));
+        return this.linkCell(row, cell.text, "issue", cell.state === "linear" ? "opens on Linear" : "opens on GitHub", f, p);
+      case "state": {
+        // The ticket's status in its tracker, coloured by what it means.
+        const c = { progress: p.color("warn"), review: p.color("accent"), done: p.color("good") }[cell.state] || t.muted;
+        return h_flex().gap(6).items_center().min_w(0).child(cell.state === "done" ? Icon("check", 12).text_color(c) : cell.state === "review" ? Icon("review", 12).text_color(c) : Ring(c, 8))
+          .child(Text(cell.text, cell.state === "todo" || cell.state === "backlog" || cell.state === "canceled" ? t.muted : c, TEXT.small));
+      }
       case "name": {
         const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
         return h_flex().gap(7).items_center().min_w(0).child(cell.bold ? m.font_semibold() : m).child(this.marksEl(row, p));
@@ -828,12 +837,11 @@ export default class Kitt extends View {
   // the phone, its dev servers, the stack it holds, a hosted database.
   marksEl(row, p) {
     const icons = { emulator: "emulator", phone: "phone", lease: "lock", hosted: "warning", up: "terminal", partial: "terminal" };
-    const words = { emulator: "emulator", phone: "phone", lease: "stack", hosted: "hosted db" };
-    return h_flex().flex_none().gap(10).items_center().children(row.marks.map((m) => {
+    return h_flex().flex_none().gap(8).items_center().children(row.marks.map((m) => {
       const color = p.color(m.tone);
-      return h_flex().id(`mk-${row.id}-${m.id}`).flex_none().gap(4).items_center().tooltip(m.label)
-        .child(Icon(icons[m.id] || "circle", 12).text_color(color))
-        .child(Text(m.text || words[m.id] || m.id, color, TEXT.meta));
+      // Icons only: the tooltip says what runs.
+      return div().id(`mk-${row.id}-${m.id}`).flex_none().tooltip(m.label)
+        .child(Icon(icons[m.id] || "circle", 13).text_color(color));
     }));
   }
 

@@ -31,7 +31,7 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
     "repos": ["shop"]
   },
   "status": { "text": "… up · 412-checkout", "tone": "warn" },   // "… " first: something runs now
-  // A lane section's columns: icon, ticket (a link), pr (the number, a link), status, marks ("running"), title, proof.
+  // A lane section's columns: icon, ticket (a link; the lane's name without one), state (the ticket's status), pr, status, title, proof, marks (icons).
   "columns": [{ "id": "ticket", "title": "issue", "chars": 9 }],
   // Every registered repo, with lanes or without; under each the repo's open PRs
   // no lane holds (folded); last, your pull requests across GitHub.
@@ -65,7 +65,7 @@ A row:
 }
 ```
 
-Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|none; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
+Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|lane (no ticket: the lane's name); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
 
 The status column is the agent (`agent`), what the row waits for (`status`) and the git counts (`git`), drawn together. kitt decides the order: an agent that asks or is done, a merged or closed PR, conflicts, failing checks, requested changes, a failed proof, then draft, running checks, approval, reviewers, and before a PR: commits, changes, not started.
 

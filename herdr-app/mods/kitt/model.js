@@ -418,12 +418,12 @@ export function statusLine({ busy, local, view, now }) {
 
 /** Pixel widths by column id (0: takes what is left). */
 export const COLUMN_PX = {
-  mark: 14, icon: 18, ticket: 76, name: 200, title: 0, apps: 120, pr: 64, proof: 112, status: 280, marks: 170,
+  mark: 14, icon: 18, ticket: 128, state: 112, name: 200, title: 0, apps: 120, pr: 64, proof: 112, status: 280, marks: 76,
   number: 60, who: 130, ref: 200, role: 84, branch: 240,
 };
 
 /** Which columns go first as the board narrows; STATUS then shrinks, never SUMMARY below its minimum. */
-export const DROP_ORDER = ["apps", "branch", "who", "role", "proof"];
+export const DROP_ORDER = ["apps", "branch", "who", "role", "proof", "state"];
 
 const TITLE_MIN = 140;
 const STATUS_MIN = 150;

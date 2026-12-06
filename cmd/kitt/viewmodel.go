@@ -230,6 +230,8 @@ type laneIn struct {
 	Chosen   int
 	Usual    string
 	Blocked  *Lease
+	// Ticket is the ticket's status in its tracker, nil when unknown.
+	Ticket *ticketState
 }
 
 type viewIn struct {
@@ -239,6 +241,8 @@ type viewIn struct {
 	// one's issues live (github when unset).
 	Repos    []string
 	Trackers map[string]string
+	// NoStatus are the repos that leave out the ticket status column.
+	NoStatus map[string]bool
 	// Mine are your open pull requests no lane holds, Me your GitHub login.
 	Mine []minePR
 	Me   string
@@ -256,14 +260,14 @@ type viewIn struct {
 
 // --- building it ----------------------------------------------------------------
 
-// The lane columns: its icon and ticket (a link), its PR (the number, a
-// link), what it waits for, what runs of it (its dev servers by app, the
-// emulator, the phone, the stack: the CLI dashboard's marks), the ticket's
-// title taking the rest of the line, and its proof last. The lane's name (its
-// branch, mostly) is in its menu.
+// The lane columns: its icon and ticket (a link; the lane's name when it has
+// no ticket), the ticket's status in its tracker, its PR (the number, a
+// link), what it waits for, the ticket's title taking the rest of the line,
+// its proof, and last the marks as icons (dev servers, emulator, phone,
+// stack), as the CLI dashboard ends its rows.
 var laneColumns = []Column{
-	{"icon", "", 2}, {"ticket", "issue", 9}, {"pr", "pr", 7}, {"status", "status", 30},
-	{"marks", "running", 14}, {"title", "summary", 0}, {"proof", "proof", 12},
+	{"icon", "", 2}, {"ticket", "issue", 16}, {"state", "ticket", 12}, {"pr", "pr", 7}, {"status", "status", 30},
+	{"title", "summary", 0}, {"proof", "proof", 12}, {"marks", "", 8},
 }
 
 // A repo's open pull requests, and your pull requests across GitHub: their
@@ -276,16 +280,21 @@ var mineColumns = []Column{
 	{"icon", "", 2}, {"ref", "pr", 22}, {"title", "title", 0}, {"role", "you", 10}, {"status", "status", 30},
 }
 
-// trackerColumns are the lane columns of a repo whose tickets are on Linear.
-func trackerColumns(tracker string) []Column {
-	if tracker != "linear" {
+// trackerColumns are a repo's lane columns: the ticket column says where its
+// tickets are, and the status column is there when the repo shows it.
+func trackerColumns(tracker string, status bool) []Column {
+	if tracker != "linear" && status {
 		return nil
 	}
-	cols := slices.Clone(laneColumns)
-	for i := range cols {
-		if cols[i].ID == "ticket" {
-			cols[i].Title = "linear"
+	var cols []Column
+	for _, c := range laneColumns {
+		switch {
+		case c.ID == "state" && !status:
+			continue
+		case c.ID == "ticket" && tracker == "linear":
+			c.Title = "linear"
 		}
+		cols = append(cols, c)
 	}
 	return cols
 }
@@ -322,7 +331,8 @@ func buildView(in viewIn) View {
 			return sec
 		}
 		tracker := cmp.Or(in.Trackers[name], "github")
-		sec := &Section{ID: id, Kind: "repo", Title: name, Tracker: tracker, Columns: trackerColumns(tracker), Rows: []Row{}}
+		_, hidden := in.NoStatus[name]
+		sec := &Section{ID: id, Kind: "repo", Title: name, Tracker: tracker, Columns: trackerColumns(tracker, !hidden), Rows: []Row{}}
 		sections[id] = sec
 		order = append(order, id)
 		return sec
@@ -454,6 +464,7 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	}
 	r.Cells["mark"] = agentMark(row.Agent)
 	r.Cells["ticket"] = ticketCell(row, tracker)
+	r.Cells["state"] = ticketStateCell(lane.Ticket)
 	r.Cells["name"] = Cell{Text: row.Name, Tone: toneFg, Bold: true}
 	r.Cells["title"] = Cell{Text: laneSummary(row), Tone: toneDim}
 	r.Cells["apps"] = Cell{Text: strings.Join(row.Touched, " · "), Tone: toneCyan}
@@ -502,7 +513,18 @@ func ticketCell(row LaneView, tracker string) Cell {
 	case st.Review > 0:
 		return Cell{Text: fmt.Sprintf("#%d", st.Review), Tone: toneDim, State: "pr"}
 	}
-	return Cell{Text: "", Tone: toneDim, State: "none"}
+	// No ticket (the main checkout, a lane for a PR or a name): the lane's
+	// name, cut short, says which it is.
+	return Cell{Text: shorten(row.Name, 16), Tone: toneFg, State: "lane"}
+}
+
+// shorten cuts s to n runes, ending in ….
+func shorten(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }
 
 // laneSummary is what the lane is about, its number in the ticket column.
@@ -520,7 +542,7 @@ func laneSummary(row LaneView) string {
 	case row.PR != nil:
 		return row.PR.Title
 	case row.IsMain:
-		return row.Branch + " · the main checkout"
+		return "the main checkout"
 	}
 	return row.Branch
 }
