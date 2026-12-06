@@ -587,6 +587,9 @@ export default class Kitt extends View {
       });
       if (v.ready && !e.ids.length && !v.sections.some((s) => s.note)) body = [this.emptyState(v, f, p)];
     }
+    // A line keeps its height: shrunk to fit, the lines would only spill out
+    // of the area, which then has nothing to scroll (and ↓ goes off screen).
+    body = body.map((el) => (el && typeof el.flex_none === "function" ? el.flex_none() : el));
     return v_flex().id("root").track_focus(this.handle).size_full().min_h(0).overflow_hidden()
       .bg(p.base).text_color(t.foreground).text_size(TEXT.row)
       .on_size_change((size, cx) => { this.size = size; cx.notify(); })
@@ -594,10 +597,9 @@ export default class Kitt extends View {
       .on_mouse_down_out((e, cx) => this.pressOutside(e, cx))
       .on_key_down((e, cx) => this.boardKeyDown(e, cx))
       .child(this.boardHeader(v, widthPx, f, p))
-      .child(div().flex_1().min_h(0).relative()
-        .child(v_flex().id("board-lines").absolute().inset_0().overflow_y_scrollbar().track_scroll(this.scroll)
-          .on_size_change((_s, cx) => { this.scrollTo = this.selected; cx.notify(); })
-          .px(12).pt(6).pb(12).children(body)))
+      .child(v_flex().id("board-lines").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scroll)
+        .on_size_change((_s, cx) => { this.scrollTo = this.selected; cx.notify(); })
+        .px(12).pt(6).pb(12).children(body))
       .child(this.boardFooter(v, widthPx, f, p));
   }
 
