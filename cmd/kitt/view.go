@@ -269,6 +269,12 @@ func views(withPRs bool) []LaneView {
 			if view.Branch != "" && view.Branch != cfg.Base {
 				view.PR = prs[view.Branch]
 			}
+			// The review lane holds its PR detached: the branch it noted finds it.
+			if st := view.State; view.PR == nil && st != nil && st.ReviewLane && st.Review > 0 && st.Branch != "" {
+				if pr := prs[st.Branch]; pr != nil && pr.Number == st.Review {
+					view.PR = pr
+				}
+			}
 			view.InEmulator = state.Emulator != nil && state.Emulator.Lane == view.key()
 			view.OnPhone = state.Device != nil && state.Device.Lane == view.key()
 			if leased && lease.Lane == view.key() {

@@ -470,7 +470,7 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	r.Cells["apps"] = Cell{Text: strings.Join(row.Touched, " · "), Tone: toneCyan}
 	r.Cells["agent"] = agentWord(row.Agent)
 	r.Cells["git"] = gitWord(row)
-	r.Cells["pr"] = prWord(row.PR)
+	r.Cells["pr"] = prWord(lanePR(row))
 	r.Cells["proof"] = proofWord(row)
 	r.Cells["status"] = laneStatus(row)
 	r.Attention = r.Cells["status"].State == "me"
@@ -490,7 +490,7 @@ func laneIcon(row LaneView) Cell {
 	case row.IsMain:
 		return Cell{Text: "the main checkout", Tone: toneCyan, State: "main"}
 	case st != nil && (st.ReviewLane || st.Review > 0):
-		return Cell{Text: "a review lane", Tone: toneAccent, State: "review"}
+		return Cell{Text: "the repo's review lane: kitt review checks other pull requests out in it, to look at them", Tone: toneAccent, State: "review"}
 	case st != nil && st.Ticket != "" && st.Issue == 0:
 		return Cell{Text: "a Linear ticket", Tone: toneMagenta, State: "linear"}
 	case st != nil && st.Issue > 0:
@@ -510,8 +510,6 @@ func ticketCell(row LaneView, tracker string) Cell {
 		return Cell{Text: st.Ticket, Tone: toneFg, State: "linear"}
 	case st.Issue > 0:
 		return Cell{Text: fmt.Sprintf("#%d", st.Issue), Tone: toneFg, State: "github"}
-	case st.Review > 0:
-		return Cell{Text: fmt.Sprintf("#%d", st.Review), Tone: toneDim, State: "pr"}
 	}
 	// No ticket (the main checkout, a lane for a PR or a name): the lane's
 	// name, cut short, says which it is.
@@ -525,6 +523,15 @@ func shorten(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+// lanePR is the lane's pull request: its branch's, or the one the review
+// lane has checked out (a PR, not a ticket: it goes in the PR column).
+func lanePR(row LaneView) *PR {
+	if row.PR == nil && row.State != nil && row.State.ReviewLane && row.State.Review > 0 {
+		return &PR{Number: row.State.Review, State: "OPEN"}
+	}
+	return row.PR
 }
 
 // laneSummary is what the lane is about, its number in the ticket column.
@@ -705,7 +712,7 @@ func laneActions(lane laneIn) []Action {
 		list = append(list, issue)
 	}
 	// The PR column's number is a link: this is what it runs.
-	if pr := row.PR; pr != nil {
+	if pr := lanePR(row); pr != nil {
 		list = append(list, on("github", "", "PR on GitHub", fmt.Sprintf("open #%d in the browser", pr.Number),
 			"open", "--pr", fmt.Sprint(pr.Number), "--repo", row.Repo))
 	}

@@ -34,7 +34,7 @@ func laneStatus(row LaneView) Cell {
 	case row.Install == "installing":
 		return waitFor("installing")
 	case row.State != nil && row.State.ReviewLane && row.State.Review > 0:
-		return waitFor(fmt.Sprintf("reviewing #%d", row.State.Review))
+		return waitFor("reviewing")
 	case row.State != nil && row.State.ReviewLane:
 		return waitFor("free · v on a pull request reviews it")
 	}

@@ -24,7 +24,7 @@ func TestLaneStatus(t *testing.T) {
 		{"merged before not installed", lane(func(v *LaneView) { v.Install = "missing"; v.PR = &PR{State: "MERGED"} }), "merged", "merged"},
 		{"a working agent says it all", lane(func(v *LaneView) { v.Agent = "working"; v.PR = open(func(p *PR) { p.Conflicts = true }) }), "", ""},
 		{"not installed: the proof column says it", lane(func(v *LaneView) { v.Install = "missing" }), "not started", "wait"},
-		{"a review lane", lane(func(v *LaneView) { v.State = &LaneState{ReviewLane: true, Review: 514} }), "reviewing #514", "wait"},
+		{"a review lane", lane(func(v *LaneView) { v.State = &LaneState{ReviewLane: true, Review: 514} }), "reviewing", "wait"},
 		{"conflicts", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Conflicts = true; p.Checks = "fail" }) }), "conflicts · rebase it", "me"},
 		{"failing checks", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Checks = "fail" }) }), "checks fail", "me"},
 		{"changes requested", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Review = "CHANGES_REQUESTED" }) }), "changes requested", "me"},
@@ -87,5 +87,29 @@ func TestSharedAppsMarkNoLane(t *testing.T) {
 	row.Down = nil
 	if marks := laneMarks(row); len(marks) != 1 || marks[0].ID != "up" {
 		t.Errorf("its own app up: %+v", marks)
+	}
+}
+
+// The review lane's PR is a PR, not a ticket: its name in the ticket column,
+// the PR in the PR column, as a link.
+func TestReviewLaneShowsItsPRAsAPR(t *testing.T) {
+	row := LaneView{Lane: Lane{Repo: "shop", Name: "review", Managed: true}}
+	row.State = &LaneState{ReviewLane: true, Review: 514, Title: "#514 Faster Metro"}
+	r := laneRow(laneIn{View: row}, nil, "github")
+	if c := r.Cells["ticket"]; c.Text != "review" || c.State != "lane" {
+		t.Errorf("ticket: %+v", c)
+	}
+	if c := r.Cells["pr"]; c.Text != "#514" {
+		t.Errorf("pr: %+v", c)
+	}
+	if c := r.Cells["title"]; c.Text != "Faster Metro" {
+		t.Errorf("title: %+v", c)
+	}
+	found := false
+	for _, a := range r.Actions {
+		found = found || a.ID == "github"
+	}
+	if !found {
+		t.Error("the PR number is a link")
 	}
 }
