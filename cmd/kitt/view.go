@@ -207,6 +207,11 @@ func views(withPRs bool) []LaneView {
 		open := herdrWorkspaceOf(repo.Path)
 		if hasHerdr() {
 			noteOpen(openChanges(lanes, open, repo.Path))
+			if main := orphaned(lanes, open); main != nil {
+				if ws, err := herdrOpen(*main, false); err == nil {
+					open[main.key()] = ws
+				}
+			}
 		}
 		var prs map[string]*PR
 		if withPRs {
