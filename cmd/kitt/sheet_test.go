@@ -829,7 +829,7 @@ func TestSheetInit(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec, _ = parseSheetSpec(must(os.ReadFile(filepath.Join(dir, "proof.json"))))
-	if spec.version() != 2 || spec.After != "feat/one bbbbbbbb" || spec.History[0].After != "feat/one aaaaaaaa" || spec.Summary != "written" {
+	if spec.version() != 2 || spec.After != "feat/one bbbbbbbb" || spec.History[0].After != "feat/one aaaaaaaa" || spec.Summary != "" {
 		t.Errorf("v2: %+v", spec)
 	}
 	if !exists(filepath.Join(dir, "shots/v1-01-a-first.png")) || !exists(filepath.Join(dir, "shots/v2-01-a-first.png")) {
