@@ -769,28 +769,34 @@ export default class Kitt extends View {
         const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
         return h_flex().gap(7).items_center().min_w(0).child(cell.bold ? m.font_semibold() : m).child(this.marksEl(row, p));
       }
-      case "number": case "ref": {
-        const m = Mono(cell.text, t.foreground, f, TEXT.mono);
-        return cell.bold ? m.font_semibold() : m;
-      }
+      case "number": case "ref": return this.prLink(row, cell.text, "", f, p);
       case "who": return h_flex().gap(5).items_center().min_w(0).child(Icon("person", 12).text_color(t.muted)).child(Text(cell.text, t.muted, TEXT.small));
       case "role": return Text(cell.text, cell.state === "author" ? t.muted : color, TEXT.small);
       case "title": return Text(cell.text, row.kind === "pr" || row.kind === "mine" ? t.foreground : t.muted, TEXT.row);
       case "branch": return Mono(cell.text, t.muted, f, TEXT.meta);
       case "apps": return Text(cell.text, color, TEXT.meta);
-      case "pr": {
-        const parts = M.prParts(cell.text);
-        const icon = { merged: "merged", fail: "x", conflicts: "warning", changes: "warning", pass: "check", approved: "check", draft: "draft", closed: "x", running: "spinner" }[cell.state] || "pr";
-        return h_flex().gap(6).items_center().min_w(0)
-          .when(Boolean(parts.ref) && row.kind === "lane", (e) => e.child(Mono(parts.ref, t.muted, f, TEXT.meta)))
-          .child(Pill(parts.label || plain, color, { h: 20, size: TEXT.meta, icon, spin: cell.state === "running", alpha: cell.state === "merged" ? "4d" : undefined }));
-      }
+      case "pr": return this.prLink(row, cell.text, cell.state, f, p);
       case "proof": {
         const icon = /pass/.test(cell.state) ? "check" : /fail|missing/.test(cell.state) ? "x" : cell.state === "running" || cell.state === "installing" ? "spinner" : "circle";
         return Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" });
       }
       default: return Text(cell.text, color, TEXT.meta);
     }
+  }
+
+  // A PR's number: a link that opens it on GitHub (the row's github action).
+  prLink(row, text, state, f, p) {
+    const t = p.t, accent = p.color("accent");
+    const gh = row.actions.find((a) => a.id === "github");
+    const m = Mono(text, accent, f, TEXT.mono).font_medium();
+    if (!gh) return m;
+    const tip = { merged: "merged", closed: "closed", draft: "a draft" }[state];
+    return div().id(`pr-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
+      .hover((st) => st.bg(tint(accent, "26")))
+      .tooltip(`${tip ? `${tip} · ` : ""}opens on GitHub`)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.runAction(cx, row, gh); cx.notify(); })
+      .child(m);
   }
 
   // STATUS, as guss draws it: the agent's state, then what the row waits for
@@ -804,11 +810,15 @@ export default class Kitt extends View {
       else if (a.state === "done") parts.push(h_flex().flex_none().gap(5).items_center().child(Dot(p.color("good"), 7)).child(Text(a.label, p.color("good"), TEXT.small)));
       else if (a.state === "working") parts.push(h_flex().flex_none().gap(5).items_center().child(Spinner(p.color("warn"), 11)).child(Text(a.label, p.color("warn"), TEXT.small)));
     }
-    if (s.wait) {
+    if (s.wait && (s.wait.state === "merged" || s.wait.state === "closed")) {
+      const merged = s.wait.state === "merged";
+      parts.push(Pill(s.wait.text, merged ? p.color("magenta") : t.muted, { icon: merged ? "merged" : "x", fixed: true, h: 20, size: TEXT.meta, alpha: merged ? "4d" : "33" }));
+    } else if (s.wait) {
       const color = s.wait.state === "me" || s.wait.state === "ready" || s.wait.state === "done" ? p.color(s.wait.tone) : t.muted;
       parts.push(div().min_w(0).overflow_hidden().child(Text(s.wait.text, color, TEXT.small).when(s.wait.state === "me", (e) => e.font_medium())));
     }
     if (s.git) parts.push(div().flex_none().px(5).h(18).flex().items_center().rounded(4).bg(tint(t.muted, "26")).child(Mono(s.git.text, p.color(s.git.tone), f, TEXT.meta)));
+    if (row.marks.length) parts.push(this.marksEl(row, p));
     if (!parts.length) return div();
     return h_flex().gap(7).items_center().min_w(0).overflow_hidden().children(parts);
   }

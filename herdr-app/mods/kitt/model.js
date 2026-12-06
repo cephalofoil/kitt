@@ -418,12 +418,12 @@ export function statusLine({ busy, local, view, now }) {
 
 /** Pixel widths by column id (0: takes what is left). */
 export const COLUMN_PX = {
-  mark: 14, icon: 18, ticket: 76, name: 200, title: 0, apps: 120, pr: 156, proof: 112, status: 270,
+  mark: 14, icon: 18, ticket: 76, name: 200, title: 0, apps: 120, pr: 64, proof: 112, status: 300,
   number: 60, who: 130, ref: 200, role: 84, branch: 240,
 };
 
 /** Which columns go first as the board narrows; STATUS then shrinks, never SUMMARY below its minimum. */
-export const DROP_ORDER = ["apps", "branch", "who", "role", "proof", "icon"];
+export const DROP_ORDER = ["apps", "branch", "who", "role", "proof"];
 
 const TITLE_MIN = 140;
 const STATUS_MIN = 150;
@@ -593,17 +593,20 @@ export function darken(c, amount) {
 }
 
 /** A tone of the view as a theme colour: bright ANSI on dark themes, normal on light ones. */
+/**
+ * The status colours: clear ones, the same in every theme (a theme's ANSI
+ * colours are often muted), one set for dark and one for light themes. Merged
+ * is purple, as GitHub has it.
+ */
+export const VIVID = {
+  dark: { good: "#3fb950", bad: "#f85149", warn: "#e3b341", accent: "#58a6ff", cyan: "#39c5cf", magenta: "#a371f7" },
+  light: { good: "#1a7f37", bad: "#cf222e", warn: "#9a6700", accent: "#0969da", cyan: "#1b7c83", magenta: "#8250df" },
+};
+
 export function toneColor(tone, t, dark) {
-  const a = (bright, normal) => (dark ? (t[`ansi${bright}`] || t[`ansi${normal}`]) : (t[`ansi${normal}`] || t[`ansi${bright}`]));
   switch (tone) {
-    case "dim": return t.muted || t.dim;
-    case "muted": return t.muted || t.dim;
-    case "accent": return a(12, 4) || t.accent;
-    case "good": return (dark ? null : t.done) || a(10, 2) || t.done;
-    case "warn": return (dark ? null : t.working) || a(11, 3) || t.working;
-    case "bad": return (dark ? null : t.blocked) || a(9, 1) || t.blocked;
-    case "cyan": return a(14, 6) || t.accent;
-    case "magenta": return a(13, 5) || t.accent;
+    case "dim": case "muted": return t.muted || t.dim;
+    case "good": case "bad": case "warn": case "accent": case "cyan": case "magenta": return VIVID[dark ? "dark" : "light"][tone];
     default: return t.foreground;
   }
 }

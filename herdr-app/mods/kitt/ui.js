@@ -41,7 +41,7 @@ export const Mono = (text, color, f, size = TEXT.mono) => div().min_w(0).truncat
 
 /** A pill: tinted fill in its colour; opts.fixed keeps it whole, else it shrinks with an ellipsis. */
 export function Pill(text, color, opts = {}) {
-  const fill = M.withAlpha(color, opts.alpha || "2e");
+  const fill = M.withAlpha(color, opts.alpha || "38");
   let el = h_flex().h(opts.h || 22).px(opts.px === undefined ? 7 : opts.px).gap(5).items_center().rounded(6)
     .text_size(opts.size || TEXT.meta).text_color(color);
   el = opts.fixed ? el.flex_none() : el.flex_shrink(1).min_w(0);

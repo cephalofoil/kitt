@@ -153,7 +153,7 @@ func TestViewRowsAndActions(t *testing.T) {
 	if c := eng.Cells["status"]; c.State != "ready" || c.Text != "no pull request yet" {
 		t.Errorf("commits without a PR: %+v", c)
 	}
-	if c := rows["lane:shop/409-cart"].Cells["status"]; c.State != "done" || !strings.Contains(c.Text, "merged") {
+	if c := rows["lane:shop/409-cart"].Cells["status"]; c.State != "merged" || c.Text != "merged" {
 		t.Errorf("a merged lane is done: %+v", c)
 	}
 	if c := blocked.Cells["status"]; c.State != "me" || c.Text != "answer the agent" {
@@ -165,7 +165,7 @@ func TestViewRowsAndActions(t *testing.T) {
 	for _, s := range v.Sections {
 		secs[s.ID] = s
 	}
-	if s := secs["repo:app"]; s.Tracker != "linear" || len(s.Columns) == 0 || s.Columns[2].Title != "linear" {
+	if s := secs["repo:app"]; s.Tracker != "linear" || len(s.Columns) == 0 || s.Columns[1].Title != "linear" {
 		t.Errorf("a Linear repo's ticket column says linear: %+v", s)
 	}
 	if s, ok := secs["repo:docs"]; !ok || s.Empty == "" || len(s.Rows) != 0 {

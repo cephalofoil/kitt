@@ -254,20 +254,22 @@ type viewIn struct {
 // --- building it ----------------------------------------------------------------
 
 // The lane columns, in the order guss has them: what the row is about first
-// (its icon and ticket), the lane and its PR and proof, then what it waits for,
-// and the summary taking the rest of the line.
+// (its icon and ticket), its apps, PR (the number, a link) and proof, then
+// what it waits for, and the summary taking the rest of the line. The lane's
+// name (its branch, mostly) is in its menu: the ticket and summary say more.
 var laneColumns = []Column{
-	{"mark", "", 1}, {"icon", "", 2}, {"ticket", "issue", 9}, {"name", "lane", 24}, {"apps", "apps", 12},
-	{"pr", "pr", 14}, {"proof", "proof", 12}, {"status", "status", 30}, {"title", "summary", 0},
+	{"icon", "", 2}, {"ticket", "issue", 9}, {"apps", "apps", 12},
+	{"pr", "pr", 7}, {"proof", "proof", 12}, {"status", "status", 30}, {"title", "summary", 0},
 }
 
-// A repo's open pull requests, and your pull requests across GitHub.
+// A repo's open pull requests, and your pull requests across GitHub: their
+// state is in STATUS.
 var prColumns = []Column{
-	{"mark", "", 1}, {"icon", "", 2}, {"number", "pr", 7}, {"who", "by", 14}, {"pr", "state", 14}, {"status", "status", 30}, {"title", "title", 0},
+	{"icon", "", 2}, {"number", "pr", 7}, {"who", "by", 14}, {"status", "status", 30}, {"title", "title", 0},
 }
 
 var mineColumns = []Column{
-	{"mark", "", 1}, {"icon", "", 2}, {"ref", "pr", 22}, {"role", "you", 10}, {"pr", "state", 14}, {"status", "status", 30}, {"title", "title", 0},
+	{"icon", "", 2}, {"ref", "pr", 22}, {"role", "you", 10}, {"status", "status", 30}, {"title", "title", 0},
 }
 
 // trackerColumns are the lane columns of a repo whose tickets are on Linear.
@@ -514,7 +516,7 @@ func laneSummary(row LaneView) string {
 	case row.PR != nil:
 		return row.PR.Title
 	case row.IsMain:
-		return "the main checkout"
+		return row.Branch + " · the main checkout"
 	}
 	return row.Branch
 }
@@ -564,33 +566,22 @@ func gitWord(row LaneView) Cell {
 	return cell
 }
 
-// prWord is a PR's number and its one deciding state: "#77 conflicts".
+// prWord is a PR's number, a link to it; State is its state, for a tooltip
+// (what it waits for is in the status column).
 func prWord(pr *PR) Cell {
 	if pr == nil {
 		return Cell{Text: "", Tone: toneDim, State: "none"}
 	}
-	ref := fmt.Sprintf("#%d ", pr.Number)
+	cell := Cell{Text: fmt.Sprintf("#%d", pr.Number), Tone: toneAccent, State: "open"}
 	switch {
 	case pr.State == "MERGED":
-		return Cell{Text: ref + "merged", Tone: toneMagenta, State: "merged"}
+		cell.State = "merged"
 	case pr.State == "CLOSED":
-		return Cell{Text: ref + "closed", Tone: toneDim, State: "closed"}
-	case pr.Conflicts:
-		return Cell{Text: ref + "conflicts", Tone: toneBad, State: "conflicts"}
-	case pr.Checks == "fail":
-		return Cell{Text: ref + "failing", Tone: toneBad, State: "fail"}
-	case pr.Review == "CHANGES_REQUESTED":
-		return Cell{Text: ref + "changes", Tone: toneWarn, State: "changes"}
+		cell.State = "closed"
 	case pr.Draft:
-		return Cell{Text: ref + "draft", Tone: toneDim, State: "draft"}
-	case pr.Checks == "running":
-		return Cell{Text: ref + "running", Tone: toneWarn, State: "running"}
-	case pr.Review == "APPROVED":
-		return Cell{Text: ref + "approved", Tone: toneGood, State: "approved"}
-	case pr.Checks == "pass":
-		return Cell{Text: ref + "passed", Tone: toneGood, State: "pass"}
+		cell.State = "draft"
 	}
-	return Cell{Text: ref + "open", Tone: toneGood, State: "open"}
+	return cell
 }
 
 func proofWord(row LaneView) Cell {
@@ -626,11 +617,15 @@ func proofWord(row LaneView) Cell {
 
 func laneMarks(row LaneView) []Mark {
 	marks := []Mark{}
+	own := func(list []string) []string {
+		return slices.DeleteFunc(slices.Clone(list), func(name string) bool { return slices.Contains(row.Shared, name) })
+	}
+	up, down := own(row.Up), own(row.Down)
 	switch {
-	case len(row.Up) > 0 && len(row.Down) == 0:
-		marks = append(marks, Mark{"up", "▲", toneGood, "dev servers up: " + strings.Join(row.Up, ", ")})
-	case len(row.Up) > 0:
-		marks = append(marks, Mark{"partial", "▲", toneWarn, "up: " + strings.Join(row.Up, ", ") + " · down: " + strings.Join(row.Down, ", ")})
+	case len(up) > 0 && len(down) == 0:
+		marks = append(marks, Mark{"up", "▲", toneGood, "dev servers up: " + strings.Join(up, ", ")})
+	case len(up) > 0:
+		marks = append(marks, Mark{"partial", "▲", toneWarn, "up: " + strings.Join(up, ", ") + " · down: " + strings.Join(down, ", ")})
 	}
 	if row.InEmulator {
 		marks = append(marks, Mark{"emulator", "▣", toneCyan, "in the emulator"})
@@ -669,6 +664,11 @@ func laneActions(lane laneIn) []Action {
 		on("check", "c", "check", "run the repo's checks for the apps the lane touched", "check", target),
 		on("proof", "p", "proof", "open the lane's last proof", "proof", "open", target),
 		on("remove", "x", "remove", "remove the worktree, its servers and its state", "rm", target),
+	}
+	// The PR column's number is a link: this is what it runs.
+	if pr := row.PR; pr != nil {
+		list = append(list, on("github", "", "PR on GitHub", fmt.Sprintf("open #%d in the browser", pr.Number),
+			"open", "--pr", fmt.Sprint(pr.Number), "--repo", row.Repo))
 	}
 	for i := range list {
 		a := &list[i]

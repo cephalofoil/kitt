@@ -9,7 +9,7 @@ import (
 // The status column says what a row waits for, and on whom, as guss's WAITING
 // does. State is "me" when it is on the person (they are counted as waiting
 // for you and drawn in colour), "ready" when the next step is theirs but
-// nothing is wrong, "done" when the work is over, "wait" when it waits on
+// nothing is wrong, "merged" or "closed" when the PR is over, "wait" when it waits on
 // someone or something else, and "" when the agent's state says it all.
 
 func onMe(text string, tone Tone) Cell { return Cell{Text: text, Tone: tone, State: "me"} }
@@ -26,9 +26,9 @@ func laneStatus(row LaneView) Cell {
 	case row.Agent == "done":
 		return onMe("look at its work", toneGood)
 	case pr != nil && pr.State == "MERGED":
-		return Cell{Text: "merged · x removes the lane", Tone: toneMagenta, State: "done"}
+		return Cell{Text: "merged", Tone: toneMagenta, State: "merged"}
 	case pr != nil && pr.State == "CLOSED":
-		return waitFor("pull request closed")
+		return Cell{Text: "PR closed", Tone: toneDim, State: "closed"}
 	case row.Agent == "working":
 		return Cell{Text: "", Tone: toneDim}
 	case row.Install == "installing":
@@ -70,9 +70,9 @@ func prStatus(pr *PR, me string, mine bool) Cell {
 	asked := me != "" && slices.Contains(pr.Reviewers, me)
 	switch {
 	case pr.State == "MERGED":
-		return Cell{Text: "merged", Tone: toneMagenta, State: "done"}
+		return Cell{Text: "merged", Tone: toneMagenta, State: "merged"}
 	case pr.State == "CLOSED":
-		return waitFor("closed")
+		return Cell{Text: "PR closed", Tone: toneDim, State: "closed"}
 	case pr.Conflicts:
 		return problem("conflicts · rebase it", toneBad)
 	case pr.Checks == "fail":

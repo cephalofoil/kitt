@@ -61,6 +61,9 @@ type LaneView struct {
 	Touched []string
 	// Install is "" when the lane's apps are installed, else "installing" or "missing".
 	Install string
+	// Shared are the apps every lane shares (one stack): their being up says
+	// nothing about this lane.
+	Shared []string
 }
 
 type prCache struct {
@@ -238,6 +241,9 @@ func views(withPRs bool) []LaneView {
 				for _, app := range cfg.Apps {
 					if app.Port == 0 || app.Dev == "" {
 						continue
+					}
+					if app.Shared {
+						view.Shared = append(view.Shared, app.Name)
 					}
 					if listening(app.port(view.Slot)) {
 						view.Up = append(view.Up, app.Name)

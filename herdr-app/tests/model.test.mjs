@@ -126,7 +126,7 @@ test("columns: the low-value ones go first as the board narrows", () => {
   const wide = M.fitColumns(v.columns, 1700).map((c) => c.id);
   const narrow = M.fitColumns(v.columns, 760);
   const ids = narrow.map((c) => c.id);
-  assert.deepEqual(wide.slice(0, 4), ["mark", "icon", "ticket", "name"], "the ticket in front");
+  assert.deepEqual(wide.slice(0, 2), ["icon", "ticket"], "the ticket in front, no mark, no lane name");
   assert.equal(wide[wide.length - 1], "title", "the summary last");
   assert.ok(wide.includes("apps") && wide.includes("status"));
   assert.ok(!ids.includes("apps"));
@@ -261,14 +261,15 @@ test("the layout slot: kitt's board beside main", () => {
   assert.equal(M.slotState({ id: "kitt", content: { mod: "other" } }).slot, false);
 });
 
-test("colours: alpha, contrast, tones from the theme", () => {
+test("colours: alpha, contrast, clear status tones, the rest from the theme", () => {
   assert.equal(M.withAlpha("#abc", "40"), "#aabbcc40");
   assert.equal(M.withAlpha("#112233ff", "40"), "#11223340");
   assert.equal(M.withAlpha("red", "40"), null);
   assert.equal(M.readableOn("#000000", ["#111111", "#eeeeee"]), "#eeeeee");
   const t = { foreground: "#fff", muted: "#888", ansi9: "#f55", ansi1: "#a00", done: "#0f0" };
-  assert.equal(M.toneColor("bad", t, true), "#f55");
-  assert.equal(M.toneColor("bad", t, false), "#a00");
+  assert.equal(M.toneColor("bad", t, true), M.VIVID.dark.bad, "not the theme's muted red");
+  assert.equal(M.toneColor("magenta", t, false), "#8250df", "merged is purple");
+  assert.equal(M.toneColor("dim", t, true), "#888");
   assert.equal(M.toneColor("fg", t, true), "#fff");
 });
 

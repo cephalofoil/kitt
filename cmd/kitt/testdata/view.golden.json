@@ -39,11 +39,6 @@
   },
   "columns": [
     {
-      "id": "mark",
-      "title": "",
-      "chars": 1
-    },
-    {
       "id": "icon",
       "title": "",
       "chars": 2
@@ -54,11 +49,6 @@
       "chars": 9
     },
     {
-      "id": "name",
-      "title": "lane",
-      "chars": 24
-    },
-    {
       "id": "apps",
       "title": "apps",
       "chars": 12
@@ -66,7 +56,7 @@
     {
       "id": "pr",
       "title": "pr",
-      "chars": 14
+      "chars": 7
     },
     {
       "id": "proof",
@@ -155,7 +145,7 @@
               "state": "none"
             },
             "title": {
-              "text": "the main checkout",
+              "text": "main · the main checkout",
               "tone": "dim"
             }
           },
@@ -445,9 +435,9 @@
               "bold": true
             },
             "pr": {
-              "text": "#77 failing",
-              "tone": "bad",
-              "state": "fail"
+              "text": "#77",
+              "tone": "accent",
+              "state": "open"
             },
             "proof": {
               "text": "",
@@ -642,6 +632,20 @@
                   "rm",
                   "shop/412-checkout"
                 ]
+              },
+              {
+                "id": "github",
+                "key": "",
+                "label": "PR on GitHub",
+                "detail": "open #77 in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "77",
+                  "--repo",
+                  "shop"
+                ]
               }
             ]
           },
@@ -761,6 +765,20 @@
                 "rm",
                 "shop/412-checkout"
               ]
+            },
+            {
+              "id": "github",
+              "key": "",
+              "label": "PR on GitHub",
+              "detail": "open #77 in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "77",
+                "--repo",
+                "shop"
+              ]
             }
           ]
         },
@@ -798,8 +816,8 @@
               "bold": true
             },
             "pr": {
-              "text": "#78 draft",
-              "tone": "dim",
+              "text": "#78",
+              "tone": "accent",
               "state": "draft"
             },
             "proof": {
@@ -989,6 +1007,20 @@
                   "rm",
                   "shop/415-search"
                 ]
+              },
+              {
+                "id": "github",
+                "key": "",
+                "label": "PR on GitHub",
+                "detail": "open #78 in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "78",
+                  "--repo",
+                  "shop"
+                ]
               }
             ]
           },
@@ -1109,6 +1141,20 @@
                 "rm",
                 "shop/415-search"
               ]
+            },
+            {
+              "id": "github",
+              "key": "",
+              "label": "PR on GitHub",
+              "detail": "open #78 in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "78",
+                "--repo",
+                "shop"
+              ]
             }
           ]
         },
@@ -1146,8 +1192,8 @@
               "bold": true
             },
             "pr": {
-              "text": "#70 merged",
-              "tone": "magenta",
+              "text": "#70",
+              "tone": "accent",
               "state": "merged"
             },
             "proof": {
@@ -1156,9 +1202,9 @@
               "state": "none"
             },
             "status": {
-              "text": "merged · x removes the lane",
+              "text": "merged",
               "tone": "magenta",
-              "state": "done"
+              "state": "merged"
             },
             "ticket": {
               "text": "#409",
@@ -1331,6 +1377,20 @@
                   "rm",
                   "shop/409-cart"
                 ]
+              },
+              {
+                "id": "github",
+                "key": "",
+                "label": "PR on GitHub",
+                "detail": "open #70 in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "70",
+                  "--repo",
+                  "shop"
+                ]
               }
             ]
           },
@@ -1451,6 +1511,20 @@
                 "rm",
                 "shop/409-cart"
               ]
+            },
+            {
+              "id": "github",
+              "key": "",
+              "label": "PR on GitHub",
+              "detail": "open #70 in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "70",
+                "--repo",
+                "shop"
+              ]
             }
           ]
         }
@@ -1466,11 +1540,6 @@
       "folded": true,
       "columns": [
         {
-          "id": "mark",
-          "title": "",
-          "chars": 1
-        },
-        {
           "id": "icon",
           "title": "",
           "chars": 2
@@ -1483,11 +1552,6 @@
         {
           "id": "who",
           "title": "by",
-          "chars": 14
-        },
-        {
-          "id": "pr",
-          "title": "state",
           "chars": 14
         },
         {
@@ -1527,9 +1591,9 @@
               "bold": true
             },
             "pr": {
-              "text": "#80 passed",
-              "tone": "good",
-              "state": "pass"
+              "text": "#80",
+              "tone": "accent",
+              "state": "open"
             },
             "status": {
               "text": "your review is asked",
@@ -1657,11 +1721,6 @@
       "tracker": "linear",
       "columns": [
         {
-          "id": "mark",
-          "title": "",
-          "chars": 1
-        },
-        {
           "id": "icon",
           "title": "",
           "chars": 2
@@ -1672,11 +1731,6 @@
           "chars": 9
         },
         {
-          "id": "name",
-          "title": "lane",
-          "chars": 24
-        },
-        {
           "id": "apps",
           "title": "apps",
           "chars": 12
@@ -1684,7 +1738,7 @@
         {
           "id": "pr",
           "title": "pr",
-          "chars": 14
+          "chars": 7
         },
         {
           "id": "proof",
@@ -2073,11 +2127,6 @@
       ],
       "columns": [
         {
-          "id": "mark",
-          "title": "",
-          "chars": 1
-        },
-        {
           "id": "icon",
           "title": "",
           "chars": 2
@@ -2091,11 +2140,6 @@
           "id": "role",
           "title": "you",
           "chars": 10
-        },
-        {
-          "id": "pr",
-          "title": "state",
-          "chars": 14
         },
         {
           "id": "status",
@@ -2125,9 +2169,9 @@
               "state": "pr"
             },
             "pr": {
-              "text": "#81 conflicts",
-              "tone": "bad",
-              "state": "conflicts"
+              "text": "#81",
+              "tone": "accent",
+              "state": "open"
             },
             "ref": {
               "text": "shop#81",
@@ -2265,8 +2309,8 @@
               "state": "pr"
             },
             "pr": {
-              "text": "#5 open",
-              "tone": "good",
+              "text": "#5",
+              "tone": "accent",
               "state": "open"
             },
             "ref": {
@@ -2354,9 +2398,9 @@
               "state": "pr"
             },
             "pr": {
-              "text": "#9 running",
-              "tone": "warn",
-              "state": "running"
+              "text": "#9",
+              "tone": "accent",
+              "state": "open"
             },
             "ref": {
               "text": "acme/site#9",

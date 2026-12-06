@@ -21,7 +21,7 @@ func TestLaneStatus(t *testing.T) {
 	}{
 		{"an asking agent first", lane(func(v *LaneView) { v.Agent = "blocked"; v.PR = open(func(p *PR) { p.Checks = "fail" }) }), "answer the agent", "me"},
 		{"a finished agent", lane(func(v *LaneView) { v.Agent = "done" }), "look at its work", "me"},
-		{"merged before not installed", lane(func(v *LaneView) { v.Install = "missing"; v.PR = &PR{State: "MERGED"} }), "merged · x removes the lane", "done"},
+		{"merged before not installed", lane(func(v *LaneView) { v.Install = "missing"; v.PR = &PR{State: "MERGED"} }), "merged", "merged"},
 		{"a working agent says it all", lane(func(v *LaneView) { v.Agent = "working"; v.PR = open(func(p *PR) { p.Conflicts = true }) }), "", ""},
 		{"not installed: the proof column says it", lane(func(v *LaneView) { v.Install = "missing" }), "not started", "wait"},
 		{"a review lane", lane(func(v *LaneView) { v.State = &LaneState{ReviewLane: true, Review: 514} }), "reviewing #514", "wait"},
@@ -75,5 +75,17 @@ func TestParseMine(t *testing.T) {
 	}
 	if slugOf("git@github.com:Acme/Shop.git") != "acme/shop" || slugOf("https://github.com/acme/shop") != "acme/shop" || slugOf("https://gitlab.com/a/b") != "" {
 		t.Error("slugOf reads GitHub remotes only")
+	}
+}
+
+func TestSharedAppsMarkNoLane(t *testing.T) {
+	row := LaneView{Up: []string{"supabase"}, Down: []string{"web"}, Shared: []string{"supabase"}}
+	if marks := laneMarks(row); len(marks) != 0 {
+		t.Errorf("only a shared app up: no mark, got %+v", marks)
+	}
+	row.Up = append(row.Up, "web")
+	row.Down = nil
+	if marks := laneMarks(row); len(marks) != 1 || marks[0].ID != "up" {
+		t.Errorf("its own app up: %+v", marks)
 	}
 }
