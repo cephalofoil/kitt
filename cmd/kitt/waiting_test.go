@@ -98,8 +98,8 @@ func TestReviewLaneShowsItsPRAsAPR(t *testing.T) {
 	if c := r.Cells["ticket"]; c.Text != "PR #514" || c.State != "pr" {
 		t.Errorf("no ticket: the PR up front: %+v", c)
 	}
-	if c := r.Cells["pr"]; c.Text != "" {
-		t.Errorf("not twice: %+v", c)
+	if c := r.Cells["pr"]; c.Text != "#514" {
+		t.Errorf("the PR column too: %+v", c)
 	}
 	if c := r.Cells["title"]; c.Text != "Faster Metro" {
 		t.Errorf("title: %+v", c)

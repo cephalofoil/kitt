@@ -471,10 +471,6 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	r.Cells["agent"] = agentWord(row.Agent)
 	r.Cells["git"] = gitWord(row)
 	r.Cells["pr"] = prWord(lanePR(row))
-	if r.Cells["ticket"].State == "pr" {
-		// The PR is up front already.
-		r.Cells["pr"] = Cell{Text: "", Tone: toneDim, State: "none"}
-	}
 	r.Cells["proof"] = proofWord(row)
 	r.Cells["status"] = laneStatus(row)
 	r.Attention = r.Cells["status"].State == "me"
