@@ -22,7 +22,11 @@ const usage = `kitt — lanes for parallel work
         [--apps web,admin]         the apps the lane is about, when not the repo's usual ones
         [--name lane]              the lane's name, where the one from the branch is taken
         [--repo r] [--base ref] [--focus] [--no-setup]
-  kitt pr <number>               check an open pull request out as a lane, to look at it before the merge
+  kitt pr <number>               a pull request's lane: its branch checked out, installed; its lane when it has one
+  kitt review [<number>]         kitt pr, then its servers up and the phone's code; no number lists the PRs' lanes
+        [--rebase] [--check]       into it; installs only when a lockfile changed, Metro reloads from its cache, and the
+        [--no-up] [--no-phone]     phone's address is the same for every PR · on the base first · the checks after
+        [--host ip] [--repo r]     · without starting servers · without the phone's address; no number: what is on it
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
   kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
@@ -34,13 +38,17 @@ const usage = `kitt — lanes for parallel work
   kitt up [lane] [app...] [--hosted]  start the lane's dev servers on its own ports
   kitt down [lane]               stop them
   kitt emu [lane] [--force]      point the emulator at the lane's Metro
-  kitt phone [lane] [--host ip] [--hosted]  a second Metro for a phone on the Wi-Fi, told this machine's address; prints the code to scan
+  kitt phone [lane] [--host ip] [--hosted]  the lane's Metro for a phone on the Wi-Fi (a second one, told this machine's address,
+                                 unless the app has phone = "shared"); prints the code to scan
+  kitt phone use [lane]          send the lane to the phone: one address ([device] port, 8080) the dev client keeps, the app reloads
+  kitt phone status | off        which lane is on the phone and whether it is connected · end the relay
   kitt claim [lane] [--hosted]   take the stack for a test (single mode) and start the lane's servers
         [--reset]                  and reset the database for the lane
         [--wait 10m] [--reason t]  wait for a lane holding it · say what for
   kitt release [lane] [--down]   hand the stack back; --down also stops the servers
   kitt who [--json]              which lane holds each repo's stack, and the emulator
   kitt open [lane] [app]         open the lane's web app in the browser
+  kitt open --pr <n> [--repo r]  open a pull request on GitHub
   kitt env [lane]                the lane's ports
   kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
@@ -75,11 +83,17 @@ const usage = `kitt — lanes for parallel work
         [--home] [--yes]           write into kitt's folder, not the repo · take everything without asking
   kitt detect [path]             print what kitt detects in a repo; registers and writes nothing
   kitt herdr [use app|tui|auto]  which herdr kitt uses and why · set it for good
+  kitt herdr install [--no-layout]  put kitt into the herdr app: its mod, a kitt button beside the tab bar, ctrl-shift-j
+  kitt herdr uninstall           take it out again
   kitt opencode [install|uninstall]  pr-watch and the herdr app's status for opencode: in lanes by themselves, everywhere with install
   kitt doctor                    what kitt needs and whether it is there
   kitt doctor --lane [lane] [--json]  one lane's checks, read-only: setup, database (CLI, Docker, up, owner, migrations,
                                  seed, hosted), env_out files, device, and the repo's [[doctor.check]]; exit 1 on a failure
   kitt logo                      the dashboard's logo in its variants (KITT_LOGO picks one)
+  kitt view                      what the dashboards show, as JSON (the view model, docs/contract.md)
+  kitt serve [--detach|--status|--stop]  keep that view in view.json for the herdr app's mod, as it changes
+  kitt act --action <id> [--row <row>]   run one action a dashboard shows (JSON in docs/contract.md)
+  kitt config get|set|test [--repo r]    the settings: kitt's own and a repo's kitt.toml, as JSON
 
 The emulator is an Android emulator through adb or, on a Mac, a booted iOS simulator;
 kitt picks the one running (Android first). KITT_PLATFORM=android|ios, or platform in
@@ -122,9 +136,10 @@ func main() {
 	commands := map[string]func([]string) error{
 		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
-		"rm": cmdRm, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
+		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
+		"serve": cmdServe, "view": cmdView, "act": cmdAct, "config": cmdConfig,
 	}
 	command, ok := commands[args[0]]
 	if !ok {
@@ -156,7 +171,11 @@ func cmdDoctor(args []string) error {
 		{"git", "worktrees"}, {"gh", "issues and pull requests"}, {"herdr", "the herdr TUI: workspaces and agents"},
 		{"herdr-app", "the herdr app: spaces and agents"}, {"hc", "herdr-core, the herdr app's terminals"},
 	} {
+		// The herdr app's programs are found where it installs them, PATH or not.
 		path, err := exec.LookPath(tool.name)
+		if found := toolPath(tool.name); found != "" {
+			path, err = found, nil
+		}
 		line(err == nil, tool.name, tool.why+"  "+path)
 	}
 	// opencode is a lane agent to choose, not a need: only said when it is there.

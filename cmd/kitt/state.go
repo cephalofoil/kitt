@@ -15,6 +15,31 @@ type State struct {
 	DBOwner map[string]DBOwner `json:"db_owner,omitempty"`
 	// DBDump is, per repo, the data dump taken before its first destructive reset.
 	DBDump map[string]string `json:"db_dump,omitempty"`
+	// Device is the phone on the Wi-Fi: the lane it is sent, and whether it is there.
+	Device *DeviceState `json:"device,omitempty"`
+}
+
+// DeviceState is the phone as kitt's relay sees it. The relay listens on Port
+// for the network and passes each connection to Target, the Metro of the lane
+// the phone is sent; Open is how many connections the phone holds through it.
+type DeviceState struct {
+	Repo   string    `json:"repo"`
+	Lane   string    `json:"lane"`
+	Name   string    `json:"name"`
+	Target int       `json:"target"`
+	Port   int       `json:"port"`
+	Host   string    `json:"host"`
+	Link   string    `json:"link,omitempty"`
+	PID    int       `json:"pid,omitempty"`
+	Open   int       `json:"open"`
+	Addr   string    `json:"addr,omitempty"`
+	Seen   time.Time `json:"seen,omitempty"`
+	At     time.Time `json:"at"`
+}
+
+// connected says whether the phone holds a connection through the relay now.
+func (d *DeviceState) connected() bool {
+	return d != nil && d.Open > 0 && processAlive(d.PID)
 }
 
 // DBOwner is the lane the local database was last put right for.
@@ -46,6 +71,16 @@ type LaneState struct {
 	ForkOf     string   `json:"fork_of,omitempty"`
 	ForkBranch string   `json:"fork_branch,omitempty"`
 	Setup      []string `json:"setup,omitempty"`
+	// SetupHash is, by app, a hash of the lockfiles its setup last ran against:
+	// a lockfile changed since (a rebase, another PR on the review lane) runs it again.
+	SetupHash map[string]string `json:"setup_hash,omitempty"`
+	// Review is the pull request the lane was made for (kitt review).
+	// ReviewLane marks the one review lane per repo older kitts kept, which
+	// held every PR in turn; MainConfig a lane that runs on the main
+	// checkout's kitt.toml (a fork's PR), as that lane did.
+	Review     int  `json:"review,omitempty"`
+	ReviewLane bool `json:"review_lane,omitempty"`
+	MainConfig bool `json:"main_config,omitempty"`
 	// Apps are the apps this lane is about; empty means the repo's usual ones.
 	Apps []string `json:"apps,omitempty"`
 	// Phone is the address of this machine the lane's phone Metro was started

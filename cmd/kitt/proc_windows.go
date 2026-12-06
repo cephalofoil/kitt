@@ -14,6 +14,17 @@ func setRawCmdLine(cmd *exec.Cmd, line string) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: line}
 }
 
+// detach starts a process in a hidden console of its own and its own process
+// group, so it outlives the terminal it was started from (kitt serve, the
+// phone's relay). Not DETACHED_PROCESS: a process with no console at all makes
+// Windows open a new console window, a Windows Terminal, for every console
+// program it runs (git, gh, herdr-app), and kitt serve runs them all the time.
+// The children inherit this hidden console instead.
+func detach(cmd *exec.Cmd) {
+	const createNoWindow, newProcessGroup = 0x08000000, 0x00000200
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow | newProcessGroup, HideWindow: true}
+}
+
 // processAlive reports whether a process with this pid is still running.
 func processAlive(pid int) bool {
 	if pid <= 0 {
@@ -50,4 +61,18 @@ func parentOf(pid int) int {
 		}
 	}
 	return 0
+}
+
+// holdLock opens path for this process alone: a second opener (another kitt
+// serve) fails until this one exits, when Windows closes the handle itself.
+func holdLock(path string) (func(), error) {
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := syscall.CreateFile(name, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = syscall.CloseHandle(h) }, nil
 }

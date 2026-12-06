@@ -19,3 +19,9 @@ id_rsa
 id_dsa
 id_ecdsa
 id_ed25519
+
+# What the herdr app writes into a mod folder it loads.
+herdr-app/mods/*/gpui-kit.d.ts
+herdr-app/mods/*/jsconfig.json
+herdr-app/mods/*/*.error
+herdr-app/tests/node_modules/

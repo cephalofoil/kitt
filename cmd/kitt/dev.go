@@ -360,6 +360,10 @@ func upApps(lane Lane, only []string, printOnly, force, hosted bool) (lines, res
 		recordDev(lane, app.Name, DevStart{Pane: pane, Hash: hash, At: time.Now()})
 		lines = append(lines, fmt.Sprintf("%-8s starting on %d", app.Name, port))
 	}
+	// What the lane talks to but does not run its own of: the main checkout's, up as well.
+	if !printOnly && hasHerdr() {
+		lines = append(lines, mainsFor(lane, cfg, running, hosted)...)
+	}
 	if len(lines) == 0 {
 		lines = append(lines, "nothing to start: no app of this repo has a `dev` command")
 	}
@@ -379,7 +383,46 @@ func recordDev(lane Lane, app string, start DevStart) {
 
 // cmdOpen opens a lane's web app in the browser.
 func cmdOpen(args []string) error {
-	rest, _ := flags(args)
+	rest, opts := flags(args)
+	// A lane's ticket: its page as the tracker gave it, or a GitHub issue by number.
+	if url := opts["url"]; url != "" {
+		if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+			return fail("kitt open --url takes a web address, not %q", url)
+		}
+		fmt.Println("opened " + url)
+		return openFile(url)
+	}
+	if number := opts["issue"]; number != "" {
+		repo, err := findRepo(opts["repo"])
+		if err != nil {
+			return err
+		}
+		if _, err := run(repo.Path, "gh", "issue", "view", number, "--web"); err != nil {
+			return err
+		}
+		fmt.Println("opened issue #" + number)
+		return nil
+	}
+	// A pull request opens on GitHub: the UIs never call gh themselves.
+	if number := opts["pr"]; number != "" {
+		// A repo kitt does not know (one of your pull requests elsewhere): by its GitHub name.
+		if slug := opts["gh"]; slug != "" {
+			if _, err := runTimeout("", 30*time.Second, "gh", "pr", "view", number, "--repo", slug, "--web"); err != nil {
+				return err
+			}
+			fmt.Println("opened " + slug + "#" + number)
+			return nil
+		}
+		repo, err := findRepo(opts["repo"])
+		if err != nil {
+			return err
+		}
+		if _, err := run(repo.Path, "gh", "pr", "view", number, "--web"); err != nil {
+			return err
+		}
+		fmt.Println("opened PR #" + number)
+		return nil
+	}
 	laneArg := ""
 	if len(rest) > 0 {
 		laneArg = rest[0]

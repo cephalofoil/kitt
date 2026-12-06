@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,6 +24,17 @@ type PR struct {
 	Author string
 	Bot    bool
 	Cross  bool
+	// Review is GitHub's review decision: APPROVED, CHANGES_REQUESTED,
+	// REVIEW_REQUIRED, or "" when the repo asks for none.
+	Review string
+	// Conflicts is set when the PR does not merge cleanly.
+	Conflicts bool
+	// Reviewers are the people (and teams) asked to review it.
+	Reviewers []string
+	// Repo is the GitHub repo (owner/name) and URL the PR's page: set on PRs
+	// read across repos (your pull requests).
+	Repo string
+	URL  string
 }
 
 // LaneView is a lane with everything read live: its work tree, its agent, its
@@ -41,12 +53,17 @@ type LaneView struct {
 	Up         []string
 	Down       []string
 	InEmulator bool
+	// OnPhone says the phone on the Wi-Fi is sent this lane (kitt phone use).
+	OnPhone bool
 	// Lease is the repo's stack lease when this lane holds it (the single mode).
 	Lease *Lease
 	// Touched are the apps the lane changed files of, against its base branch.
 	Touched []string
 	// Install is "" when the lane's apps are installed, else "installing" or "missing".
 	Install string
+	// Shared are the apps every lane shares (one stack): their being up says
+	// nothing about this lane.
+	Shared []string
 }
 
 type prCache struct {
@@ -75,7 +92,7 @@ func openPRsOf(repoPath string, maxAge time.Duration) []*PR {
 	return open
 }
 
-const prFields = "number,title,state,isDraft,headRefName,headRefOid,statusCheckRollup,author,isCrossRepository"
+const prFields = "number,title,state,isDraft,headRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests"
 
 func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 	prMu.Lock()
@@ -93,6 +110,13 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 		Branch string `json:"headRefName"`
 		Head   string `json:"headRefOid"`
 		Cross  bool   `json:"isCrossRepository"`
+		Review string `json:"reviewDecision"`
+		Merge  string `json:"mergeable"`
+		Asked  []struct {
+			Login string `json:"login"`
+			Name  string `json:"name"`
+			Slug  string `json:"slug"`
+		} `json:"reviewRequests"`
 		Author struct {
 			Login string `json:"login"`
 			IsBot bool   `json:"is_bot"`
@@ -130,7 +154,13 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 			continue
 		}
 		pr := &PR{Number: it.Number, Title: it.Title, State: it.State, Head: it.Head, Draft: it.Draft,
-			Branch: it.Branch, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross}
+			Branch: it.Branch, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross,
+			Review: it.Review, Conflicts: it.Merge == "CONFLICTING"}
+		for _, who := range it.Asked {
+			if name := cmp.Or(who.Login, who.Slug, who.Name); name != "" {
+				pr.Reviewers = append(pr.Reviewers, name)
+			}
+		}
 		for _, check := range it.Rollup {
 			switch {
 			case check.Conclusion == "FAILURE" || check.Conclusion == "TIMED_OUT" || check.Conclusion == "CANCELLED" || check.State == "FAILURE" || check.State == "ERROR":
@@ -212,6 +242,9 @@ func views(withPRs bool) []LaneView {
 					if app.Port == 0 || app.Dev == "" {
 						continue
 					}
+					if app.Shared {
+						view.Shared = append(view.Shared, app.Name)
+					}
 					if listening(app.port(view.Slot)) {
 						view.Up = append(view.Up, app.Name)
 					} else {
@@ -236,7 +269,14 @@ func views(withPRs bool) []LaneView {
 			if view.Branch != "" && view.Branch != cfg.Base {
 				view.PR = prs[view.Branch]
 			}
+			// The review lane holds its PR detached: the branch it noted finds it.
+			if st := view.State; view.PR == nil && st != nil && st.Review > 0 && st.Branch != "" {
+				if pr := prs[st.Branch]; pr != nil && pr.Number == st.Review {
+					view.PR = pr
+				}
+			}
 			view.InEmulator = state.Emulator != nil && state.Emulator.Lane == view.key()
+			view.OnPhone = state.Device != nil && state.Device.Lane == view.key()
 			if leased && lease.Lane == view.key() {
 				held := lease
 				view.Lease = &held
@@ -279,7 +319,7 @@ func cmdLs(args []string) error {
 		type row struct {
 			Repo, Name, Path, Branch, Agent string
 			Slot, Dirty, Ahead, Behind      int
-			Managed, InEmulator             bool
+			Managed, InEmulator, OnPhone    bool
 			// Issue and Ticket say what the lane is for: a GitHub issue, a tracker's ENG-123.
 			Issue  int    `json:",omitempty"`
 			Ticket string `json:",omitempty"`
@@ -306,7 +346,7 @@ func cmdLs(args []string) error {
 		var list []row
 		for _, v := range rows {
 			item := row{Repo: v.Repo, Name: v.Name, Path: v.Path, Branch: v.Branch, Agent: v.Agent, Slot: v.Slot,
-				Dirty: v.Dirty, Ahead: v.Ahead, Behind: v.Behind, Managed: v.Managed, InEmulator: v.InEmulator, PR: v.PR, Lease: v.Lease,
+				Dirty: v.Dirty, Ahead: v.Ahead, Behind: v.Behind, Managed: v.Managed, InEmulator: v.InEmulator, OnPhone: v.OnPhone, PR: v.PR, Lease: v.Lease,
 				Space: v.Workspace, Servers: []server{}, Touched: v.Touched, IsMain: v.IsMain, Install: v.Install}
 			if item.Touched == nil {
 				item.Touched = []string{}
@@ -383,6 +423,9 @@ func plainRow(v LaneView) string {
 	parts = append(parts, fmt.Sprintf("%-10s", proofText(v)))
 	if v.InEmulator {
 		parts = append(parts, "emulator")
+	}
+	if v.OnPhone {
+		parts = append(parts, "phone")
 	}
 	if v.Lease != nil {
 		parts = append(parts, "stack:"+v.Lease.Kind)

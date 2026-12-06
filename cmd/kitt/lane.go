@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -215,7 +218,8 @@ func baseOf(repoPath string) string {
 // it was made for, or with none named, every app that is not lazy.
 func (l Lane) wants(app App) bool {
 	if l.State == nil || len(l.State.Apps) == 0 {
-		return !app.Lazy
+		// An app run per lane only when touched is the main checkout's otherwise (wantedApps adds the touched).
+		return !app.Lazy && (app.Own != "touched" || l.IsMain)
 	}
 	for _, name := range l.State.Apps {
 		// What the lane's app talks to runs along: a shared backend, a database.
@@ -224,6 +228,74 @@ func (l Lane) wants(app App) bool {
 		}
 	}
 	return false
+}
+
+// runsOwn says whether a lane runs its own of an app, rather than the main
+// checkout's: every app, but one with own = "touched" only where the lane
+// changed its files or was made for it.
+func runsOwn(lane Lane, cfg RepoConfig, app App) bool {
+	if app.Own != "touched" || lane.IsMain || app.Shared {
+		return true
+	}
+	if lane.State != nil && contains(lane.State.Apps, app.Name) {
+		return true
+	}
+	return contains(touchedNames(lane, cfg), app.Name)
+}
+
+// touchedNames are the names of the apps a lane touched, kept a few seconds:
+// expanding a config asks for them once per placeholder.
+func touchedNames(lane Lane, cfg RepoConfig) []string {
+	touchedMu.Lock()
+	defer touchedMu.Unlock()
+	if kept, ok := touchedCache[lane.key()]; ok && time.Since(kept.at) < 5*time.Second {
+		return kept.names
+	}
+	var names []string
+	for _, app := range touchedApps(lane, cfg) {
+		names = append(names, app.Name)
+	}
+	touchedCache[lane.key()] = touchedEntry{at: time.Now(), names: names}
+	return names
+}
+
+type touchedEntry struct {
+	at    time.Time
+	names []string
+}
+
+var (
+	touchedMu    sync.Mutex
+	touchedCache = map[string]touchedEntry{}
+)
+
+// mainsFor starts, in the main checkout, the apps a lane uses the main
+// checkout's of, when the lane's apps need them and they are not up.
+func mainsFor(lane Lane, cfg RepoConfig, running []App, hosted bool) []string {
+	if lane.IsMain || len(running) == 0 {
+		return nil
+	}
+	var need []string
+	for _, app := range cfg.Apps {
+		if app.Own == "touched" && app.Dev != "" && !runsOwn(lane, cfg, app) && !listening(app.port(0)) {
+			need = append(need, app.Name)
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	main, err := findLaneAt(RepoRef{Name: lane.Repo, Path: lane.Main}, lane.Main)
+	if err != nil {
+		return []string{"main checkout: " + err.Error()}
+	}
+	lines, _, err := upApps(main, need, false, false, hosted)
+	if err != nil {
+		lines = append(lines, err.Error())
+	}
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i]) + "  (main checkout's, for " + lane.Name + ")"
+	}
+	return lines
 }
 
 // hasExpo says whether the lane runs a phone app, which is what the emulator is for.
@@ -929,67 +1001,131 @@ func runSetup(dir, line, shown string, scrub func(string) string) bool {
 	}
 }
 
-// ensureSetup runs an app's setup lines once per lane, and says whether the
-// app is set up. The main checkout and shared apps are the person's own.
+// ensureSetup runs an app's setup lines once per lane, and again when a
+// lockfile of the app changed since, and says whether the app is set up. The
+// main checkout and shared apps are the person's own.
 func ensureSetup(lane Lane, cfg RepoConfig, app App) bool {
+	ok, _ := ensureSetupRan(lane, cfg, app)
+	return ok
+}
+
+// ensureSetupRan is ensureSetup that also says whether the setup ran just now:
+// a dev server started before it runs on what was installed before.
+func ensureSetupRan(lane Lane, cfg RepoConfig, app App) (ok, ran bool) {
 	if lane.IsMain || app.Shared || len(app.Setup) == 0 || setupDone(lane, app) {
-		return true
+		return true, false
 	}
 	release := acquireSetup(lane)
 	defer release()
 	// Another process may have finished it while this one waited.
 	if setupDone(lane, app) {
-		return true
+		return true, false
+	}
+	if entry := loadState().Lanes[lane.key()]; entry != nil && contains(entry.Setup, app.Name) {
+		fmt.Printf("  setup   %s: its lockfiles changed since the last install\n", app.Name)
 	}
 
 	filled, err := cfg.withDB(lane, app.Setup)
 	if err != nil {
 		fmt.Printf("%s is not installed in %s: %v\n", app.Name, lane.Name, err)
-		return false
+		return false, false
 	}
 	dir := filepath.Join(lane.Path, filepath.FromSlash(app.Dir))
 	for _, line := range app.Setup {
 		if !runSetup(dir, filled.expand(line, app, lane), filled.shown(line, app, lane), filled.scrub) {
 			fmt.Printf("%s is not installed in %s: `kitt setup %s` tries again\n", app.Name, lane.Name, lane.Name)
-			return false
+			return false, true
 		}
 	}
+	hash := lockHash(lane, app)
 	_ = updateState(func(s *State) {
 		if entry := s.Lanes[lane.key()]; entry != nil {
-			entry.Setup = append(entry.Setup, app.Name)
+			if !contains(entry.Setup, app.Name) {
+				entry.Setup = append(entry.Setup, app.Name)
+			}
+			if entry.SetupHash == nil {
+				entry.SetupHash = map[string]string{}
+			}
+			entry.SetupHash[app.Name] = hash
 		}
 	})
-	return true
+	return true, true
 }
 
 func setupDone(lane Lane, app App) bool {
-	if entry := loadState().Lanes[lane.key()]; entry != nil {
-		for _, done := range entry.Setup {
-			if done == app.Name {
-				return true
+	return setupDoneIn(loadState().Lanes[lane.key()], lane, app)
+}
+
+// setupDoneIn says whether an app's setup ran in a lane against the lockfiles
+// it has now. A lane set up before kitt kept the hash counts as stale once,
+// when the app has lockfiles at all.
+func setupDoneIn(entry *LaneState, lane Lane, app App) bool {
+	if entry == nil || !contains(entry.Setup, app.Name) {
+		return false
+	}
+	kept, known := entry.SetupHash[app.Name]
+	now := lockHash(lane, app)
+	if !known {
+		return now == ""
+	}
+	return kept == now
+}
+
+// lockfiles are the files an install follows: a change to one is a change to what gets installed.
+var lockfiles = []string{
+	"package.json", "bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+	"requirements.txt", "requirements-dev.txt", "poetry.lock", "uv.lock", "Pipfile.lock",
+	"go.sum", "Cargo.lock", "Gemfile.lock",
+}
+
+// lockHash is a hash of an app's lockfiles in a lane: those in the app's dir,
+// and the lane root's when the app's dir has none (a workspace's one lockfile).
+// It is "" when there are none.
+func lockHash(lane Lane, app App) string {
+	h := sha256.New()
+	found := 0
+	add := func(dir string) {
+		for _, name := range lockfiles {
+			data, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				continue
 			}
+			found++
+			// Line endings are a checkout's, not a change of what is installed.
+			data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+			fmt.Fprintf(h, "%s %d ", name, len(data))
+			h.Write(data)
+		}
+	}
+	add(filepath.Join(lane.Path, filepath.FromSlash(app.Dir)))
+	if found == 0 && app.Dir != "." && app.Dir != "" {
+		add(lane.Path)
+	}
+	if found == 0 {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+func contains(list []string, value string) bool {
+	for _, item := range list {
+		if item == value {
+			return true
 		}
 	}
 	return false
 }
 
-// missingSetup names the apps a lane runs that are not installed in it.
+// missingSetup names the apps a lane runs that are not installed in it, or
+// were installed against lockfiles that have changed since.
 func missingSetup(lane Lane, cfg RepoConfig) []string {
 	if lane.IsMain || !lane.Managed {
 		return nil
 	}
 	var missing []string
 	for _, app := range cfg.Apps {
-		if lane.wants(app) && !app.Shared && len(app.Setup) > 0 {
-			done := false
-			if lane.State != nil {
-				for _, name := range lane.State.Setup {
-					done = done || name == app.Name
-				}
-			}
-			if !done {
-				missing = append(missing, app.Name)
-			}
+		if lane.wants(app) && !app.Shared && len(app.Setup) > 0 && !setupDoneIn(lane.State, lane, app) {
+			missing = append(missing, app.Name)
 		}
 	}
 	return missing
@@ -1258,127 +1394,6 @@ func cmdDetect(args []string) error {
 	top = filepath.Clean(filepath.FromSlash(top))
 	cfg := loadRepoConfig(top, "")
 	fmt.Printf("# %s\n# source: %s\n\n%s", top, cfg.Source, renderConfig(cfg))
-	return nil
-}
-
-// cmdPr checks an open pull request out as a lane, to look at it before the
-// merge: its branch is fetched only now, into a worktree of its own, with the
-// apps the PR touches as the lane's apps.
-func cmdPr(args []string) error {
-	rest, opts := flags(args, "focus", "no-setup")
-	if len(rest) == 0 || !isNumber(rest[0]) {
-		return fail("usage: kitt pr <number> [--repo r] [--focus]")
-	}
-	repo, err := findRepo(opts["repo"])
-	if err != nil {
-		return err
-	}
-	cfg := loadRepoConfig(repo.Path, "")
-
-	var pr struct {
-		Number int    `json:"number"`
-		Title  string `json:"title"`
-		URL    string `json:"url"`
-		State  string `json:"state"`
-		Branch string `json:"headRefName"`
-		Cross  bool   `json:"isCrossRepository"`
-		Closes []struct {
-			Number int `json:"number"`
-		} `json:"closingIssuesReferences"`
-	}
-	out, err := run(repo.Path, "gh", "pr", "view", rest[0], "--json", "number,title,url,state,headRefName,isCrossRepository,closingIssuesReferences")
-	if err != nil {
-		return fail("PR #%s: %v", rest[0], err)
-	}
-	_ = json.Unmarshal([]byte(out), &pr)
-	if pr.Cross {
-		return fail("PR #%d comes from a fork: check it out with `gh pr checkout %d` in a worktree of your own, then `kitt adopt`", pr.Number, pr.Number)
-	}
-
-	// A branch that already has a lane is that lane.
-	for _, lane := range lanesOf(repo, loadState()) {
-		if lane.Branch == pr.Branch {
-			if !lane.Managed {
-				return fail("%s is checked out at %s, which is not a lane yet: kitt adopt %s", pr.Branch, lane.Path, lane.Path)
-			}
-			fmt.Printf("PR #%d is the lane %s\n", pr.Number, lane.Name)
-			return nil
-		}
-	}
-
-	fmt.Printf("fetching %s\n", pr.Branch)
-	if _, err := runTimeout(repo.Path, 90*time.Second, "git", "fetch", "--quiet", "origin", pr.Branch+":refs/remotes/origin/"+pr.Branch); err != nil {
-		return err
-	}
-	_, _ = runTimeout(repo.Path, 60*time.Second, "git", "fetch", "--quiet", "origin", cfg.Base)
-
-	name := slug(pr.Branch[strings.LastIndex(pr.Branch, "/")+1:], 40)
-	if name == "" {
-		name = "pr-" + rest[0]
-	}
-	path := filepath.Join(cfg.lanesDir(repo.Path), name)
-	if exists(path) {
-		return fail("%s exists already", path)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-
-	if _, err := run(repo.Path, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+pr.Branch); err == nil {
-		if _, err := runTimeout(repo.Path, 90*time.Second, "git", "worktree", "add", path, pr.Branch); err != nil {
-			return err
-		}
-		// A local copy of the branch may be older than the PR: bring it up, or say that it differs.
-		if _, err := run(path, "git", "merge", "--ff-only", "origin/"+pr.Branch); err != nil {
-			fmt.Printf("  note    the local %s differs from the PR and was left as it is\n", pr.Branch)
-		}
-	} else if _, err := runTimeout(repo.Path, 90*time.Second, "git", "worktree", "add", "--track", "-b", pr.Branch, path, "origin/"+pr.Branch); err != nil {
-		return err
-	}
-
-	entry := LaneState{Repo: repo.Name, Name: name, Path: path, Created: time.Now(), Title: pr.Title, URL: pr.URL}
-	if len(pr.Closes) > 0 {
-		entry.Issue = pr.Closes[0].Number
-	}
-	if err := updateState(func(s *State) {
-		entry.Slot = s.freeSlot(repo.Name)
-		s.Lanes[norm(path)] = &entry
-	}); err != nil {
-		return err
-	}
-	lane := Lane{Repo: repo.Name, Main: repo.Path, Path: path, Name: name, Branch: pr.Branch, Slot: entry.Slot, Managed: true, State: &entry}
-	cfg = loadRepoConfig(repo.Path, path)
-
-	// The lane is about what the PR touches.
-	var apps []string
-	for _, app := range touchedApps(lane, cfg) {
-		if app.Dev != "" && !app.Shared {
-			apps = append(apps, app.Name)
-		}
-	}
-	if len(apps) > 0 {
-		entry.Apps = apps
-		_ = updateState(func(s *State) {
-			if kept := s.Lanes[norm(path)]; kept != nil {
-				kept.Apps = apps
-			}
-		})
-	}
-
-	fmt.Printf("lane %s  slot %d  PR #%d  %s\n  %s\n", name, lane.Slot, pr.Number, pr.Branch, path)
-	if len(apps) > 0 {
-		fmt.Printf("  apps    %s\n", strings.Join(apps, ", "))
-	}
-	linkFiles(lane, cfg, os.Stdout)
-	if opts["no-setup"] == "" {
-		setupLane(lane, cfg)
-	}
-	if hasHerdr() {
-		if _, err := herdrOpen(lane, opts["focus"] != ""); err != nil {
-			fmt.Printf("  herdr   %v\n", err)
-		}
-	}
-	fmt.Printf("PR #%d is checked out as %s: enter opens it\n", pr.Number, name)
 	return nil
 }
 

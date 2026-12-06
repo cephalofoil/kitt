@@ -68,20 +68,29 @@ type dash struct {
 
 	// backlog is a repo's open issues, shown in place of the lanes while it is open.
 	backlog backlog
+
+	// device is the phone on the Wi-Fi, when a lane was sent to it; phoneApp says
+	// whether any repo has a phone app, which is when the phone is shown at all.
+	device   *DeviceState
+	phoneApp bool
 }
 
 type (
 	tickMsg time.Time
 	rowsMsg struct {
-		lanes []LaneView
-		prs   []prRow
+		lanes    []LaneView
+		prs      []prRow
+		device   *DeviceState
+		phoneApp bool
 	}
 	doneMsg string
-	// phoneMsg is a lane's phone Metro, started: the link a phone opens, and what may keep it from working.
+	// phoneMsg is a lane sent to the phone: the link the phone opens, whether it is
+	// there already (then it reloads by itself), and what may keep it from working.
 	phoneMsg struct {
-		lane  string
-		link  string
-		notes []string
+		lane      string
+		link      string
+		connected bool
+		notes     []string
 	}
 )
 
@@ -128,7 +137,11 @@ func load() tea.Msg {
 			}
 		}
 	}
-	return rowsMsg{lanes: lanes, prs: prs}
+	phoneApp := false
+	for _, repo := range loadGlobal().Repos {
+		phoneApp = phoneApp || loadRepoConfig(repo.Path, "").expo() != nil
+	}
+	return rowsMsg{lanes: lanes, prs: prs, device: loadState().Device, phoneApp: phoneApp}
 }
 
 func tick() tea.Cmd {
@@ -152,12 +165,13 @@ func self(args ...string) tea.Cmd {
 	}
 }
 
-// phoneFor starts a lane's phone Metro, as its own process like the rest, and
-// brings back the link its last line names.
+// phoneFor sends a lane to the phone, as its own process like the rest, and
+// brings back whether the phone is there (the line before last) and the link
+// it opens (the last).
 func phoneFor(name, target string) tea.Cmd {
 	return func() tea.Msg {
 		exe, _ := os.Executable()
-		out, err := exec.Command(exe, "phone", target, "--link").CombinedOutput()
+		out, err := exec.Command(exe, "phone", "use", target, "--link").CombinedOutput()
 		lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(out), "\r", "")), "\n")
 		last := lines[len(lines)-1]
 		if err != nil {
@@ -167,7 +181,10 @@ func phoneFor(name, target string) tea.Cmd {
 			return doneMsg(last)
 		}
 		msg := phoneMsg{lane: name, link: last}
-		for _, line := range lines[:len(lines)-1] {
+		if len(lines) > 1 {
+			msg.connected = strings.TrimSpace(lines[len(lines)-2]) == "true"
+		}
+		for _, line := range lines[:max(0, len(lines)-2)] {
 			if note, ok := strings.CutPrefix(strings.TrimSpace(line), "note"); ok {
 				msg.notes = append(msg.notes, strings.TrimSpace(note))
 			}
@@ -197,6 +214,7 @@ func (d dash) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case rowsMsg:
 		d.rows, d.prs, d.loaded = msg.lanes, msg.prs, true
+		d.device, d.phoneApp = msg.device, msg.phoneApp
 		if count := len(d.visible()) + len(d.prs); d.cursor >= count {
 			d.cursor = max(0, count-1)
 		}
@@ -220,6 +238,11 @@ func (d dash) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return d, load
 
 	case phoneMsg:
+		if msg.connected {
+			// The phone is there: it reloads on the lane by itself, no code to scan.
+			d.busy, d.note, d.noteAt = "", "phone → "+msg.lane+" (reloading)", time.Now()
+			return d, load
+		}
 		d.busy, d.mode, d.phone = "", "phone", msg
 		return d, load
 
@@ -341,7 +364,7 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !row.Managed {
 			return say(row.Name + " is not a lane yet: press a to adopt it")
 		}
-		d.busy = "phone → " + row.Name + " (starting its Metro)"
+		d.busy = "phone → " + row.Name + " (starting what it runs)"
 		return d, phoneFor(row.Name, target)
 	case "u":
 		return start("starting dev servers of "+row.Name, "up", target)
@@ -709,6 +732,9 @@ func (d dash) View() string {
 	if held != "" {
 		third += dim.Render(" · stack held by ") + yellow.Render(held)
 	}
+	if d.phoneApp {
+		third += dim.Render(" · ") + phoneLine(d.device)
+	}
 	info := []string{first, second, third}
 
 	b.WriteString("\n")
@@ -875,7 +901,7 @@ func (d dash) phoneWindow(width, height int) string {
 	for _, note := range d.phone.notes {
 		b.WriteString(yellow.Render("! "+note) + "\n")
 	}
-	b.WriteString("\n" + dim.Render("the phone is on this machine's network · d stops it with the lane's servers · any key closes"))
+	b.WriteString("\n" + dim.Render("open it once in the dev client: every lane sent with h comes there · any key closes"))
 	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("12")).
 		Padding(1, 3).MaxWidth(max(20, width-2)).Render(b.String())
 }
@@ -883,7 +909,7 @@ func (d dash) phoneWindow(width, height int) string {
 // legend lists every key, wrapped to the pane: a narrow split must not cut one off.
 func legend(width int) string {
 	keys := [][2]string{
-		{"enter", "open lane"}, {"e", "emulator"}, {"h", "phone"}, {"o", "browser"}, {"g", "agent"}, {"i", "install"}, {"u", "up"}, {"d", "down"}, {"c", "check"},
+		{"enter", "open lane"}, {"e", "emulator"}, {"h", "to phone"}, {"o", "browser"}, {"g", "agent"}, {"i", "install"}, {"u", "up"}, {"d", "down"}, {"c", "check"},
 		{"p", "proof"}, {"n", "new"}, {"b", "backlog"}, {"a", "adopt"}, {"x", "remove"}, {"t", "all worktrees"}, {"q", "quit"},
 	}
 	var b strings.Builder
@@ -903,7 +929,7 @@ func legend(width int) string {
 		b.WriteString(accent.Render(key[0]) + " " + dim.Render(key[1]))
 		line += item
 	}
-	b.WriteString("\n  " + green.Render("▲") + dim.Render(" dev servers up · ") + cyan.Render("▣") + dim.Render(" in the emulator") + "\n")
+	b.WriteString("\n  " + green.Render("▲") + dim.Render(" dev servers up · ") + cyan.Render("▣") + dim.Render(" in the emulator · ") + magenta.Render("◆") + dim.Render(" on the phone") + "\n")
 	return b.String()
 }
 
@@ -1015,8 +1041,27 @@ func marks(row LaneView) string {
 	if row.InEmulator {
 		out += cyan.Render("▣")
 	}
+	if row.OnPhone {
+		out += magenta.Render("◆")
+	}
 	if row.Lease != nil && row.Lease.Kind == "hard" {
 		out += yellow.Render("⚿")
 	}
 	return out + hostedMark(row)
+}
+
+// phoneLine is the header's word on the phone: the lane it is sent, and whether it is there.
+func phoneLine(device *DeviceState) string {
+	switch {
+	case device == nil:
+		return dim.Render("phone: h sends a lane")
+	case !relayRunning(device):
+		return dim.Render("phone → ") + yellow.Render(device.Name) + dim.Render(" (relay down: h again)")
+	case device.Open > 0 && device.fromHere():
+		return dim.Render("phone → ") + magenta.Render(device.Name) + yellow.Render(fmt.Sprintf(" only this machine (emulator) connected: open %s:%d on the phone", device.Host, device.Port))
+	case device.Open > 0:
+		return dim.Render("phone → ") + magenta.Render(device.Name) + green.Render(" connected ("+device.Addr+")")
+	default:
+		return dim.Render("phone → ") + magenta.Render(device.Name) + yellow.Render(fmt.Sprintf(" not connected: open %s:%d", device.Host, device.Port))
+	}
 }

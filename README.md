@@ -70,7 +70,7 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `enter` | go into the lane, after a dialog that offers what fits its state: go to it as it is (first, when it is open), a blank Claude or one more beside the one at work, its dev servers started or restarted with its app in the emulator, Claude put on the issue or told what you type |
 | `g` | start the lane's agent (on its issue, if it has one) |
 | `e` | only point the emulator at the lane |
-| `h` | load the lane on a phone on the Wi-Fi: a second Metro told this machine's address, and the code to scan |
+| `h` | send the lane to the phone on the Wi-Fi: one address the dev client keeps, the app reloads on the lane (the header says whether the phone is connected, `◆` marks its lane) |
 | `o` | open the lane's web app in the browser |
 | `i` | install what the lane runs, when a lane shows `no install` (installs run one lane at a time) |
 | `u` / `d` | start / stop the lane's dev servers |
@@ -82,7 +82,7 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `x` | remove a lane that holds nothing unsaved |
 | `t` | show the worktrees that are not lanes |
 
-Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one fetches its branch and checks it out as a lane about the apps it touches; `o` shows it on GitHub. The same from the shell: `kitt pr 380`.
+Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one opens it in a lane of its own (its branch, about the apps it touches), `v` does that with its servers up; `o` shows it on GitHub. The same from the shell: `kitt pr 380`.
 
 Every key is also a command: `kitt focus`, `kitt agent`, `kitt backlog`, `kitt emu`, `kitt phone`, `kitt up`, `kitt check`, `kitt proof open`, `kitt adopt`, `kitt rm`. See `kitt help`.
 
@@ -235,6 +235,10 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
   - iOS (Mac only): a booted simulator through `xcrun simctl`; it shares the Mac's network, so nothing is reversed. Screenshots come from `simctl io screenshot`. `kitt doctor` says whether `axe` or `idb` is installed; without either an agent can open screens only by deep link. Run inside a repo, it picks the device that repo's `[emulator]` asks for.
   - kitt uses whichever is running, an attached Android device first. `platform = "ios"` (or `"android"`) under `[emulator]`, or `KITT_PLATFORM`, picks one; `serial` names an adb device, `simulator` a simulator by name or UDID.
 - **A phone.** A device on the Wi-Fi cannot reach the `localhost` a lane's app is told. `kitt phone` starts a second Metro next to the lane's (8112 beside 8111), with every local address in the app's env replaced by this machine's address on the network, and prints a code the phone's camera opens the dev client with. The lane's own Metro and the emulator are untouched; `kitt down` stops both. `--host` names the address where the machine has several. The replaced values are those kitt passes as the Metro's environment (`env_files`, `[app.env]`, `port_env`); Expo CLI's loader does not overwrite a variable the process already has (read from `@expo/env`'s source, not run), so they win over the lane's `env_out` file in that directory. A `localhost` URL that lives only in a `.env` file kitt does not read is not rewritten for the phone.
+  - **`phone = "shared"`** on the expo app is for an app that turns `localhost` into its Metro's host by itself (from `expo-constants`' `hostUri`): the phone then loads the lane's own Metro, no second one, one bundle for the emulator and the phone.
+  - **The phone as one device: `kitt phone use [lane]`** (the dashboard's `h`). kitt runs a relay on `[device] port` (default 8080) for the network, and the dev client keeps that one address: the relay passes every connection on to the Metro of the lane on the phone. Sending another lane points it there and broadcasts a reload through the Metro the app still talks to (what `r` in Metro's terminal does), so the app comes back on the new lane's bundle; the old connections close a few seconds later. The relay counts the connections the phone holds, which is how `kitt phone status` and the dashboard's header know it is there. `kitt phone off` ends it. The port must be let through the machine's firewall for the private network, like the lanes' backends.
+- **An app run only by the lanes that change it.** `own = "touched"` on an app (an API built into a container) starts it in a lane only when the lane changes its files or was made for it (`kitt new --apps`, `kitt pr`). Every other lane's `{port:api}` is the main checkout's port, and `kitt up` starts the main checkout's when it is down. Five lanes on the app are then one API, not five containers.
+- **A lane per pull request.** `kitt pr <n>` checks a pull request out as a lane of its own: its branch, tracking origin's, so a commit there goes to the PR, about the apps it touches, the issue it closes as its ticket. A PR whose branch has a lane already is that lane. `kitt review <n>` does the same, then starts its servers and shows the phone's code; `--rebase` puts it on its base first, `--check` runs the checks after, and with no number it lists the PRs' lanes. A fork's PR is checked out detached, runs on the main checkout's kitt.toml (a fork's file is not trusted to run commands), and cannot be pushed to. On the board, `enter` on a PR opens its lane and `v` tries it out.
 - **Shared apps.** An app marked `shared` runs once, from the main checkout, for every lane (a database, a backend whose port is fixed).
 - **One stack at a time.** Where a machine cannot run every lane's servers at once, `[stack] mode = "single"` keeps one lane's stack up. See [Single stack](#single-stack).
 
@@ -478,17 +482,15 @@ For scripts and mods nothing asks on stdin: `kitt ls --all --json` (with each la
 
 ### The dashboard in the app
 
-`herdr-app/` holds the dashboard as a view of the app's own: a **kitt** button in the tab bar (or `ctrl-shift-j`) swaps the terminals for the lanes, laid out as `kitt dash` lays them out (the wordmark, one row per lane, the open PRs without a lane, the keys), with the same keys and dialogs. It takes the keyboard as it shows. Picking a tab, `+` or another space goes back to the terminals; going into a lane shows its space.
-
 ```
-cp -r herdr-app/mods/kitt herdr-app/mods/kitt-tabs ~/.config/herdr-app/mods/
-cp herdr-app/layouts/kitt.json ~/.config/herdr-app/layouts/
-herdr-app do layout.switch --name kitt
+kitt herdr install        # once, and again after updating kitt
 ```
 
-and in `~/.config/herdr-app/keys.json`: `"layout:kitt": { "ctrl-shift-j": "kitt-tabs.toggle" }`.
+puts kitt into the herdr app: a **kitt** button left of the tab bar (on a Mac with the sidebar folded, clear of the traffic lights) swaps the terminals for the lanes board and back, `ctrl-shift-j` does the same from anywhere, and the palette has *kitt: lanes*, *kitt: new lane* and *kitt: settings*. The board shows each repo's lanes (agent, git, PR, proof, servers, emulator and phone), the open PRs without a lane, and what needs you (the button counts it, a toast says it); enter opens a row's menu, its keys run directly, `n` starts a lane, `b` picks one from the backlog, `,` opens Settings, which edit the repo's `kitt.toml` (as text: comments stay) and test the setup. Picking a tab or a space goes back to the terminals.
 
-The layout is the app's `main` with its tab block made a stack (`view`: `main` or `kitt-dash`); `kitt-tabs` is the app's tab bar with the kitt button added. Both are clones of the app's own (0.1.16): after an app update that changes them, clone them again and carry the few marked lines over. `herdr-app/mods/kitt/RECIPE.md` is the brief to build it from scratch.
+What it installs, all of it from this binary: the mod in `~/.config/herdr-app/mods/kitt`, and in the layout the app shows two nodes of kitt's own, the button and the board, nothing of the app's copied. The app's own layouts are read-only, so `main` is duplicated as `main-kitt` first (as *Duplicate layout* would) and the window switches to it; a layout of your own is changed in place, with a backup in `.kitt-backup`. `kitt herdr install --no-layout` leaves the layouts alone (then the board opens as a tab), `--dry-run` says what it would do, and `kitt herdr uninstall` takes it all out again.
+
+The board draws what `kitt serve` writes to `view.json` and runs what it offers through `kitt act`; kitt decides, the mod only shows (docs/principles.md, the contract in docs/contract.md). The board starts `kitt serve` when it is not running; `kitt serve --status` and `--stop` say and end it.
 
 ## pr-watch
 

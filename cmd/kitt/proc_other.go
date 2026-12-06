@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -22,6 +23,12 @@ func parentOf(pid int) int {
 
 func setRawCmdLine(cmd *exec.Cmd, line string) {}
 
+// detach starts a process in a session of its own, so it outlives the terminal
+// it was started from (the phone's relay).
+func detach(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
 // processAlive reports whether a process with this pid exists. A process of
 // another user answers EPERM: it exists all the same.
 func processAlive(pid int) bool {
@@ -30,4 +37,18 @@ func processAlive(pid int) bool {
 	}
 	err := syscall.Kill(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// holdLock takes an exclusive lock on path for this process: a second taker
+// (another kitt serve) fails until this one exits, when the lock goes with it.
+func holdLock(path string) (func(), error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
 }

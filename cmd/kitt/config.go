@@ -52,6 +52,9 @@ type RepoConfig struct {
 	// Journeys are the proofs `kitt prove` runs.
 	Journeys []Journey `toml:"journey"`
 	Apps     []App     `toml:"app"`
+	// Device is the phone on the Wi-Fi as one device: [device] port is the one
+	// address the dev client keeps, whichever lane the phone is sent.
+	Device DeviceCfg `toml:"device"`
 
 	// Source says where the config came from: a kitt.toml path, or "detected".
 	Source string `toml:"-"`
@@ -104,6 +107,18 @@ func (s StackCfg) ttl() time.Duration {
 	return 20 * time.Minute
 }
 
+type DeviceCfg struct {
+	// Port is the phone's one address on this machine (default 8080).
+	Port int `toml:"port"`
+}
+
+func (d DeviceCfg) port() int {
+	if d.Port > 0 {
+		return d.Port
+	}
+	return 8080
+}
+
 type ProofCfg struct {
 	Guide  string `toml:"guide"`
 	WaitMs int    `toml:"wait_ms"`
@@ -126,6 +141,16 @@ type App struct {
 	Checks   []string          `toml:"checks"`
 	Scheme   string            `toml:"scheme"`
 	Package  string            `toml:"package"`
+	// Phone is how a phone on the Wi-Fi loads the app. "" (the default): a
+	// Metro of its own, told this machine's address. "shared": the lane's own
+	// Metro, for an app that turns localhost into its Metro's host by itself:
+	// one bundle for the emulator and the phone, and the phone's address stays
+	// the lane's Metro port.
+	Phone string `toml:"phone"`
+	// Own is "touched" for an app a lane runs only when it changes the app's
+	// files: other lanes use the main checkout's, which kitt starts when one
+	// needs it ({port:name} points there). "" (the default): every lane runs its own.
+	Own string `toml:"own"`
 	// EnvOut is a file, in the app's dir, that `up` writes the lane's [app.env]
 	// and port_env values into: for setups that read env files with them
 	// winning over the process environment (Expo CLI's own loader does not, by
@@ -170,6 +195,11 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 
 	// The repo's own file wins; one kept in kitt's home stands in until the repo has it.
 	var candidates []string
+	// A fork's PR (and the old review lane) runs on the repo's own setup: a
+	// fork's kitt.toml is not trusted to run commands.
+	if entry := loadState().Lanes[norm(laneRoot)]; laneRoot != "" && entry != nil && (entry.ReviewLane || entry.MainConfig) {
+		laneRoot = ""
+	}
 	for _, root := range []string{laneRoot, mainRoot} {
 		if root != "" {
 			candidates = append(candidates, filepath.Join(root, "kitt.toml"))
@@ -306,6 +336,10 @@ func (c RepoConfig) expand(text string, app App, lane Lane) string {
 					return match
 				}
 				target = *other
+				// An app the lane does not run its own of is the main checkout's.
+				if !runsOwn(lane, c, target) {
+					return strconv.Itoa(target.port(0))
+				}
 			}
 			return strconv.Itoa(target.port(lane.Slot))
 		case "lane":

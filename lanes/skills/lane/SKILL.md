@@ -36,6 +36,30 @@ kitt down            # stop them
 
 `kitt up` leaves alone whatever already answers on its port. In the single mode it also takes the stack from the lane that had it, unless that lane is in the middle of a test.
 
+An app with `own = "touched"` in kitt.toml (an API in a container) runs in a lane only when the lane changes its files. Every other lane talks to the main checkout's, which `kitt up` starts when it is down: `{port:api}` is then the main checkout's port. A lane that changes the API gets its own, on its own port.
+
+## The phone: one device, like the emulator
+
+The person tests on a real phone on the Wi-Fi. The dev client keeps one address (`[device] port`, default 8080), where kitt's relay listens and passes everything on to the lane that is on the phone.
+
+```bash
+kitt phone use      # send this lane to the phone: starts what it runs, the app reloads on it
+kitt phone status   # which lane is on the phone, and whether the phone is connected
+```
+
+When you finish something the person should look at, say so and offer `kitt phone use` (or the `h` key in the dashboard). Do not send your lane to the phone on your own while it shows another: the person may be looking at it. After the person's feedback, keep working; Metro reloads the phone with your next save.
+
+## A pull request in a lane of its own: kitt pr, kitt review
+
+```bash
+kitt pr 512                # PR 512's lane: its branch checked out and installed (its lane when it has one)
+kitt review 512            # the same, then its servers up and the phone's code
+kitt review 512 --check    # the same, then the checks
+kitt review                # the lanes made for pull requests
+```
+
+A PR's lane is a lane like any other: a commit there goes to the PR when you push. A fork's PR is checked out detached and cannot be pushed to.
+
 ## Check before you report
 
 ```bash
