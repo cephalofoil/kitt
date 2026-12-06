@@ -100,6 +100,7 @@ prints one JSON line `{"v":1, "ok", "message", "tone", "data"}` and exits 1 when
 - A row's action by its id. Answers with data:
   - `{kind: "force", reason}` when `remove` refuses (unsaved work); the same action with `--force` removes it anyway;
   - `{kind: "phone", lane, link, address, connected, notes, qr}` after `phone`: `qr` is the code as rows of `0`/`1`.
+  - `restore` (key `w`, on every lane row) reopens the row's repo in herdr: its own workspace, and under it the lanes that were open. No data.
 
 ## Settings: `kitt config`
 
