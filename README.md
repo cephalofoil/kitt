@@ -279,7 +279,8 @@ tokens  = "packages/design-tokens/colors.json"    # a JSON file the colors may n
 
 [proof.sheet.colors]                              # a hex color, or a dotted path into tokens
 canvas = "dark.background"                        # canvas panel ink secondary tertiary border rim
-accent = "semantic.accent"                        # accent accentInk warning danger
+accent = "semantic.accent"                        # accent accentInk pass warning danger
+pass   = "dark.text"                              # a Pass and a proven check; the accent when left out
 
 [proof.sheet.fonts]                               # font files, relative to the repo
 regular = "apps/mobile/assets/fonts/Satoshi-Regular.otf"

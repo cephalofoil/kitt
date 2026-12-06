@@ -283,6 +283,13 @@ regular = "Sans.otf"
 	if look.Colors["canvas"] != "#0a0b0a" || look.Colors["accent"] != "#c8f560" || look.Colors["danger"] != "#ff0000" || look.Colors["ink"] != sheetThemes["dark"]["ink"] {
 		t.Errorf("colors %v", look.Colors)
 	}
+	if look.Colors["pass"] != "#c8f560" {
+		t.Errorf("pass left out is %q, not the accent", look.Colors["pass"])
+	}
+	cfg.Proof.Sheet.Colors["pass"] = "#e8ecf3"
+	if own, _ := sheetLook(cfg, root); own.Colors["pass"] != "#e8ecf3" || own.Colors["accent"] != "#c8f560" {
+		t.Errorf("pass set: %v", own.Colors)
+	}
 	if look.Subject != "Athlete" || look.Logo || !strings.HasPrefix(look.Fonts.Regular, "file://") || look.Fonts.Bold != "" {
 		t.Errorf("look %+v", look)
 	}

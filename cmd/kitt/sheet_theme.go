@@ -48,7 +48,8 @@ type SheetFontCfg struct {
 }
 
 // sheetColorNames are the colors a sheet is drawn with, in the order they are listed.
-var sheetColorNames = []string{"canvas", "panel", "ink", "secondary", "tertiary", "border", "rim", "accent", "accentInk", "warning", "danger"}
+// pass colors a Pass and a proven check; left out, it is the accent.
+var sheetColorNames = []string{"canvas", "panel", "ink", "secondary", "tertiary", "border", "rim", "accent", "accentInk", "pass", "warning", "danger"}
 
 // sheetThemes are kitt's own looks: the terminal's blue on a dark ground, and the same on paper.
 var sheetThemes = map[string]map[string]string{
@@ -149,6 +150,9 @@ func sheetLook(cfg RepoConfig, root string) (SheetLook, error) {
 			value = found
 		}
 		look.Colors[name] = value
+	}
+	if _, set := c.Colors["pass"]; !set {
+		look.Colors["pass"] = look.Colors["accent"]
 	}
 
 	font := func(key, path string) (string, error) {

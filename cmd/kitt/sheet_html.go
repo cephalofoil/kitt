@@ -383,7 +383,7 @@ body{width:%dpx;padding:%dpx;color:var(--ink);font:400 20px/1.45 %s}
 header{padding-bottom:40px;border-bottom:1px solid var(--border)}
 .top{display:flex;align-items:center;gap:16px;color:var(--secondary);font:500 17px %s}
 .verdict{border:1px solid var(--rim);padding:2px 12px;color:var(--ink)}
-.verdict-pass{color:var(--accent);border-color:var(--accent)}
+.verdict-pass{color:var(--pass);border-color:var(--pass)}
 .verdict-partial{color:var(--warning);border-color:var(--warning)}
 .verdict-fail{color:var(--danger);border-color:var(--danger)}
 h1{font:700 48px/1.15 %s;margin:16px 0 12px;max-width:1100px}
@@ -437,10 +437,10 @@ td.result,td.nowrap{white-space:nowrap}
 td.ac,td.result{width:1%%}
 .history tr:not(.current) td{color:var(--secondary)}
 .history-earlier{color:var(--tertiary);font-size:17px;margin-top:12px}
-.verdict-text-pass{color:var(--accent)}
+.verdict-text-pass{color:var(--pass)}
 .verdict-text-partial{color:var(--warning)!important}
 .verdict-text-fail{color:var(--danger)!important}
-.result-proven{color:var(--accent)}
+.result-proven{color:var(--pass)}
 .result-not-proven{color:var(--danger)}
 .result-not-visible{color:var(--tertiary)}
 footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--border);color:var(--tertiary);font:400 15px %s;display:flex;align-items:center;justify-content:space-between;gap:24px}
