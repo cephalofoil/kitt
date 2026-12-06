@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { countBoxes, headline, parseChecks, parseLog } from '../hooks/parse'
+import { countBoxes, headline, parseChecks, parseLog } from '../core/parse'
 
 const RUN = 'https://github.com/o/r/actions/runs/11/job/'
 const ROLLUP = [

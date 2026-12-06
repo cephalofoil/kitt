@@ -54,8 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        # The test of shared/ compares it with ../../pr-watch: the whole repo is checked out.
-        working-directory: opencode/pr-watch
+        working-directory: pr-watch/opencode
     steps:
       - uses: actions/checkout@v4
 
