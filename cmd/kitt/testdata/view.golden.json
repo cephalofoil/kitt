@@ -1735,27 +1735,29 @@
               {
                 "id": "checkout",
                 "key": "enter",
-                "label": "check it out as a lane",
-                "detail": "fetch its branch into a lane about the apps it touches",
+                "label": "open it in a lane",
+                "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
                 "enabled": true,
                 "args": [
                   "pr",
                   "80",
                   "--repo",
-                  "shop"
+                  "shop",
+                  "--focus"
                 ]
               },
               {
                 "id": "review",
                 "key": "v",
-                "label": "review it",
-                "detail": "check it out in the repo's review lane, its servers running",
+                "label": "try it out",
+                "detail": "its lane, with its servers up and the phone's code",
                 "enabled": true,
                 "args": [
                   "review",
                   "80",
                   "--repo",
-                  "shop"
+                  "shop",
+                  "--focus"
                 ]
               },
               {
@@ -1778,27 +1780,29 @@
             {
               "id": "checkout",
               "key": "enter",
-              "label": "check it out as a lane",
-              "detail": "fetch its branch into a lane about the apps it touches",
+              "label": "open it in a lane",
+              "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
               "enabled": true,
               "args": [
                 "pr",
                 "80",
                 "--repo",
-                "shop"
+                "shop",
+                "--focus"
               ]
             },
             {
               "id": "review",
               "key": "v",
-              "label": "review it",
-              "detail": "check it out in the repo's review lane, its servers running",
+              "label": "try it out",
+              "detail": "its lane, with its servers up and the phone's code",
               "enabled": true,
               "args": [
                 "review",
                 "80",
                 "--repo",
-                "shop"
+                "shop",
+                "--focus"
               ]
             },
             {
@@ -2333,27 +2337,29 @@
               {
                 "id": "checkout",
                 "key": "enter",
-                "label": "check it out as a lane",
-                "detail": "fetch its branch into a lane about the apps it touches",
+                "label": "open it in a lane",
+                "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
                 "enabled": true,
                 "args": [
                   "pr",
                   "81",
                   "--repo",
-                  "shop"
+                  "shop",
+                  "--focus"
                 ]
               },
               {
                 "id": "review",
                 "key": "v",
-                "label": "review it",
-                "detail": "check it out in the repo's review lane, its servers running",
+                "label": "try it out",
+                "detail": "its lane, with its servers up and the phone's code",
                 "enabled": true,
                 "args": [
                   "review",
                   "81",
                   "--repo",
-                  "shop"
+                  "shop",
+                  "--focus"
                 ]
               },
               {
@@ -2376,27 +2382,29 @@
             {
               "id": "checkout",
               "key": "enter",
-              "label": "check it out as a lane",
-              "detail": "fetch its branch into a lane about the apps it touches",
+              "label": "open it in a lane",
+              "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
               "enabled": true,
               "args": [
                 "pr",
                 "81",
                 "--repo",
-                "shop"
+                "shop",
+                "--focus"
               ]
             },
             {
               "id": "review",
               "key": "v",
-              "label": "review it",
-              "detail": "check it out in the repo's review lane, its servers running",
+              "label": "try it out",
+              "detail": "its lane, with its servers up and the phone's code",
               "enabled": true,
               "args": [
                 "review",
                 "81",
                 "--repo",
-                "shop"
+                "shop",
+                "--focus"
               ]
             },
             {

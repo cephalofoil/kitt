@@ -22,8 +22,8 @@ const usage = `kitt — lanes for parallel work
         [--apps web,admin]         the apps the lane is about, when not the repo's usual ones
         [--name lane]              the lane's name, where the one from the branch is taken
         [--repo r] [--base ref] [--focus] [--no-setup]
-  kitt pr <number>               check an open pull request out as a lane, to look at it before the merge
-  kitt review [<number>]         the repo's review lane: one worktree that stays, its servers running, a PR checked out
+  kitt pr <number>               a pull request's lane: its branch checked out, installed; its lane when it has one
+  kitt review [<number>]         kitt pr, then its servers up and the phone's code; no number lists the PRs' lanes
         [--rebase] [--check]       into it; installs only when a lockfile changed, Metro reloads from its cache, and the
         [--no-up] [--no-phone]     phone's address is the same for every PR · on the base first · the checks after
         [--host ip] [--repo r]     · without starting servers · without the phone's address; no number: what is on it

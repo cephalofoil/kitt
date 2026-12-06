@@ -74,10 +74,13 @@ type LaneState struct {
 	// SetupHash is, by app, a hash of the lockfiles its setup last ran against:
 	// a lockfile changed since (a rebase, another PR on the review lane) runs it again.
 	SetupHash map[string]string `json:"setup_hash,omitempty"`
-	// Review is the pull request the review lane has checked out; ReviewLane
-	// marks the repo's review lane, which runs on the main checkout's kitt.toml.
+	// Review is the pull request the lane was made for (kitt review).
+	// ReviewLane marks the one review lane per repo older kitts kept, which
+	// held every PR in turn; MainConfig a lane that runs on the main
+	// checkout's kitt.toml (a fork's PR), as that lane did.
 	Review     int  `json:"review,omitempty"`
 	ReviewLane bool `json:"review_lane,omitempty"`
+	MainConfig bool `json:"main_config,omitempty"`
 	// Apps are the apps this lane is about; empty means the repo's usual ones.
 	Apps []string `json:"apps,omitempty"`
 	// Phone is the address of this machine the lane's phone Metro was started

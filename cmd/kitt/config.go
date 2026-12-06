@@ -195,9 +195,9 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 
 	// The repo's own file wins; one kept in kitt's home stands in until the repo has it.
 	var candidates []string
-	// The review lane runs whatever PR is checked out on the repo's own setup:
-	// a PR's older kitt.toml would restart its servers on every switch.
-	if entry := loadState().Lanes[norm(laneRoot)]; laneRoot != "" && entry != nil && entry.ReviewLane {
+	// A fork's PR (and the old review lane) runs on the repo's own setup: a
+	// fork's kitt.toml is not trusted to run commands.
+	if entry := loadState().Lanes[norm(laneRoot)]; laneRoot != "" && entry != nil && (entry.ReviewLane || entry.MainConfig) {
 		laneRoot = ""
 	}
 	for _, root := range []string{laneRoot, mainRoot} {

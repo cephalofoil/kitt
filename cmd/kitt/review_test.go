@@ -94,3 +94,44 @@ func TestPhoneLineSaysWhetherThePhoneIsThere(t *testing.T) {
 		t.Fatal("a relay with no process is not running, and the phone is not connected through it")
 	}
 }
+
+// A PR gets a lane of its own on its branch, which a commit there pushes to;
+// asked again it is that lane, and a lane already on the branch is the PR's.
+func TestPRLaneIsALaneOnItsBranch(t *testing.T) {
+	w := newLaneWorld(t)
+	git(t, w.seed, "checkout", "-q", "-b", "fix/login")
+	git(t, w.seed, "commit", "-q", "--allow-empty", "-m", "fix")
+	git(t, w.seed, "push", "-q", "origin", "fix/login")
+	repo := RepoRef{Name: "r", Path: w.repo}
+	cfg := loadRepoConfig(w.repo, "")
+	pr := reviewPR{Number: 7, Title: "Fix the login", URL: "https://x/pull/7", Branch: "fix/login", Base: "main"}
+
+	lane, made, err := prLane(repo, cfg, pr)
+	if err != nil || !made {
+		t.Fatalf("made %v: %v", made, err)
+	}
+	if lane.Name != "login" || lane.Branch != "fix/login" || lane.State.Review != 7 || lane.State.ReviewLane {
+		t.Fatalf("%+v %+v", lane, lane.State)
+	}
+	if got := w.out(lane.Path, "rev-parse", "--abbrev-ref", "@{upstream}"); got != "origin/fix/login" {
+		t.Fatalf("it tracks the PR's branch: %q", got)
+	}
+	again, made, err := prLane(repo, cfg, pr)
+	if err != nil || made || again.Path != lane.Path {
+		t.Fatalf("asked again it is that lane: %v %v %s", made, err, again.Path)
+	}
+}
+
+// A fork's PR is checked out detached and runs on the main checkout's kitt.toml.
+func TestPRLaneOfAForkRunsOnTheMainConfig(t *testing.T) {
+	w := newLaneWorld(t)
+	git(t, w.seed, "commit", "-q", "--allow-empty", "-m", "from a fork")
+	git(t, w.seed, "push", "-q", "origin", "HEAD:refs/pull/9/head")
+	lane, made, err := prLane(RepoRef{Name: "r", Path: w.repo}, loadRepoConfig(w.repo, ""), reviewPR{Number: 9, Branch: "main", Fork: true})
+	if err != nil || !made {
+		t.Fatalf("%v %v", made, err)
+	}
+	if !lane.State.MainConfig || lane.Branch != "" {
+		t.Fatalf("%+v %+v", lane, lane.State)
+	}
+}
