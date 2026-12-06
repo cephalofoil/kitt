@@ -287,6 +287,17 @@
                   "rm",
                   "shop/main"
                 ]
+              },
+              {
+                "id": "restore",
+                "key": "w",
+                "label": "reopen in herdr",
+                "detail": "open the repo's workspace again, and under it the lanes that were open",
+                "enabled": true,
+                "args": [
+                  "restore",
+                  "shop"
+                ]
               }
             ]
           },
@@ -405,6 +416,17 @@
               "args": [
                 "rm",
                 "shop/main"
+              ]
+            },
+            {
+              "id": "restore",
+              "key": "w",
+              "label": "reopen in herdr",
+              "detail": "open the repo's workspace again, and under it the lanes that were open",
+              "enabled": true,
+              "args": [
+                "restore",
+                "shop"
               ]
             }
           ]
@@ -651,6 +673,17 @@
                 ]
               },
               {
+                "id": "restore",
+                "key": "w",
+                "label": "reopen in herdr",
+                "detail": "open the repo's workspace again, and under it the lanes that were open",
+                "enabled": true,
+                "args": [
+                  "restore",
+                  "shop"
+                ]
+              },
+              {
                 "id": "issue",
                 "key": "",
                 "label": "issue on GitHub",
@@ -795,6 +828,17 @@
               "args": [
                 "rm",
                 "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "restore",
+              "key": "w",
+              "label": "reopen in herdr",
+              "detail": "open the repo's workspace again, and under it the lanes that were open",
+              "enabled": true,
+              "args": [
+                "restore",
+                "shop"
               ]
             },
             {
@@ -1060,6 +1104,17 @@
                 ]
               },
               {
+                "id": "restore",
+                "key": "w",
+                "label": "reopen in herdr",
+                "detail": "open the repo's workspace again, and under it the lanes that were open",
+                "enabled": true,
+                "args": [
+                  "restore",
+                  "shop"
+                ]
+              },
+              {
                 "id": "issue",
                 "key": "",
                 "label": "issue on GitHub",
@@ -1205,6 +1260,17 @@
               "args": [
                 "rm",
                 "shop/415-search"
+              ]
+            },
+            {
+              "id": "restore",
+              "key": "w",
+              "label": "reopen in herdr",
+              "detail": "open the repo's workspace again, and under it the lanes that were open",
+              "enabled": true,
+              "args": [
+                "restore",
+                "shop"
               ]
             },
             {
@@ -1463,6 +1529,17 @@
                 ]
               },
               {
+                "id": "restore",
+                "key": "w",
+                "label": "reopen in herdr",
+                "detail": "open the repo's workspace again, and under it the lanes that were open",
+                "enabled": true,
+                "args": [
+                  "restore",
+                  "shop"
+                ]
+              },
+              {
                 "id": "issue",
                 "key": "",
                 "label": "issue on GitHub",
@@ -1608,6 +1685,17 @@
               "args": [
                 "rm",
                 "shop/409-cart"
+              ]
+            },
+            {
+              "id": "restore",
+              "key": "w",
+              "label": "reopen in herdr",
+              "detail": "open the repo's workspace again, and under it the lanes that were open",
+              "enabled": true,
+              "args": [
+                "restore",
+                "shop"
               ]
             },
             {
@@ -2102,6 +2190,17 @@
                   "rm",
                   "app/eng-12"
                 ]
+              },
+              {
+                "id": "restore",
+                "key": "w",
+                "label": "reopen in herdr",
+                "detail": "open the repo's workspace again, and under it the lanes that were open",
+                "enabled": true,
+                "args": [
+                  "restore",
+                  "app"
+                ]
               }
             ]
           },
@@ -2221,6 +2320,17 @@
               "args": [
                 "rm",
                 "app/eng-12"
+              ]
+            },
+            {
+              "id": "restore",
+              "key": "w",
+              "label": "reopen in herdr",
+              "detail": "open the repo's workspace again, and under it the lanes that were open",
+              "enabled": true,
+              "args": [
+                "restore",
+                "app"
               ]
             }
           ]
@@ -2660,6 +2770,10 @@
     {
       "key": "t",
       "label": "all"
+    },
+    {
+      "key": "w",
+      "label": "reopen"
     },
     {
       "key": "r",

@@ -702,6 +702,7 @@ func laneActions(lane laneIn) []Action {
 		on("check", "c", "check", "run the repo's checks for the apps the lane touched", "check", target),
 		on("proof", "p", "proof", "open the lane's last proof", "proof", "open", target),
 		on("remove", "x", "remove", "remove the worktree, its servers and its state", "rm", target),
+		on("restore", "w", "reopen in herdr", "open the repo's workspace again, and under it the lanes that were open", "restore", row.Repo),
 	}
 	// The ticket column's number is a link: this is what it runs.
 	if st := row.State; st != nil && (st.URL != "" || st.Issue > 0) && st.Review == 0 {
@@ -928,7 +929,7 @@ func whyNoRepos(in viewIn) string {
 func viewLegend() []LegendKey {
 	return []LegendKey{
 		{"enter", "open"}, {"e", "emulator"}, {"h", "phone"}, {"o", "browser"}, {"g", "agent"}, {"i", "install"}, {"u", "up"},
-		{"d", "down"}, {"c", "check"}, {"p", "proof"}, {"x", "remove"}, {"n", "new"}, {"b", "backlog"}, {"t", "all"}, {"r", "refresh"}, {",", "settings"},
+		{"d", "down"}, {"c", "check"}, {"p", "proof"}, {"x", "remove"}, {"n", "new"}, {"b", "backlog"}, {"t", "all"}, {"w", "reopen"}, {"r", "refresh"}, {",", "settings"},
 	}
 }
 
