@@ -20,13 +20,13 @@ What a UI needs that kitt does not give yet goes into kitt first, then into the 
 
 ## 3. Changes reach a UI as events, not by polling
 
-kitt knows when its state changed (a lane, a server, a proof, a PR, the device) and tells a UI then: `kitt watch --json --since <rev>` waits until the state is no longer `<rev>` and prints the new one. A UI runs it in a loop instead of polling on a timer; the herdr app's `exec` cannot stream, so a wait that ends is the event. Polling is left only for what kitt cannot see change by itself (GitHub, the tracker), and kitt does it once, for every UI, behind a shared cache. A UI stops waiting while it is not seen.
+kitt knows when its state changed (a lane, a server, a proof, a PR, the device) and says so then: `kitt serve` writes the view model to `view.json` (atomically, and only when it changed; an unchanged one every 20 s, so a UI can tell a stopped kitt from a quiet one), and a UI watches that file (`watchFolder` in the herdr app) and reads it when it changes. An act pokes `kitt serve`, so its result is there at once. Polling is left only for what kitt cannot see change by itself (GitHub, the tracker), and kitt does it once, for every UI, behind a shared cache; a UI keeps a slow fallback read in case a watch was lost, and does nothing while the window is not seen.
 
 What the herdr app already knows live (agents, spaces, tabs, terminals) the mod reads from the app, never through kitt.
 
 ## 4. Native in the host, never a copy of it
 
-kitt joins a host only through that host's documented extension points. In the herdr app that is one mod folder: palette entries, a key, a tab opened with `tab.new {mod}`, dialogs with `openOverlay`, toasts with `notify`. It does not ship a layout, does not clone the app's own mods (the tab bar, the sidebar), and uses nothing beyond `herdr.d.ts`. Where the host has no extension point (the app has none for a button in its tab bar), kitt goes without, rather than copying the host. An app update must not break kitt, and kitt must not hold the person back from the app's own updates.
+kitt joins a host only through that host's documented extension points, and adds only what is its own. In the herdr app that is one mod (a button, the board, dialogs with `openOverlay`, toasts with `notify`, palette entries, a key) and, where the app offers no other way to put a button beside its tab bar, two nodes of kitt's own in the layout the window shows: the button beside the tab bar, the board beside the work area. kitt never copies the app's own mods (the tab bar, the sidebar) or ships a layout of its own: the app's layouts are read-only, so `kitt herdr install` duplicates the shown one the way the app's own *Duplicate layout* does, adds its two nodes, and takes them out again on `uninstall`; everything else in it stays the app's. With `--no-layout` kitt goes without the button. An app update must not break kitt, and kitt must not hold the person back from the app's own updates.
 
 ## 5. The host is replaceable
 
@@ -34,7 +34,7 @@ Everything kitt does with a host goes through one adapter (`herdr_app.go`, `herd
 
 ## 6. Configuration lives in the repo
 
-`kitt.toml` in the repo is the configuration: versioned, reviewed, written by `kitt init` or by an agent. A UI may show it, check it (`kitt doctor`) and start `kitt init`; it does not become a second place where settings live.
+`kitt.toml` in the repo is the configuration: versioned, reviewed, written by `kitt init` or by an agent. A UI may show it, check it (`kitt doctor`, `kitt config test`) and change it, but only through kitt (`kitt config set`), which edits the file as text (its comments and order stay), refuses when the file changed since the UI read it, and keeps a `.bak`. The file stays the one place: a UI keeps no settings of its own beyond how it looks.
 
 ## 7. A lane ends in proof
 

@@ -511,6 +511,7 @@ func laneActions(lane laneIn) []Action {
 				*a = off(*a, "the main checkout is not removed")
 			} else {
 				a.Confirm = "remove " + row.Name + "?"
+				a.Danger = true
 			}
 		case "install":
 			if row.Install == "installing" {

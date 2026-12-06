@@ -403,35 +403,19 @@ func TestLsJSONCarriesHosted(t *testing.T) {
 }
 
 // The herdr app's lane row is JS: its hostedMark is run as written in main.js.
-func TestHerdrAppRowShowsHostedMark(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("no node")
+func TestBoardRowShowsHostedMark(t *testing.T) {
+	marked := func(state *LaneState) bool {
+		for _, m := range laneMarks(LaneView{Lane: Lane{Name: "x", State: state}}) {
+			if m.ID == "hosted" {
+				return m.Tone == toneBad
+			}
+		}
+		return false
 	}
-	src, err := os.ReadFile(filepath.Join("..", "..", "herdr-app", "mods", "kitt", "main.js"))
-	if err != nil {
-		t.Fatal(err)
+	if !marked(&LaneState{Hosted: &HostedState{}}) {
+		t.Error("a lane on a hosted database carries the hosted mark, in the bad tone")
 	}
-	text := string(src)
-	start := strings.Index(text, "function hostedMark(")
-	if start < 0 {
-		t.Fatal("main.js has no hostedMark")
-	}
-	end := strings.Index(text[start:], "\n}\n")
-	fn := text[start : start+end+3]
-	script := fn + `
-const a = hostedMark({ Hosted: { uses: [{ app: "api" }], Uses: [{ App: "api" }] } });
-const b = hostedMark({ Hosted: null });
-const c = hostedMark({});
-console.log(JSON.stringify([a, b, c]));`
-	out, err := exec.Command(node, "-e", script).CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	if strings.TrimSpace(string(out)) != `["hosted","",""]` {
-		t.Fatalf("hostedMark: %s", out)
-	}
-	if !strings.Contains(text, "hostedMark(lane)") {
-		t.Fatal("the lane row does not draw it")
+	if marked(&LaneState{}) || marked(nil) {
+		t.Error("a local lane carries no hosted mark")
 	}
 }

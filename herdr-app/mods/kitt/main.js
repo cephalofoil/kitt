@@ -1,0 +1,1536 @@
+// kitt in the herdr app: the lanes board, drawn from kitt's view.json.
+// kitt decides everything (docs/principles.md 1): this draws, selects, maps keys
+// and calls `kitt act` with the ids the view gave. Pure logic: ./model.js and
+// ./settings.js (tested with node --test in herdr-app/tests); the look: ./ui.js.
+//
+// One mod, several views, by props().view (VIEWS below):
+//   "toggle"   the kitt button beside the tab bar (a layout block kitt herdr install adds):
+//              swaps the board in for the work area and back, and counts what needs you
+//   "board"    the board: the hidden layout block "kitt" beside "main" (props.slot), or a tab
+//   (none)     opened by mod.open (ctrl-shift-j, the palette): shows the board, then closes
+//   "menu"     a row's menu, a dialog over the board (also: a prompt or a confirmation)
+//   "new"      a new lane: typed, or picked from the backlog, then how to open it
+//   "phone"    the phone's link and QR code after "to phone"
+//   "settings" kitt's settings: `kitt config get/set/test`
+// Dialogs hand their choice back through shared(PICK) and the mod command
+// "kitt.pick"; the board copy that opened them (props.origin) runs it.
+//
+// The board finds kitt and its view in ./kitt.json, which kitt herdr install
+// writes (the app's PATH need not hold kitt). view.json comes from `kitt serve`,
+// which the board starts when it is not running; a change reaches the board as a
+// watchFolder event (docs/principles.md 3), with a slow fallback timer.
+
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex, ScrollHandle, InputState, Input } from "gpui-base";
+import {
+  props, home, appHome, exec, layout, checking, readTextFile, watchFolder, notify, openOverlay, closeOverlay,
+  shared, setShared, nextCommand, run, panes, focused, window,
+} from "herdr";
+import * as M from "./model.js";
+import * as S from "./settings.js";
+import {
+  TEXT, ROW_H, metrics, paint, tint, Icon, Spinner, Text, Mono, Pill, KeyCap, Dot, Ring, Tile, Wordmark, Switch, Button, QR,
+} from "./ui.js";
+
+const PICK = "kitt.pick";
+const PENDING = "kitt.pending";
+const TOASTER = "kitt.toaster";
+const ITEM_H = 35;
+const HEAD_H = 24;
+
+const VIEWS = {
+  toggle: { init: "initToggle", render: "renderToggle" },
+  board: { init: "initBoard", render: "renderBoard" },
+  launcher: { init: "initLauncher", render: "renderLauncher" },
+  menu: { init: "initMenu", render: "renderMenu" },
+  new: { init: "initNew", render: "renderNew" },
+  phone: { init: "initPhone", render: "renderPhone" },
+  settings: { init: "initSettings", render: "renderSettings" },
+};
+
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+// ---- the layout slot ------------------------------------------------------------
+
+/** The board in place of the work area (show) or the work area back. */
+function showBoard(show) {
+  if (show) {
+    run("layout.hide", { id: "main" });
+    run("layout.show", { id: "kitt" });
+    run("kitt.focus");
+  } else {
+    run("layout.hide", { id: "kitt" });
+    run("layout.show", { id: "main" });
+  }
+}
+
+/** Show the board wherever it lives: the layout slot, its tab, or a new tab. */
+function openBoard() {
+  const slot = M.slotState(layout());
+  if (slot.slot) { showBoard(true); return; }
+  const pane = panes().find((x) => x.mod === "kitt");
+  if (pane) run("tab.select", { id: pane.tab });
+  else run("tab.new", { name: "kitt", mod: "kitt", props: { view: "board" } });
+}
+
+export default class Kitt extends View {
+  init(_props, cx) {
+    const p = props() || {};
+    let mode = p.view;
+    if (!VIEWS[mode]) mode = p.overlay ? "launcher" : "board";
+    this.mode = mode;
+    this.handle = cx.focus_handle();
+    this.closed = false;
+    this[VIEWS[mode].init](cx);
+  }
+
+  render(cx) {
+    return this[VIEWS[this.mode].render](cx);
+  }
+
+  async close() {
+    this.closed = true;
+    try { if (this.watchP) this.watchP.cancel(); } catch (e) { /* gone */ }
+    for (const s of [this.scroll, this.listScroll]) { try { if (s) s.release(); } catch (e) { /* gone */ } }
+    for (const i of [this.input, this.edit && this.edit.input]) { try { if (i) i.release(); } catch (e) { /* gone */ } }
+  }
+
+  // ---- kitt itself --------------------------------------------------------------
+
+  /** Where kitt is: ./kitt.json (written by kitt herdr install), else kitt on the PATH. */
+  async loadConf() {
+    const p = props() || {};
+    if (p.binary) { this.binary = p.binary; this.viewFile = p.view_file || ""; return; }
+    let conf = null;
+    try { conf = JSON.parse(await readTextFile(M.joinPath(M.joinPath(appHome(), "mods"), "kitt/kitt.json"))); } catch (e) { conf = null; }
+    this.binary = (conf && conf.binary) || "kitt";
+    this.viewFile = (conf && conf.view) || "";
+    if (!this.viewFile) {
+      const st = await this.kitt(["serve", "--status"], 15000);
+      try { this.viewFile = JSON.parse(st.stdout).view || ""; } catch (e) { this.viewFile = ""; }
+    }
+  }
+
+  /** Run kitt; never rejects (a failure is { code: -1, stderr }). */
+  async kitt(args, timeout = 60000) {
+    try { return await exec(this.binary || "kitt", args, { timeout }); } catch (e) {
+      return { code: -1, stdout: "", stderr: `kitt did not run: ${String((e && e.message) || e)}` };
+    }
+  }
+
+  // ---- the feed: view.json, for the toggle and the board -----------------------
+
+  initFeed(cx, startDaemon) {
+    this.text = undefined; this.parsed = null; this.good = null;
+    this.watching = false; this.reloadQueued = false; this.lastReload = 0; this.lastEnsure = 0;
+    this.lastNeed = undefined; this.origin = newId(); this.daemonError = "";
+    cx.spawn(async (cx) => {
+      await this.loadConf();
+      this.reload(cx);
+      if (checking() || this.closed) return;
+      this.watch(cx);
+      if (startDaemon) this.ensureDaemon(cx, false);
+    });
+    if (!checking()) cx.timer.every(4000, (cx) => this.tick(cx, startDaemon));
+  }
+
+  view() {
+    return this.good ? this.good.view : null;
+  }
+
+  reload(cx) {
+    if (!this.viewFile) return;
+    this.lastReload = Date.now();
+    cx.spawn(async (cx) => {
+      let text = null;
+      try { text = await readTextFile(this.viewFile); } catch (e) { text = null; }
+      if (this.closed || text === this.text) return;
+      this.text = text;
+      const parsed = M.parseView(text);
+      // A file caught half written keeps the last good board.
+      if (parsed.state === "invalid" && this.good) return;
+      this.parsed = parsed;
+      if (parsed.view) { this.good = parsed; this.applyView(parsed.view); }
+      cx.notify();
+    });
+  }
+
+  // One read for a burst of events (the temp file and its rename), 120 ms later.
+  queueReload(cx) {
+    if (this.reloadQueued) return;
+    this.reloadQueued = true;
+    cx.timer.after(120, (cx) => { this.reloadQueued = false; if (!this.closed) this.reload(cx); });
+  }
+
+  watch(cx) {
+    if (this.watching || !this.viewFile) return;
+    this.watching = true;
+    const dir = M.dirOf(this.viewFile);
+    cx.spawn(async (cx) => {
+      // An idle watch can be reclaimed: read again whenever one starts.
+      this.reload(cx);
+      for (;;) {
+        let paths;
+        try {
+          this.watchP = watchFolder(dir);
+          paths = await this.watchP;
+        } catch (e) { this.watching = false; return; }
+        if (this.closed) return;
+        if (!paths.length) continue;
+        if (paths.some((x) => M.isViewChange(x, dir))) this.queueReload(cx);
+      }
+    });
+  }
+
+  // Every 4 s: a fallback read, the watch back if it ended, kitt serve back if it
+  // stopped; nothing while the window is not shown.
+  tick(cx, startDaemon) {
+    if (this.closed) return;
+    const w = window();
+    if (w && w.visible === false) return;
+    if (!this.watching) this.watch(cx);
+    if (Date.now() - this.lastReload > 15000) this.reload(cx);
+    const v = this.view();
+    if (startDaemon && (!v || M.ageSeconds(v, Date.now()) > M.STALE_AFTER_S) && Date.now() - this.lastEnsure > 30000) this.ensureDaemon(cx, false);
+    if (v) this.syncToaster();
+    cx.notify();
+  }
+
+  ensureDaemon(cx, loud) {
+    this.lastEnsure = Date.now();
+    this.starting = true;
+    cx.spawn(async (cx) => {
+      const r = await this.kitt(["--herdr=app", "serve", "--detach"], 30000);
+      this.starting = false;
+      this.daemonError = r.code === 0 ? "" : M.parseActResult(r.stdout, r.stderr, r.code).message;
+      if (loud) this.say(r.code === 0 ? "kitt serve runs" : this.daemonError, r.code === 0 ? "good" : "bad");
+      this.watch(cx);
+      cx.timer.after(800, (cx) => this.reload(cx));
+      cx.notify();
+    });
+  }
+
+  // One copy posts the toasts (the toggle if there is one, else a board): it
+  // holds shared(TOASTER) and refreshes it; another takes over after 15 s.
+  syncToaster() {
+    const now = Date.now(), cur = shared(TOASTER);
+    const mine = cur && cur.id === this.origin;
+    const free = !cur || now - (Number(cur.at) || 0) > 15000;
+    const preferred = this.mode === "toggle" || !(cur && cur.toggle);
+    if (mine || (free && preferred) || (this.mode === "toggle" && cur && !cur.toggle)) {
+      if (!mine || now - cur.at > 5000) setShared(TOASTER, { id: this.origin, at: now, toggle: this.mode === "toggle" });
+      return true;
+    }
+    return false;
+  }
+
+  applyView(view) {
+    if (!view.ready) return;
+    const need = view.header.needs_me;
+    if (this.lastNeed !== undefined && need > this.lastNeed && !checking() && this.syncToaster()) {
+      notify({ title: "kitt", level: "warning", body: M.attentionSummary(view) || `${need} lanes need you`, action: { name: "kitt.show" } });
+    }
+    this.lastNeed = need;
+  }
+
+  // ---- the toggle: the kitt button beside the tab bar -----------------------------
+
+  initToggle(cx) {
+    this.initFeed(cx, true);
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        if (this.closed) return;
+        const slot = M.slotState(layout());
+        const boardUp = slot.slot && slot.shown;
+        if (c === "toggle") showBoard(!boardUp);
+        else if (c === "show" && !boardUp) showBoard(true);
+        else if ((c === "new" || c === "backlog" || c === "settings") && !boardUp) {
+          // The board is not there yet: it takes this up when it starts.
+          setShared(PENDING, { cmd: c, at: Date.now() });
+          showBoard(true);
+        }
+        cx.notify();
+      }
+    });
+  }
+
+  renderToggle() {
+    const p = paint(), t = p.t;
+    const v = this.view();
+    const slot = M.slotState(layout());
+    const on = slot.slot && slot.shown;
+    const need = v && v.ready ? v.header.needs_me : 0;
+    const stale = !v || M.ageSeconds(v, Date.now()) > M.STALE_AFTER_S;
+    const accent = p.color("accent");
+    const tip = need ? `kitt · ${M.attentionSummary(v)}` : on ? "back to the terminals (ctrl-shift-j)" : "kitt: your lanes (ctrl-shift-j)";
+    return h_flex().id("root").size_full().items_center().justify_center().px(4)
+      .child(h_flex().id("kitt-button").relative().h(30).px(9).gap(7).items_center().rounded(8).cursor_pointer()
+        .when(on, (el) => el.bg(tint(accent, "2e")))
+        .hover((s) => s.bg(on ? tint(accent, "40") : t.hover))
+        .tooltip(tip)
+        .on_click((_e, cx) => { showBoard(!on); cx.notify(); })
+        .child(Wordmark(t, accent, 2))
+        .when(need > 0, (el) => el.child(h_flex().absolute().top(0).right(0).min_w(16).h(16).px(4).rounded(8)
+          .items_center().justify_center().bg(p.color("bad")).text_size(10.5).font_bold()
+          .text_color(M.readableOn(p.color("bad"), [t.background, t.foreground])).child(String(need))))
+        .when(need === 0 && stale && Boolean(this.good), (el) => el.child(div().absolute().top(3).right(3).child(Ring(t.muted, 6)))));
+  }
+
+  // ---- the launcher: mod.open (ctrl-shift-j, the palette) --------------------------
+
+  initLauncher(cx) {
+    if (checking()) return;
+    cx.timer.after(10, () => {
+      const slot = M.slotState(layout());
+      if (slot.slot) showBoard(!slot.shown);
+      else openBoard();
+      closeOverlay((props() || {}).overlay);
+    });
+  }
+
+  renderLauncher() {
+    const p = paint(), t = p.t;
+    return h_flex().size_full().gap(8).items_center().justify_center().rounded(10).bg(p.base)
+      .child(Spinner(t.muted, 12)).child(Text("opening kitt…", t.muted, TEXT.small));
+  }
+
+  // ---- the board ------------------------------------------------------------------
+
+  initBoard(cx) {
+    const p = props() || {};
+    this.slot = p.slot === true;
+    this.scroll = ScrollHandle.new();
+    this.selected = null; this.selIndex = 0; this.scrollTo = null;
+    this.running = []; this.local = null; this.confirm = null; this.lastPick = "";
+    this.size = null; this.where = "";
+    let folded = [];
+    try { folded = JSON.parse(localStorage.getItem("kitt.folded") || "[]"); } catch (e) { folded = []; }
+    this.folded = new Set(Array.isArray(folded) ? folded : []);
+    this.initFeed(cx, true);
+    this.handle.focus();
+    if (checking()) return;
+    cx.timer.after(400, (cx) => { this.takePending(); cx.notify(); });
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const c = await nextCommand();
+        if (this.closed) return;
+        if (c === "pick") this.takePick(cx);
+        else if (this.active()) this.command(c, cx);
+        cx.notify();
+      }
+    });
+  }
+
+  /** Does this copy answer commands: the shown slot, or a tab when there is no slot. */
+  active() {
+    const slot = M.slotState(layout());
+    return this.slot ? slot.shown : !slot.slot;
+  }
+
+  command(c, cx) {
+    if (c === "focus" || c === "show") { this.handle.focus(); this.scrollTo = this.selected; return; }
+    if (c === "toggle" || c === "back") { this.goBack(); return; }
+    if (c === "new") this.openNew("input");
+    else if (c === "backlog") this.openNew("backlog");
+    else if (c === "settings") this.openSettings();
+    else if (c === "refresh") this.runBoard(cx, { id: "refresh", label: "refresh", enabled: true });
+    else if (c.startsWith("key-")) this.handleKey(c.slice(4), cx);
+  }
+
+  takePending() {
+    const pend = shared(PENDING);
+    if (!pend || Date.now() - (Number(pend.at) || 0) > 6000) return;
+    setShared(PENDING, null);
+    if (pend.cmd === "new") this.openNew("input");
+    else if (pend.cmd === "backlog") this.openNew("backlog");
+    else if (pend.cmd === "settings") this.openSettings();
+  }
+
+  goBack() {
+    const slot = M.slotState(layout());
+    if (this.slot && slot.shown) showBoard(false);
+  }
+
+  say(text, tone) {
+    this.local = { text: M.bare(text), tone: tone || "fg", at: Date.now() };
+  }
+
+  /** A row's action: its prompt or confirmation first, then kitt act. */
+  runAction(cx, row, action, extra = {}) {
+    if (!row || !action) return;
+    if (!action.enabled) { this.say(action.why || `${action.label}: not now`, "warn"); return; }
+    if (action.ask && !extra.prompt) { this.openMenu(row, { ask: action.id }); return; }
+    if (action.confirm && !extra.confirmed) { this.confirm = { row, action, text: action.confirm, extra: { ...extra, confirmed: true } }; return; }
+    this.act(cx, { action: action.id, row: row.id, prompt: extra.prompt, force: extra.force }, M.busyLabel(action, row), row, action);
+  }
+
+  /** A board action (refresh, new, backlog, all). */
+  runBoard(cx, action) {
+    if (!action.enabled) { this.say(action.why || `${action.label}: not now`, "warn"); return; }
+    if (action.id === "new") this.openNew("input");
+    else if (action.id === "backlog") this.openNew("backlog");
+    else if (action.id === "refresh" && !this.view()) this.ensureDaemon(cx, true);
+    else this.act(cx, { action: action.id }, action.id === "refresh" ? "refreshing" : action.label);
+  }
+
+  act(cx, req, label, row, action) {
+    const token = newId();
+    this.running.push({ token, label });
+    cx.spawn(async (cx) => {
+      const r = await this.kitt(M.actArgs(req), 600000);
+      this.running = this.running.filter((x) => x.token !== token);
+      if (this.closed) return;
+      const res = M.parseActResult(r.stdout, r.stderr, r.code);
+      this.say(res.message || (res.ok ? `${label}: done` : `${label}: failed`), res.tone);
+      const data = res.data || {};
+      if (data.kind === "force" && row && action) {
+        this.confirm = { row, action, text: `${data.reason}: remove anyway?`, danger: true, extra: { confirmed: true, force: true } };
+      } else if (data.kind === "phone") this.openPhone(data);
+      this.reload(cx);
+      cx.notify();
+    });
+  }
+
+  takePick(cx) {
+    const pk = shared(PICK);
+    if (!pk || pk.origin !== this.origin || pk.nonce === this.lastPick) return;
+    this.lastPick = pk.nonce;
+    const v = this.view();
+    if (pk.kind === "action") {
+      const row = M.findRow(v, pk.row) || { id: pk.row, menu: { title: pk.title || "" }, actions: [] };
+      this.runAction(cx, row, pk.action, { prompt: pk.prompt, confirmed: pk.confirmed === true });
+    } else if (pk.kind === "run") this.act(cx, pk.req, pk.label);
+    else if (pk.kind === "row") {
+      const row = M.findRow(v, pk.row);
+      if (row) { this.selected = row.id; this.scrollTo = row.id; this.openMenu(row); }
+    }
+    this.handle.focus();
+  }
+
+  // ---- dialogs ----------------------------------------------------------------------
+
+  dims() {
+    const f = metrics();
+    return { w: this.size ? this.size.width / f.zoom : 1200, h: this.size ? this.size.height / f.zoom : 800 };
+  }
+
+  openMenu(row, opts = {}) {
+    if (!row || !row.menu) return;
+    const menu = row.menu;
+    const items = M.menuItems(menu, menu.usual);
+    const tabs = menu.kinds.length > 1 && menu.actions.some((a) => a.kind) ? 40 : 0;
+    const h = 36 + 34 + menu.lines.length * 21 + tabs + items.reduce((s, a) => s + (a.header ? HEAD_H : ITEM_H), 0) + 56;
+    openOverlay({
+      mod: "kitt", kind: "dialog", frame: "none", modal: Boolean(opts.ask), width: 680, height: Math.min(h, this.dims().h - 60, 720),
+      props: { view: "menu", origin: this.origin, binary: this.binary, row: row.id, menu, ask: opts.ask || "" },
+    });
+  }
+
+  openNew(start) {
+    const v = this.view();
+    const nl = v ? v.new_lane : { repos: [], repo: "" };
+    openOverlay({
+      mod: "kitt", kind: "dialog", frame: "none", modal: true, width: 720, height: Math.min(start === "backlog" ? 600 : 520, this.dims().h - 60),
+      props: { view: "new", start, origin: this.origin, binary: this.binary, repos: nl.repos, repo: nl.repo, key_pattern: nl.key_pattern, hint: nl.hint },
+    });
+  }
+
+  openPhone(data) {
+    openOverlay({ mod: "kitt", kind: "dialog", frame: "none", width: 640, height: 440, props: { view: "phone", data } });
+  }
+
+  openSettings() {
+    const d = this.dims();
+    const row = M.findRow(this.view(), this.selected);
+    const repo = row ? row.id.replace(/^[a-z]+:/, "").split(/[/#]/)[0] : "";
+    openOverlay({
+      mod: "kitt", kind: "dialog", frame: "none", modal: true,
+      width: Math.round(Math.max(760, Math.min(1040, d.w - 40))), height: Math.round(Math.max(500, Math.min(700, d.h - 40))),
+      props: { view: "settings", binary: this.binary, repo },
+    });
+  }
+
+  // ---- keys -------------------------------------------------------------------------
+
+  boardKeyDown(e, cx) {
+    const k = M.keyName(e);
+    if (!k) return;
+    if (this.handleKey(k, cx)) { cx.stop_propagation(); cx.notify(); }
+  }
+
+  handleKey(k, cx) {
+    const v = this.view();
+    if (this.confirm) {
+      const c = this.confirm;
+      if (k === "y" || k === "enter") { this.confirm = null; this.runAction(cx, c.row, c.action, c.extra); }
+      else if (k === "n" || k === "esc") { this.confirm = null; this.say("kept", "dim"); }
+      return true;
+    }
+    const ids = this.visibleIds || [];
+    const row = M.findRow(v, this.selected);
+    const cmd = M.boardKey(k, row, v);
+    if (!cmd) return false;
+    switch (cmd.type) {
+      case "move": this.select(M.moveSelection(ids, this.selected, cmd.by)); break;
+      case "first": this.select(ids[0] || null); break;
+      case "last": this.select(ids[ids.length - 1] || null); break;
+      case "menu": this.openMenu(row); break;
+      case "action": this.runAction(cx, row, cmd.action); break;
+      case "board": this.runBoard(cx, cmd.action); break;
+      case "settings": this.openSettings(); break;
+      case "back": this.goBack(); break;
+      case "fold": { const sec = this.secOf && this.secOf[this.selected]; if (sec && !this.folded.has(sec)) this.toggleFold(sec); break; }
+      case "unfold": { const sec = v && v.sections.find((s) => this.folded.has(s.id)); if (sec) this.toggleFold(sec.id); break; }
+      default: return false;
+    }
+    return true;
+  }
+
+  select(id) {
+    if (!id) return;
+    this.selected = id;
+    this.scrollTo = id;
+  }
+
+  toggleFold(id) {
+    if (this.folded.has(id)) this.folded.delete(id);
+    else this.folded.add(id);
+    try { localStorage.setItem("kitt.folded", JSON.stringify([...this.folded])); } catch (e) { /* kept for this run */ }
+  }
+
+  // ---- drawing the board ---------------------------------------------------------------
+
+  renderBoard() {
+    const f = metrics(), p = paint(), t = p.t;
+    const widthPx = this.size ? this.size.width / f.zoom : 1200;
+    // A tab or space picked while the board covers the work area: the work area back.
+    const fc = focused();
+    const where = fc ? `${fc.space}/${fc.tab}` : "";
+    if (this.slot && this.where && where !== this.where && M.slotState(layout()).shown) showBoard(false);
+    this.where = where;
+    const v = this.view();
+    let body;
+    if (!v) body = [this.renderState(p)];
+    else {
+      const e = M.boardEntries(v, this.folded);
+      this.secOf = e.secOf;
+      this.visibleIds = e.ids;
+      const sel = M.keepSelection(e.ids, this.selected, this.selIndex);
+      if (sel !== this.selected) this.selected = sel;
+      if (sel) this.selIndex = e.ids.indexOf(sel);
+      if (this.scrollTo && e.reveal[this.scrollTo] !== undefined) this.scroll.scroll_to_item(e.reveal[this.scrollTo]);
+      this.scrollTo = null;
+      const cols = {};
+      const colsOf = (sec) => cols[sec.id] || (cols[sec.id] = M.fitColumns(sec.columns || v.columns, widthPx - 36, sec.kind !== "prs"));
+      body = e.items.map((it) => {
+        if (it.type === "head") return this.sectionHead(it.sec, it.closed, f, p);
+        if (it.type === "colhead") return this.columnHead(colsOf(it.sec), it.sec, p);
+        if (it.type === "note") return this.noteLine(it.sec, f, p);
+        return this.rowEl(it.row, colsOf(it.sec), f, p);
+      });
+      if (v.ready && !e.ids.length && !v.sections.some((s) => s.note)) body = [this.emptyState(v, f, p)];
+    }
+    return v_flex().id("root").track_focus(this.handle).size_full().min_h(0).overflow_hidden()
+      .bg(p.base).text_color(t.foreground).text_size(TEXT.row)
+      .on_size_change((size, cx) => { this.size = size; cx.notify(); })
+      .on_mouse_down("left", () => this.handle.focus())
+      .on_key_down((e, cx) => this.boardKeyDown(e, cx))
+      .child(this.boardHeader(v, widthPx, f, p))
+      .child(div().flex_1().min_h(0).relative()
+        .child(v_flex().id("board-lines").absolute().inset_0().overflow_y_scrollbar().track_scroll(this.scroll)
+          .on_size_change((_s, cx) => { this.scrollTo = this.selected; cx.notify(); })
+          .px(12).pt(6).pb(12).children(body)))
+      .child(this.boardFooter(v, widthPx, f, p));
+  }
+
+  renderState(p) {
+    const t = p.t, parsed = this.parsed;
+    let lead = Spinner(t.muted, 14), text = "starting kitt…", sub = "kitt serve reads your lanes; the first time takes a few seconds";
+    if (parsed && parsed.state === "version") { lead = Dot(p.color("warn")); text = "this mod and kitt do not match"; sub = `${parsed.error}: run kitt herdr install`; }
+    else if (parsed && parsed.state === "invalid") { lead = Dot(p.color("bad")); text = "view.json does not read"; sub = parsed.error; }
+    else if (this.daemonError) { lead = Dot(p.color("bad")); text = "kitt serve does not start"; sub = this.daemonError; }
+    return v_flex().pt(60).gap(8).items_center()
+      .child(h_flex().gap(10).items_center().child(lead).child(Text(text, t.foreground, TEXT.title)))
+      .child(Text(sub, t.muted, TEXT.small));
+  }
+
+  emptyState(v, f, p) {
+    const t = p.t, accent = p.color("accent");
+    const can = v.board.find((a) => a.id === "new");
+    return v_flex().pt(70).gap(12).items_center()
+      .child(Wordmark(t, accent, 5))
+      .child(div().h(6))
+      .child(Text(v.header.repos.length ? "No lanes yet" : "No repo yet", t.foreground, TEXT.head).font_semibold())
+      .child(Text(v.header.repos.length ? "A lane is a worktree for one ticket, with its own ports, agent and proof." : "Run kitt repo add inside a repo, or add one in Settings.", t.muted, TEXT.small))
+      .child(h_flex().gap(8).pt(6)
+        .when(Boolean(can && can.enabled), (el) => el.child(Button("e-new", "New lane", p, () => this.openNew("input"), { icon: "plus", key: "n", primary: true, color: accent })))
+        .when(Boolean(can && can.enabled), (el) => el.child(Button("e-backlog", "From the backlog", p, () => this.openNew("backlog"), { icon: "backlog", key: "b" })))
+        .child(Button("e-settings", "Settings", p, () => this.openSettings(), { icon: "gear", key: "," })));
+  }
+
+  boardHeader(v, widthPx, f, p) {
+    const t = p.t, accent = p.color("accent");
+    const h = v ? v.header : null;
+    const plan = M.headerPlan(v, widthPx);
+    const need = h && v.ready ? h.needs_me : 0;
+    const age = v ? M.ageSeconds(v, Date.now()) : Infinity;
+    const stale = Boolean(v) && age > M.STALE_AFTER_S;
+    const board = (id) => (v ? v.board.find((a) => a.id === id) : null) || { id, enabled: false, label: id };
+    let right;
+    if (v && v.refreshing) right = h_flex().gap(6).items_center().child(Spinner(t.muted, 12)).child(Text("refreshing", t.muted, TEXT.meta));
+    else if (stale) right = div().id("stale").tooltip("kitt serve has not written for a while; r starts it again").child(Pill("kitt stopped", p.color("warn"), { icon: "warning", fixed: true }));
+    else if (v) right = Text(`updated ${M.clock(v.generated_at)}`, t.muted, TEXT.meta);
+    else right = div();
+    const showAll = board("all");
+    return h_flex().flex_none().h(52).px(16).gap(10).items_center().border_b(1).border_color(t.border).min_w(0)
+      .when(plan.logo, (el) => el.child(div().pr(4).child(Wordmark(t, accent, 2))))
+      .child(need > 0
+        ? Pill(need === 1 ? "1 lane needs you" : `${need} lanes need you`, p.color("bad"), { icon: "warning", bold: true, fixed: true })
+        : Pill(h ? M.plural(h.lanes, "lane", "lanes") : "lanes", t.muted, { icon: "lanes", fixed: true }))
+      .when(Boolean(plan.stack && h.stack), (el) => el.child(div().id("chip-stack").tooltip(h.stack.reason || "holds the shared stack")
+        .child(Pill(`stack · ${h.stack.lane}`, p.color("warn"), { icon: "lock" }))))
+      .when(Boolean(plan.phone && h.phone), (el) => el.child(div().id("chip-phone").tooltip(h.phone.lane ? `the phone follows ${h.phone.lane}` : "the phone")
+        .child(Pill(h.phone.text, p.color(h.phone.tone), { icon: "phone" }))))
+      .when(Boolean(plan.emulator && h.emulator), (el) => el.child(div().id("chip-emu").tooltip("the lane the emulator shows")
+        .child(Pill(h.emulator, p.color("cyan"), { icon: "emulator" }))))
+      .when(Boolean(plan.prs && h.prs_without_lane), (el) => el.child(Text(M.plural(h.prs_without_lane, "PR without a lane", "PRs without a lane"), t.muted, TEXT.meta)))
+      .child(div().flex_1())
+      .child(right)
+      .child(Button("b-all", "", p, (cx) => this.runBoard(cx, showAll), { icon: h && h.showing_all ? "eye-off" : "eye", tooltip: `${showAll.label} (t)`, off: !v }))
+      .child(Button("b-refresh", "", p, (cx) => this.runBoard(cx, board("refresh")), { icon: "refresh", tooltip: "refresh (r)", spin: Boolean(v && v.refreshing) }))
+      .child(Button("b-backlog", widthPx > 980 ? "Backlog" : "", p, () => this.openNew("backlog"), { icon: "backlog", key: widthPx > 980 ? "b" : "", tooltip: "the repo's open issues (b)", off: !board("backlog").enabled }))
+      .child(Button("b-new", "New", p, () => this.openNew("input"), { icon: "plus", key: "n", primary: true, color: accent, off: !board("new").enabled }))
+      .child(Button("b-gear", "", p, () => this.openSettings(), { icon: "gear", tooltip: "Settings (,)" }));
+  }
+
+  sectionHead(sec, closed, f, p) {
+    const t = p.t;
+    const name = sec.title || sec.id;
+    const tile = sec.kind === "prs" ? h_flex().size(20).flex_none().rounded(5).bg(tint(t.muted, "33")).items_center().justify_center().child(Icon("pr", 12).text_color(t.foreground))
+      : Tile((name[0] || "?").toUpperCase(), t[M.tileColor(`repo:${name}`)] || t.accent, t, 20);
+    return h_flex().id(`sec-${sec.id}`).flex_none().h(38).mt(4).px(6).gap(9).items_center().rounded(7).cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { this.toggleFold(sec.id); cx.notify(); })
+      .child(Icon(closed ? "chevron-right" : "chevron-down", 14).text_color(t.muted))
+      .child(tile)
+      .child(div().flex_none().text_size(TEXT.head).font_semibold().child(name))
+      .child(Text(sec.subtitle || "", t.muted, TEXT.small))
+      .child(div().flex_1())
+      .child(Text(String(sec.rows.length), t.muted, TEXT.meta));
+  }
+
+  columnHead(cols, sec, p) {
+    const t = p.t;
+    return h_flex().flex_none().h(22).px(8).gap(10).items_center()
+      .children(cols.map((c) => this.cellBox(c, Text(c.id === "mark" || c.id === "marks" ? "" : (c.title || c.id).toUpperCase(), t.muted, TEXT.label))));
+  }
+
+  cellBox(c, el) {
+    return c.px ? div().w(c.px).flex_none().min_w(0).flex().items_center().child(el) : div().flex_1().min_w(0).flex().items_center().child(el);
+  }
+
+  noteLine(sec, f, p) {
+    const t = p.t;
+    return h_flex().id(`note-${sec.id}`).flex_none().h(30).px(36).gap(8).items_center()
+      .child(Text(sec.note, t.muted, TEXT.small));
+  }
+
+  rowEl(row, cols, f, p) {
+    const t = p.t, on = row.id === this.selected;
+    const el = h_flex().id(`row-${row.id}`).flex_none().h(ROW_H).px(8).gap(10).items_center().rounded(7).min_w(0).relative()
+      .when(on, (e) => e.bg(t.selected))
+      .hover((s) => s.bg(on ? t.selected : t.hover))
+      .on_mouse_down("left", (e, cx) => {
+        this.handle.focus();
+        this.selected = row.id;
+        if (e && e.click_count === 2) this.openMenu(row);
+        cx.notify();
+      })
+      .on_mouse_down("right", (_e, cx) => { this.selected = row.id; this.openMenu(row); cx.notify(); })
+      .when(row.attention, (e) => e.child(div().absolute().left(0).top(7).bottom(7).w(3).rounded(2).bg(p.color("bad"))));
+    return el.children(cols.map((c) => this.cellBox(c, this.cellEl(c.id, row, f, p))));
+  }
+
+  cellEl(id, row, f, p) {
+    const t = p.t;
+    if (id === "marks") return this.marksEl(row, p);
+    const cell = row.cells[id];
+    if (!cell || (!cell.text && id !== "mark")) return div();
+    const color = p.color(cell.tone);
+    // A pill draws its own mark: the text's trailing ✓ or ✗ goes.
+    const plain = cell.text.replace(/\s*[✓✗]$/, "");
+    switch (id) {
+      case "mark":
+        switch (cell.state) {
+          case "blocked": return Dot(p.color("bad"), 8);
+          case "working": return Spinner(p.color("warn"), 11);
+          case "done": return Dot(p.color("good"), 8);
+          case "idle": return Ring(t.muted, 8);
+          case "pr": return Icon("pr", 12).text_color(t.muted);
+          default: return Ring(t.border, 6);
+        }
+      case "name": case "number": {
+        const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
+        return cell.bold ? m.font_semibold() : m;
+      }
+      case "title": return Text(cell.text, row.kind === "pr" ? t.foreground : t.muted, TEXT.row);
+      case "branch": return Mono(cell.text, t.muted, f, TEXT.meta);
+      case "apps": return Text(cell.text, color, TEXT.meta);
+      case "git": return Mono(cell.text, color, f, TEXT.meta);
+      case "agent":
+        if (cell.state === "none") return Text(cell.text, t.muted, TEXT.meta);
+        return Pill(cell.text, color, { h: 20, size: TEXT.meta, bold: cell.bold, icon: cell.state === "working" ? "spinner" : "agent", spin: cell.state === "working" });
+      case "pr": {
+        const icon = { merged: "merged", fail: "x", pass: "check", draft: "draft", closed: "x", running: "spinner" }[cell.state] || "pr";
+        return Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: cell.state === "running" });
+      }
+      case "proof": {
+        const icon = /pass/.test(cell.state) ? "check" : /fail|missing/.test(cell.state) ? "x" : cell.state === "running" || cell.state === "installing" ? "spinner" : "circle";
+        return Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" });
+      }
+      default: return Text(cell.text, color, TEXT.meta);
+    }
+  }
+
+  marksEl(row, p) {
+    const icons = { emulator: "emulator", phone: "phone", lease: "lock", hosted: "warning" };
+    return h_flex().gap(6).items_center().children(row.marks.map((m) => div().id(`mk-${row.id}-${m.id}`).tooltip(m.label)
+      .child(icons[m.id] ? Icon(icons[m.id], 13).text_color(p.color(m.tone)) : Dot(p.color(m.tone), 7))));
+  }
+
+  boardFooter(v, widthPx, f, p) {
+    const t = p.t;
+    if (this.confirm) {
+      const c = this.confirm, bad = p.color("bad");
+      return h_flex().flex_none().h(40).px(16).gap(10).items_center().border_t(1).border_color(t.border).bg(tint(bad, "1a"))
+        .child(Icon("warning", 14).text_color(bad))
+        .child(div().flex_1().min_w(0).child(Text(c.text, t.foreground, TEXT.row).font_medium()))
+        .child(Button("c-yes", c.danger ? "Remove anyway" : "Yes", p, (cx) => { this.handleKey("y", cx); }, { key: "y", primary: true, color: bad }))
+        .child(Button("c-no", "Keep", p, (cx) => { this.handleKey("n", cx); }, { key: "n" }));
+    }
+    const running = this.running[this.running.length - 1];
+    const st = M.statusLine({ busy: running ? running.label + (this.running.length > 1 ? ` (+${this.running.length - 1})` : "") : "", local: this.local, view: v, now: Date.now() });
+    const legend = [["enter", "menu"], ["n", "new"], ["b", "backlog"], [",", "settings"]];
+    if (this.slot) legend.push(["esc", "back"]);
+    const room = Math.max(0, Math.floor((widthPx - 420) / 110));
+    return h_flex().flex_none().h(38).px(16).gap(8).items_center().border_t(1).border_color(t.border).min_w(0)
+      .child(st ? (st.spin ? Spinner(p.color("warn"), 12) : Dot(p.color(st.tone === "fg" ? "dim" : st.tone), 7)) : div())
+      .child(div().flex_1().min_w(0).child(st ? Text(st.text, st.tone === "fg" ? t.foreground : p.color(st.tone), TEXT.small) : div()))
+      .children(legend.slice(0, room).flatMap(([k, label]) => [KeyCap(k, t, f, p.base), Text(label, t.muted, TEXT.meta).mr(6)]));
+  }
+
+  // ---- dialogs: the shared parts --------------------------------------------------------
+
+  send(pick) {
+    const p = props() || {};
+    setShared(PICK, { ...pick, origin: p.origin, nonce: newId() });
+    closeOverlay(p.overlay);
+    run("kitt.pick");
+  }
+
+  initList(items) {
+    this.listScroll = ScrollHandle.new();
+    this.filter = null;
+    this.cursor = M.firstEnabled(items);
+  }
+
+  shownItems(all) {
+    return typeof this.filter === "string" ? M.filterItems(all, this.filter) : all;
+  }
+
+  listKeyDown(e, cx, all, onRun, opts = {}) {
+    const k = M.keyName(e);
+    if (!k) return;
+    const items = this.shownItems(all);
+    if (opts.onBack && k === "backspace" && typeof this.filter !== "string") { opts.onBack(); cx.stop_propagation(); cx.notify(); return; }
+    const vp = this.listScroll ? this.listScroll.viewport_size() : null;
+    const r = M.listKey(k, items, this.cursor, {
+      page: M.pageRows(vp ? vp.height : 0, ITEM_H), filterable: opts.filterable === true || all.length > M.FILTER_MIN_ITEMS, filter: this.filter, tabs: Boolean(opts.onTab),
+    });
+    if (!r) return;
+    if (r.type === "close") { if (opts.onBack) opts.onBack(); else closeOverlay((props() || {}).overlay); }
+    else if (r.type === "cursor") { this.cursor = r.cursor; this.listScroll.scroll_to_item(this.cursor); }
+    else if (r.type === "run") onRun(r.item);
+    else if (r.type === "tab") opts.onTab();
+    else if (r.type === "filter") { this.filter = r.filter; this.cursor = M.firstEnabled(this.shownItems(all), false); this.listScroll.scroll_to_item(this.cursor); }
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  listArea(id, rows) {
+    return v_flex().id(id).flex_1().min_h(0).gap(1).overflow_y_scrollbar().track_scroll(this.listScroll).children(rows);
+  }
+
+  renderList(items, f, p, onRun) {
+    const t = p.t;
+    return items.map((a, i) => {
+      if (a.header) {
+        return h_flex().id(`hd-${i}`).flex_none().h(HEAD_H).px(10).items_end().pb(3)
+          .child(Text(a.label.toUpperCase(), t.muted, TEXT.label));
+      }
+      const on = i === this.cursor, off = a.enabled === false;
+      const color = a.danger ? p.color("bad") : t.foreground;
+      return h_flex().id(`item-${i}`).flex_none().h(34).px(10).gap(12).items_center().rounded(7).min_w(0)
+        .when(on, (el) => el.bg(t.selected))
+        .when(off, (el) => el.opacity(0.45))
+        .when(off && Boolean(a.why), (el) => el.tooltip(a.why))
+        .when(!off, (el) => el.cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover)))
+        .on_mouse_down("left", (_e, cx) => { this.cursor = i; cx.notify(); })
+        .on_click(() => { if (!off) onRun(a); })
+        .child(a.key ? KeyCap(a.key, t, f, p.base) : div().w(22).flex_none())
+        .child(div().flex_none().max_w(300).truncate().text_size(TEXT.title).text_color(color).when(on && !off, (el) => el.font_medium()).child(a.label))
+        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.small).text_color(t.muted).child(off && a.why ? a.why : a.detail || ""));
+    });
+  }
+
+  filterLine(all, shown, p, always) {
+    const t = p.t;
+    if (!always && all.length <= M.FILTER_MIN_ITEMS) return null;
+    const on = typeof this.filter === "string" && this.filter !== "";
+    return h_flex().flex_none().h(30).px(10).gap(8).items_center().rounded(7).border_1()
+      .border_color(on ? t.accent : t.border).bg(t.background)
+      .child(Text("filter", t.muted, TEXT.meta))
+      .child(on ? div().flex_1().min_w(0).truncate().text_size(TEXT.row).text_color(t.foreground).child(`${this.filter}▏`)
+        : div().flex_1().min_w(0).truncate().text_size(TEXT.small).text_color(t.muted).child("type to filter"))
+      .child(Text(on ? `${shown.length} of ${all.length}` : `${all.length}`, t.muted, TEXT.meta));
+  }
+
+  /** The agent kinds of a menu as tabs; tab switches. */
+  kindTabs(menu, p) {
+    const t = p.t;
+    if (!menu || menu.kinds.length < 2 || !menu.actions.some((a) => a.kind)) return null;
+    return h_flex().flex_none().h(34).gap(6).items_center()
+      .child(Text("agent", t.muted, TEXT.meta).mr(4))
+      .children(menu.kinds.map((k) => {
+        const on = k === this.kind;
+        return h_flex().id(`kind-${k}`).h(26).px(10).items_center().rounded(6).cursor_pointer()
+          .border_1().border_color(on ? t.accent : t.border).when(on, (el) => el.bg(tint(t.accent, "26")))
+          .text_size(TEXT.small).text_color(on ? t.foreground : t.muted)
+          .on_click((_e, cx) => { this.kind = k; this.cursor = M.firstEnabled(M.menuItems(menu, k)); cx.notify(); })
+          .child(M.kindLabel(k));
+      }))
+      .child(Text("tab switches", t.muted, TEXT.label).ml(6));
+  }
+
+  dialogShell(p, onKey) {
+    return v_flex().id("dialog").track_focus(this.handle).size_full().min_h(0).overflow_hidden()
+      .p(18).gap(6).rounded(12).border_1().border_color(p.t.border).bg(p.base).text_color(p.t.foreground).text_size(TEXT.row)
+      .on_key_down(onKey);
+  }
+
+  dialogFoot(f, p, parts) {
+    const t = p.t;
+    return h_flex().flex_none().pt(10).gap(6).items_center().border_t(1).border_color(t.border)
+      .children(parts.flatMap(([k, label]) => [KeyCap(k, t, f, p.base), Text(label, t.muted, TEXT.meta).mr(8)]));
+  }
+
+  inputBox(p, input, bad) {
+    const t = p.t;
+    return div().flex_none().h(38).px(12).flex().items_center().rounded(8).border_1()
+      .border_color(bad ? p.color("bad") : t.accent).bg(t.background)
+      .child(Input.new(input).w_full().text_size(TEXT.title).text_color(t.foreground));
+  }
+
+  newInput(value, placeholder, onSubmit) {
+    try { if (this.input) this.input.release(); } catch (e) { /* gone */ }
+    this.input = InputState.new({ value: value || "", placeholder });
+    this.input.on("change", (_e, cx) => { this.typed = this.input.value(); this.error = ""; cx.notify(); });
+    this.input.on("submit", (_e, cx) => { onSubmit(cx); cx.notify(); });
+    this.typed = value || "";
+    this.input.focus();
+  }
+
+  // ---- the menu dialog --------------------------------------------------------------------
+
+  initMenu(cx) {
+    const pr = props() || {};
+    this.menu = M.normMenu(pr.menu) || { title: "", lines: [], kinds: [], usual: "claude", actions: [] };
+    this.kind = this.menu.usual;
+    this.stage = "list"; this.error = "";
+    this.initList(M.menuItems(this.menu, this.kind));
+    this.handle.focus();
+    if (pr.ask) {
+      const a = this.menu.actions.find((x) => x.id === pr.ask);
+      if (a) cx.timer.after(30, (cx) => { this.pickItem(a); cx.notify(); });
+    }
+  }
+
+  pickItem(a) {
+    const pr = props() || {};
+    if (a.enabled === false) { this.error = a.why; return; }
+    if (a.ask) {
+      this.stage = "ask"; this.chosen = a;
+      this.newInput("", a.ask, () => {
+        const text = (this.typed || "").trim();
+        if (!text) { this.error = "type what the agent is to do"; return; }
+        this.send({ kind: "action", row: pr.row, title: this.menu.title, action: a, prompt: text, confirmed: !a.confirm });
+      });
+      return;
+    }
+    if (a.confirm) { this.stage = "confirm"; this.chosen = a; this.handle.focus(); return; }
+    this.send({ kind: "action", row: pr.row, title: this.menu.title, action: a });
+  }
+
+  backToList() {
+    this.stage = "list"; this.error = "";
+    if (this.input) this.input.blur();
+    this.handle.focus();
+  }
+
+  renderMenu() {
+    const f = metrics(), p = paint(), t = p.t;
+    const pr = props() || {};
+    const menu = this.menu;
+    const title = h_flex().flex_none().min_h(30).gap(10).items_center().min_w(0)
+      .child(Icon(pr.row && pr.row.startsWith("pr:") ? "pr" : "branch", 15).text_color(p.color("accent")))
+      .child(Mono(menu.title, t.foreground, f, TEXT.head).font_semibold());
+    if (this.stage === "ask") {
+      return this.dialogShell(p, (e, cx) => { if (M.keyName(e) === "esc") { this.backToList(); cx.stop_propagation(); cx.notify(); } })
+        .child(title)
+        .child(h_flex().gap(8).items_center().child(Pill(this.chosen.label, p.color("accent"), { fixed: true, bold: true })).child(Text(this.chosen.detail, t.muted, TEXT.small)))
+        .child(div().h(8))
+        .child(this.inputBox(p, this.input, Boolean(this.error)))
+        .when(Boolean(this.error), (el) => el.child(Text(this.error, p.color("bad"), TEXT.small)))
+        .child(div().flex_1())
+        .child(this.dialogFoot(f, p, [["enter", "starts it"], ["esc", "back"]]));
+    }
+    if (this.stage === "confirm") {
+      const a = this.chosen, bad = p.color("bad");
+      const yes = () => this.send({ kind: "action", row: pr.row, title: menu.title, action: a, confirmed: true });
+      return this.dialogShell(p, (e, cx) => {
+        const k = M.keyName(e);
+        if (k === "y" || k === "enter") yes();
+        else if (k === "n" || k === "esc") this.backToList();
+        else return;
+        cx.stop_propagation(); cx.notify();
+      })
+        .child(title)
+        .child(div().h(10))
+        .child(h_flex().gap(10).items_center().p(12).rounded(8).bg(tint(bad, "1a"))
+          .child(Icon("warning", 16).text_color(bad)).child(Text(a.confirm, t.foreground, TEXT.title).font_medium()))
+        .child(div().flex_1())
+        .child(h_flex().flex_none().gap(8).justify_end()
+          .child(Button("m-keep", "Keep", p, () => this.backToList(), { key: "n" }))
+          .child(Button("m-yes", a.label, p, () => yes(), { key: "y", primary: true, color: bad, icon: "trash" })));
+    }
+    const all = M.menuItems(menu, this.kind), items = this.shownItems(all);
+    const tabs = this.kindTabs(menu, p);
+    const fl = this.filterLine(all, items, p, false);
+    return this.dialogShell(p, (e, cx) => this.listKeyDown(e, cx, all, (a) => this.pickItem(a), {
+      onTab: tabs ? () => { this.kind = M.nextKind(menu, this.kind); this.cursor = M.firstEnabled(M.menuItems(menu, this.kind)); } : null,
+    }))
+      .child(title)
+      .children(menu.lines.map((l) => Text(l, t.muted, TEXT.small)))
+      .when(Boolean(tabs), (el) => el.child(tabs))
+      .when(Boolean(fl), (el) => el.child(fl))
+      .child(div().h(2))
+      .child(this.listArea("menu-list", this.renderList(items, f, p, (a) => this.pickItem(a))))
+      .when(Boolean(this.error), (el) => el.child(Text(this.error, p.color("warn"), TEXT.small)))
+      .child(this.dialogFoot(f, p, [["enter", "or a key runs"], ...(tabs ? [["tab", "agent"]] : []), ["esc", "closes"]]));
+  }
+
+  // ---- the new-lane dialog: typed or from the backlog, then how to open it ------------
+
+  initNew(cx) {
+    const pr = props() || {};
+    this.binary = pr.binary || "kitt";
+    this.repos = Array.isArray(pr.repos) ? pr.repos : [];
+    this.repo = pr.repo || this.repos[0] || "";
+    this.stage = pr.start === "backlog" ? "backlog" : "input";
+    this.first = this.stage;
+    this.error = ""; this.loading = ""; this.issues = null; this.menu = null; this.kind = "claude";
+    this.initList([]);
+    if (this.stage === "input") this.startInput();
+    else { this.handle.focus(); this.loadBacklog(cx); }
+  }
+
+  startInput() {
+    this.stage = "input";
+    this.newInput(this.typed || "", "an issue number (482), a ticket key (SCH-12) or a name", (cx) => this.submitInput(cx));
+    this.handle.focus();
+    this.input.focus();
+  }
+
+  loadBacklog(cx) {
+    this.loading = "reading the backlog…"; this.issues = null; this.error = "";
+    cx.spawn(async (cx) => {
+      const r = await this.kitt(M.actArgs({ action: "backlog", repo: this.repo }), 60000);
+      const res = M.parseActResult(r.stdout, r.stderr, r.code);
+      this.loading = "";
+      if (!res.ok || !res.data) this.error = res.message || "the backlog did not load";
+      else {
+        this.issues = (res.data.issues || []).map((is) => ({
+          key: "", label: is.label || is.arg, detail: is.title, title: is.title, arg: is.arg, ticket: is.ticket === true,
+          lane: is.lane || "", labels: is.labels || [], updated: is.updated || "", enabled: true,
+        }));
+        this.cursor = 0; this.filter = null;
+      }
+      cx.notify();
+    });
+  }
+
+  submitInput(cx) {
+    const text = (this.typed || "").trim();
+    if (!text) { closeOverlay((props() || {}).overlay); return; }
+    this.loadOpenings(cx, text, false);
+  }
+
+  loadOpenings(cx, input, ticket) {
+    this.loading = `looking up ${input}…`; this.error = "";
+    this.newFor = { input, ticket };
+    cx.spawn(async (cx) => {
+      const r = await this.kitt(M.actArgs({ action: "new", input, repo: this.repo, ticket }), 60000);
+      const res = M.parseActResult(r.stdout, r.stderr, r.code);
+      this.loading = "";
+      if (!res.ok || !res.data || !res.data.menu) { this.error = res.message || `nothing for ${input}`; cx.notify(); return; }
+      this.menu = M.normMenu(res.data.menu);
+      this.kind = this.menu.usual;
+      this.stage = "openings";
+      if (this.input) this.input.blur();
+      this.initList(M.menuItems(this.menu, this.kind));
+      this.handle.focus();
+      cx.notify();
+    });
+  }
+
+  pickIssue(cx, is) {
+    if (is.lane) { this.send({ kind: "row", row: is.lane }); return; }
+    this.loadOpenings(cx, is.arg, is.ticket);
+  }
+
+  pickOpening(a) {
+    if (a.enabled === false) { this.error = a.why; return; }
+    const nf = this.newFor;
+    const req = { action: a.id, input: nf.input, repo: this.repo, ticket: nf.ticket };
+    if (a.ask) {
+      this.stage = "ask"; this.chosen = a;
+      this.newInput("", a.ask, () => {
+        const text = (this.typed || "").trim();
+        if (!text) { this.error = "type what the agent is to do"; return; }
+        this.send({ kind: "run", req: { ...req, prompt: text }, label: `new lane ${nf.input}` });
+      });
+      return;
+    }
+    this.send({ kind: "run", req, label: `new lane ${nf.input}` });
+  }
+
+  backFromOpenings() {
+    this.menu = null; this.error = "";
+    if (this.first === "backlog") { this.stage = "backlog"; this.cursor = 0; this.filter = null; this.handle.focus(); }
+    else this.startInput();
+  }
+
+  repoTabs(p, cx0) {
+    const t = p.t;
+    if (this.repos.length < 2) return null;
+    return h_flex().flex_none().gap(6).items_center()
+      .child(Text("repo", t.muted, TEXT.meta).mr(4))
+      .children(this.repos.map((r) => {
+        const on = r === this.repo;
+        return h_flex().id(`repo-${r}`).h(26).px(10).gap(6).items_center().rounded(6).cursor_pointer()
+          .border_1().border_color(on ? t.accent : t.border).when(on, (el) => el.bg(tint(t.accent, "26")))
+          .text_size(TEXT.small).text_color(on ? t.foreground : t.muted)
+          .on_click((_e, cx) => { this.repo = r; if (this.stage === "backlog") this.loadBacklog(cx); cx.notify(); })
+          .child(Tile((r[0] || "?").toUpperCase(), t[M.tileColor(`repo:${r}`)] || t.accent, t, 16)).child(r);
+      }));
+  }
+
+  renderNew() {
+    const f = metrics(), p = paint(), t = p.t, accent = p.color("accent");
+    const head = (label, sub) => h_flex().flex_none().min_h(30).gap(10).items_center().min_w(0)
+      .child(Pill(label, accent, { bold: true, fixed: true, icon: "plus" }))
+      .child(Text(sub, t.muted, TEXT.row));
+    const status = this.loading ? h_flex().gap(8).items_center().child(Spinner(t.muted, 12)).child(Text(this.loading, t.muted, TEXT.small))
+      : this.error ? Text(this.error, p.color("bad"), TEXT.small) : null;
+    if (this.stage === "openings" || this.stage === "ask") {
+      const nf = this.newFor;
+      if (this.stage === "ask") {
+        return this.dialogShell(p, (e, cx) => { if (M.keyName(e) === "esc") { this.stage = "openings"; this.input.blur(); this.handle.focus(); cx.stop_propagation(); cx.notify(); } })
+          .child(head(`new lane ${nf.input}`, this.chosen.label))
+          .child(div().h(8))
+          .child(this.inputBox(p, this.input, Boolean(this.error)))
+          .when(Boolean(status), (el) => el.child(status))
+          .child(div().flex_1())
+          .child(this.dialogFoot(f, p, [["enter", "starts it"], ["esc", "back"]]));
+      }
+      const menu = this.menu, all = M.menuItems(menu, this.kind), items = this.shownItems(all);
+      const tabs = this.kindTabs(menu, p);
+      return this.dialogShell(p, (e, cx) => this.listKeyDown(e, cx, all, (a) => this.pickOpening(a), {
+        onBack: () => this.backFromOpenings(),
+        onTab: tabs ? () => { this.kind = M.nextKind(menu, this.kind); this.cursor = M.firstEnabled(M.menuItems(menu, this.kind)); } : null,
+      }))
+        .child(head(`new lane ${nf.input}`, menu.title))
+        .children(menu.lines.map((l) => Text(l, t.muted, TEXT.small)))
+        .when(Boolean(tabs), (el) => el.child(tabs))
+        .child(div().h(2))
+        .child(this.listArea("open-list", this.renderList(items, f, p, (a) => this.pickOpening(a))))
+        .when(Boolean(status), (el) => el.child(status))
+        .child(this.dialogFoot(f, p, [["enter", "opens it"], ...(tabs ? [["tab", "agent"]] : []), ["esc", "back"]]));
+    }
+    const tabs = this.repoTabs(p);
+    if (this.stage === "backlog") {
+      const all = this.issues || [], items = this.shownItems(all);
+      return this.dialogShell(p, (e, cx) => {
+        if (this.loading) { if (M.keyName(e) === "esc") closeOverlay((props() || {}).overlay); return; }
+        this.listKeyDown(e, cx, all, (is) => this.pickIssue(cx, is), { filterable: true, onTab: tabs ? () => {
+          const i = this.repos.indexOf(this.repo); this.repo = this.repos[(i + 1) % this.repos.length]; this.loadBacklog(cx);
+        } : null });
+      })
+        .child(head("backlog", "open issues; enter starts a lane, or shows the one there is"))
+        .when(Boolean(tabs), (el) => el.child(tabs))
+        .when(Boolean(this.issues), (el) => el.child(this.filterLine(all, items, p, true)))
+        .child(div().h(2))
+        .when(Boolean(status), (el) => el.child(status))
+        .child(this.listArea("issue-list", items.map((is, i) => this.issueRow(is, i, f, p, cx => this.pickIssue(cx, is)))))
+        .when(Boolean(this.issues) && !all.length, (el) => el.child(Text("no open issues", t.muted, TEXT.small)))
+        .child(this.dialogFoot(f, p, [["enter", "starts a lane"], ["type", "filters"], ...(tabs ? [["tab", "repo"]] : []), ["esc", "closes"]]));
+    }
+    const pr = props() || {};
+    return this.dialogShell(p, (e, cx) => {
+      const k = M.keyName(e);
+      if (k === "esc") { closeOverlay(pr.overlay); cx.stop_propagation(); }
+      else if (k === "tab" && tabs) { const i = this.repos.indexOf(this.repo); this.repo = this.repos[(i + 1) % this.repos.length]; cx.stop_propagation(); cx.notify(); }
+    })
+      .child(head("new lane", "a worktree with its own ports, agent and proof"))
+      .when(Boolean(tabs), (el) => el.child(tabs))
+      .child(div().h(6))
+      .child(this.inputBox(p, this.input, Boolean(this.error)))
+      .child(Text(pr.hint || "an issue number takes its issue; a ticket key its ticket; anything else becomes the branch name", t.muted, TEXT.small))
+      .when(Boolean(status), (el) => el.child(status))
+      .child(div().flex_1())
+      .child(h_flex().flex_none().gap(8).items_center()
+        .child(Button("n-backlog", "From the backlog", p, (cx) => { this.first = "backlog"; this.stage = "backlog"; if (this.input) this.input.blur(); this.handle.focus(); this.loadBacklog(cx); }, { icon: "backlog" })))
+      .child(this.dialogFoot(f, p, [["enter", "continues"], ...(tabs ? [["tab", "repo"]] : []), ["esc", "closes"]]));
+  }
+
+  issueRow(is, i, f, p, onRun) {
+    const t = p.t, on = i === this.cursor;
+    return h_flex().id(`is-${i}`).flex_none().h(34).px(10).gap(10).items_center().rounded(7).min_w(0).cursor_pointer()
+      .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(on ? t.selected : t.hover))
+      .on_mouse_down("left", (_e, cx) => { this.cursor = i; cx.notify(); })
+      .on_click((_e, cx) => onRun(cx))
+      .child(div().w(76).flex_none().child(Mono(is.label, p.color("accent"), f, TEXT.mono)))
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.row).text_color(t.foreground).when(on, (el) => el.font_medium()).child(is.title))
+      .children(is.labels.slice(0, 2).map((l) => Pill(l, t.muted, { fixed: true, h: 20, size: TEXT.label })))
+      .when(Boolean(is.lane), (el) => el.child(Pill("lane", p.color("good"), { fixed: true, h: 20, icon: "branch" })))
+      .child(div().w(34).flex_none().flex().justify_end().child(Text(M.ago(is.updated, Date.now()), t.muted, TEXT.meta)));
+  }
+
+  // ---- the phone dialog ---------------------------------------------------------------------
+
+  initPhone() {
+    this.handle.focus();
+  }
+
+  renderPhone() {
+    const f = metrics(), p = paint(), t = p.t;
+    const d = (props() || {}).data || {};
+    const qr = Array.isArray(d.qr) ? d.qr : [];
+    const px = qr.length ? Math.max(3, Math.min(7, Math.floor(260 / (qr.length + 6)))) : 0;
+    return this.dialogShell(p, (e, cx) => { const k = M.keyName(e); if (k === "esc" || k === "enter" || k === "q") { closeOverlay((props() || {}).overlay); cx.stop_propagation(); } })
+      .child(h_flex().flex_none().min_h(30).gap(10).items_center()
+        .child(Icon("phone", 16).text_color(p.color("magenta")))
+        .child(div().text_size(TEXT.head).font_semibold().child("To the phone"))
+        .child(Mono(d.lane || "", t.muted, f, TEXT.mono))
+        .child(div().flex_1())
+        .child(Pill(d.connected ? "connected" : "waiting for the phone", p.color(d.connected ? "good" : "warn"), { fixed: true, icon: d.connected ? "check" : "spinner", spin: !d.connected })))
+      .child(div().h(8))
+      .child(h_flex().flex_1().min_h(0).gap(20).items_start()
+        .when(qr.length > 0, (el) => el.child(QR(qr, px)))
+        .child(v_flex().flex_1().min_w(0).gap(10)
+          .child(Text(qr.length ? "Scan it with the phone's camera, or open:" : "Open on the phone:", t.muted, TEXT.small))
+          .child(div().p(10).rounded(8).bg(t.background).border_1().border_color(t.border).child(Mono(d.link || d.address || "", t.foreground, f, TEXT.mono)))
+          .when(Boolean(d.address && d.link && d.address !== d.link), (el) => el.child(Text(`address ${d.address}`, t.muted, TEXT.meta)))
+          .children((d.notes || []).map((n) => h_flex().gap(8).items_start().child(div().pt(6).child(Dot(t.muted, 5))).child(div().flex_1().min_w(0).text_size(TEXT.small).text_color(t.muted).child(n))))))
+      .child(this.dialogFoot(f, p, [["esc", "closes"]]));
+  }
+
+  // ---- Settings -----------------------------------------------------------------------------------
+
+  initSettings(cx) {
+    const pr = props() || {};
+    this.binary = pr.binary || "kitt";
+    this.repo = pr.repo || "";
+    this.cfg = null; this.draft = S.emptyDraft(); this.sec = 0; this.cursor = 0; this.edit = null;
+    this.screen = "section"; this.checks = null; this.saving = false; this.testing = false; this.note = null; this.closing = false;
+    this.serve = null;
+    this.listScroll = ScrollHandle.new();
+    this.handle.focus();
+    this.loadConfig(cx);
+  }
+
+  loadConfig(cx) {
+    this.cfg = this.cfg || null;
+    cx.spawn(async (cx) => {
+      const args = ["config", "get"];
+      if (this.repo) args.push("--repo", this.repo);
+      const [r, s] = await Promise.all([this.kitt(args, 30000), this.kitt(["serve", "--status"], 15000)]);
+      let cfg;
+      try { cfg = JSON.parse(r.stdout); } catch (e) { cfg = { ok: false, message: (r.stderr || r.stdout || "kitt config get failed").trim() }; }
+      try { this.serve = JSON.parse(s.stdout); } catch (e) { this.serve = null; }
+      this.cfg = cfg;
+      if (cfg.repo && !this.repo) this.repo = cfg.repo.name;
+      const nav = S.navItems(cfg);
+      if (this.sec >= nav.length) this.sec = 0;
+      cx.notify();
+    });
+  }
+
+  rowsNow() {
+    const nav = S.navItems(this.cfg);
+    const id = (nav[this.sec] || nav[0]).id;
+    if (id === "kitt") return this.kittRows();
+    const rows = S.fieldsOf(this.cfg, id).map((field) => ({ type: "field", field }));
+    if (id === "general" && this.cfg.repo && this.cfg.repo.apps.length) rows.push({ type: "apps" });
+    return rows;
+  }
+
+  kittRows() {
+    const k = this.cfg && this.cfg.kitt;
+    if (!k) return [];
+    return [{ type: "herdr" }, { type: "repos" }, { type: "serve" }, { type: "mod" }, { type: "home" }];
+  }
+
+  move(by) {
+    const rows = this.rowsNow();
+    this.cursor = Math.max(0, Math.min(rows.length - 1, this.cursor + by));
+    this.listScroll.scroll_to_item(this.cursor);
+  }
+
+  startEdit(field) {
+    const v = S.valueOf(this.cfg, this.draft, field.key);
+    if (field.type === "bool" || field.type === "enum") {
+      const cur = v === undefined ? S.effectiveOf(this.cfg, field.key) : v;
+      this.draft = S.setDraft(this.cfg, this.draft, field.key, S.nextChoice(field, cur));
+      return;
+    }
+    try { if (this.edit) this.edit.input.release(); } catch (e) { /* gone */ }
+    const input = InputState.new({ value: S.editText(field, v), placeholder: S.defaultText(this.cfg, field) || field.example || "" });
+    this.edit = { key: field.key, field, input, error: "" };
+    input.on("submit", (_e, cx) => { this.endEdit(true); cx.notify(); });
+    input.focus();
+  }
+
+  endEdit(keep) {
+    const ed = this.edit;
+    if (!ed) return;
+    if (keep) {
+      const r = S.parseValue(ed.field, ed.input.value());
+      if (r.error) { ed.error = r.error; return; }
+      this.draft = S.setDraft(this.cfg, this.draft, ed.key, r.value);
+    }
+    this.edit = null;
+    try { ed.input.release(); } catch (e) { /* gone */ }
+    this.handle.focus();
+  }
+
+  save(cx) {
+    const ops = S.opsOf(this.draft);
+    if (!ops.length || this.saving || !this.cfg.repo) return;
+    this.saving = true;
+    cx.spawn(async (cx) => {
+      const r = await this.kitt(["config", "set", "--repo", this.cfg.repo.name, "--etag", this.cfg.repo.etag, "--ops", JSON.stringify(ops)], 30000);
+      this.saving = false;
+      let res;
+      try { res = JSON.parse(r.stdout); } catch (e) { res = { ok: false, message: (r.stderr || "kitt config set failed").trim() }; }
+      if (res.ok) {
+        this.note = { text: `saved: ${(res.changed || []).join(", ") || "nothing changed"}`, tone: "good" };
+        this.draft = S.emptyDraft();
+        this.loadConfig(cx);
+      } else if (res.stale) this.note = { text: "kitt.toml changed meanwhile: r drops your changes and reads it again", tone: "warn" };
+      else this.note = { text: res.message || "not saved", tone: "bad" };
+      cx.notify();
+    });
+  }
+
+  globalOp(cx, op, done) {
+    cx.spawn(async (cx) => {
+      const args = ["config", "set", "--ops", JSON.stringify([op])];
+      if (this.repo) args.push("--repo", this.repo);
+      const r = await this.kitt(args, 60000);
+      let res;
+      try { res = JSON.parse(r.stdout); } catch (e) { res = { ok: false, message: (r.stderr || "failed").trim() }; }
+      this.note = { text: res.message || (res.ok ? done : "failed"), tone: res.ok ? "good" : "bad" };
+      this.loadConfig(cx);
+      cx.notify();
+    });
+  }
+
+  runTest(cx) {
+    this.screen = "test"; this.testing = true; this.checks = null;
+    cx.spawn(async (cx) => {
+      const args = ["config", "test"];
+      if (this.repo) args.push("--repo", this.repo);
+      const r = await this.kitt(args, 120000);
+      this.testing = false;
+      try { this.checks = JSON.parse(r.stdout).checks || []; } catch (e) { this.checks = [{ section: "kitt", id: "test", ok: false, severity: "error", detail: (r.stderr || "kitt config test failed").trim() }]; }
+      cx.notify();
+    });
+  }
+
+  restartServe(cx) {
+    cx.spawn(async (cx) => {
+      await this.kitt(["serve", "--stop"], 15000);
+      const r = await this.kitt(["--herdr=app", "serve", "--detach"], 30000);
+      this.note = { text: r.code === 0 ? "kitt serve started again" : (r.stderr || "kitt serve did not start").trim(), tone: r.code === 0 ? "good" : "bad" };
+      this.loadConfig(cx);
+      cx.notify();
+    });
+  }
+
+  settingsKeyDown(e, cx) {
+    const k = M.keyName(e);
+    if (!k) return;
+    if (this.edit) {
+      if (k === "esc") { this.endEdit(false); cx.stop_propagation(); cx.notify(); }
+      return;
+    }
+    const cmd = S.settingsKey(k);
+    if (!cmd) return;
+    const nav = S.navItems(this.cfg);
+    const pending = S.pendingKeys(this.draft).length;
+    if (cmd.type !== "close") this.closing = false;
+    switch (cmd.type) {
+      case "move": if (this.screen === "section") this.move(cmd.by); break;
+      case "nav": this.screen = "section"; this.sec = (this.sec + cmd.by + nav.length) % nav.length; this.cursor = 0; break;
+      case "edit": {
+        const row = this.rowsNow()[this.cursor];
+        if (this.screen === "section" && row && row.type === "field") this.startEdit(row.field);
+        break;
+      }
+      case "unset": {
+        const row = this.rowsNow()[this.cursor];
+        if (row && row.type === "field") this.draft = S.setDraft(this.cfg, this.draft, row.field.key, undefined);
+        break;
+      }
+      case "save": this.save(cx); break;
+      case "test": this.runTest(cx); break;
+      case "revert": this.draft = S.emptyDraft(); this.note = { text: "changes dropped", tone: "dim" }; this.loadConfig(cx); break;
+      case "close":
+        if (this.screen === "test") { this.screen = "section"; break; }
+        if (pending && !this.closing) { this.closing = true; this.note = { text: `${M.plural(pending, "change", "changes")} not saved: s saves, esc again drops them`, tone: "warn" }; break; }
+        closeOverlay((props() || {}).overlay);
+        break;
+      default: return;
+    }
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  renderSettings() {
+    const f = metrics(), p = paint(), t = p.t;
+    const cfg = this.cfg;
+    let content;
+    if (!cfg) content = h_flex().gap(8).pt(10).items_center().child(Spinner(t.muted)).child(Text("reading kitt's settings…", t.muted, TEXT.title));
+    else if (cfg.ok === false && !cfg.kitt) content = v_flex().gap(6).pt(10).child(Text(cfg.message || "kitt config get failed", p.color("bad"), TEXT.title));
+    else if (this.screen === "test") content = this.renderChecks(f, p);
+    else content = this.renderSection(f, p);
+    return v_flex().id("settings").track_focus(this.handle).size_full().min_h(0).overflow_hidden()
+      .rounded(12).border_1().border_color(t.border).bg(p.base).text_color(t.foreground).text_size(TEXT.row)
+      .on_key_down((e, cx) => this.settingsKeyDown(e, cx))
+      .child(this.settingsHeader(f, p))
+      .child(h_flex().items_stretch().flex_1().min_h(0).min_w(0)
+        .child(this.settingsNav(f, p))
+        .child(v_flex().flex_1().min_w(0).min_h(0).px(18).pt(14).pb(8).gap(10).child(content)))
+      .child(this.settingsFoot(f, p));
+  }
+
+  settingsHeader(f, p) {
+    const t = p.t, cfg = this.cfg;
+    const pending = S.pendingKeys(this.draft).length;
+    const path = cfg && cfg.repo ? S.tildePath(cfg.repo.path, home()) : "";
+    const repos = cfg && cfg.kitt ? cfg.kitt.repos : [];
+    return h_flex().flex_none().h(52).px(16).gap(10).items_center().border_b(1).border_color(t.border).min_w(0)
+      .child(Icon("gear", 16).text_color(t.muted))
+      .child(div().flex_none().text_size(TEXT.head).font_semibold().child("Settings"))
+      .children(repos.length > 1 ? repos.map((r) => {
+        const on = r.name === this.repo;
+        return h_flex().id(`sr-${r.name}`).h(26).px(9).gap(6).items_center().rounded(6).cursor_pointer()
+          .border_1().border_color(on ? t.accent : t.border).when(on, (el) => el.bg(tint(t.accent, "26")))
+          .text_size(TEXT.small).text_color(on ? t.foreground : t.muted)
+          .on_click((_e, cx) => {
+            if (S.pendingKeys(this.draft).length) { this.note = { text: "save or drop (r) the changes first", tone: "warn" }; cx.notify(); return; }
+            this.repo = r.name; this.cfg = null; this.loadConfig(cx); cx.notify();
+          })
+          .child(r.name);
+      }) : [])
+      .child(div().flex_1().min_w(0).truncate().font_family(f.mono).text_size(TEXT.meta).text_color(t.muted).child(path))
+      .when(this.saving, (el) => el.child(h_flex().gap(5).items_center().child(Spinner(p.color("accent"), 11)).child(Text("saving…", t.muted, TEXT.meta))))
+      .when(pending > 0, (el) => el.child(Pill(`${M.plural(pending, "change", "changes")} pending`, p.color("accent"), { bold: true, fixed: true })))
+      .child(Button("s-test", "Test", p, (cx) => this.runTest(cx), { key: "t", icon: "check" }))
+      .child(Button("s-save", "Save", p, (cx) => this.save(cx), { key: "s", primary: pending > 0, color: pending > 0 ? p.color("accent") : undefined, off: pending === 0 }));
+  }
+
+  settingsNav(f, p) {
+    const t = p.t;
+    const nav = S.navItems(this.cfg);
+    const bySec = S.issuesBySection(this.cfg);
+    const pendingSecs = new Set(S.diffRows(this.cfg, this.draft).map((d) => d.section));
+    const item = (id, title, lead, on, onClick, counts, dot) => h_flex().id(`nav-${id}`).flex_none().h(32).px(8).gap(8).items_center().rounded(7).min_w(0)
+      .when(on, (el) => el.bg(t.selected)).cursor_pointer().hover((s) => s.bg(on ? t.selected : t.hover))
+      .on_click((_e, cx) => { this.endEdit(false); onClick(cx); cx.notify(); })
+      .child(lead)
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.row).text_color(on ? t.foreground : t.muted).when(on, (el) => el.font_medium()).child(title))
+      .when(Boolean(dot), (el) => el.child(Dot(p.color("accent"), 6)))
+      .when(Boolean(counts && (counts.errors || counts.warnings)), (el) => el.child(Pill(String(counts.errors || counts.warnings), p.color(counts.errors ? "bad" : "warn"), { h: 18, px: 6, size: 11.5, fixed: true, bold: true })));
+    return v_flex().w(200).flex_none().h_full().p(10).gap(2).border_r(1).border_color(t.border)
+      .children(nav.map((s, i) => item(s.id, s.title,
+        s.id === "kitt" ? h_flex().w(18).flex_none().justify_center().child(Wordmark(t, p.color("accent"), 1)) : Tile(s.title[0].toUpperCase(), t[M.tileColor(s.id)] || t.accent, t, 18),
+        this.screen === "section" && this.sec === i, () => { this.screen = "section"; this.sec = i; this.cursor = 0; }, bySec[s.id], pendingSecs.has(s.id))))
+      .when(Boolean(this.cfg && this.cfg.repo), (el) => el.child(div().flex_none().h(1).mt(8).mb(8).bg(t.border))
+        .child(item("test", "Test", h_flex().w(18).flex_none().justify_center().child(Icon("check", 14).text_color(t.muted)), this.screen === "test", (cx) => this.runTest(cx))));
+  }
+
+  renderSection(f, p) {
+    const t = p.t;
+    const nav = S.navItems(this.cfg), s = nav[this.sec] || nav[0];
+    const rows = this.rowsNow();
+    if (this.cursor >= rows.length) this.cursor = Math.max(0, rows.length - 1);
+    const els = rows.map((row, i) => this.settingRow(row, i, i === this.cursor, f, p));
+    return v_flex().flex_1().min_h(0).gap(8)
+      .child(h_flex().flex_none().h(28).gap(10).items_center().min_w(0)
+        .child(div().flex_none().text_size(TEXT.head).font_semibold().child(s.title))
+        .child(Text(s.about || "", t.muted, TEXT.small)))
+      .child(v_flex().id("set-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar().track_scroll(this.listScroll).children(els));
+  }
+
+  rowFrame(i, on, p, el) {
+    const t = p.t;
+    return el.id(`set-${i}`).flex_none().rounded(7).min_w(0)
+      .when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(on ? t.selected : t.hover))
+      .on_mouse_down("left", (_e, cx) => {
+        if (this.edit && this.cursor === i) return;
+        this.endEdit(false);
+        this.handle.focus();
+        this.cursor = i;
+        cx.notify();
+      });
+  }
+
+  /** A row of the settings: label · value; then the help, or kitt's issue with it. */
+  line(i, on, p, label, value, help, helpTone, dot) {
+    const t = p.t;
+    return this.rowFrame(i, on, p, v_flex().px(10).py(8).gap(3))
+      .child(h_flex().min_h(28).gap(12).items_center().min_w(0)
+        .child(h_flex().w(170).flex_none().gap(6).items_center().min_w(0)
+          .child(Text(label, t.foreground, TEXT.row).font_medium())
+          .when(Boolean(dot), (el) => el.child(div().id(`pd-${i}`).tooltip("changed, not saved yet").child(Dot(p.color("accent"), 6)))))
+        .child(h_flex().flex_1().min_w(0).items_center().child(value)))
+      .when(Boolean(help), (el) => el.child(div().pl(182).min_w(0).child(div().text_size(TEXT.meta).text_color(helpTone || t.muted).child(help))));
+  }
+
+  choiceEl(id, choices, cur, p, onPick) {
+    const t = p.t;
+    return h_flex().gap(4).items_center().children(choices.map((c) => {
+      const on = c === cur;
+      return h_flex().id(`${id}-${c}`).h(26).px(10).items_center().rounded(6).cursor_pointer()
+        .border_1().border_color(on ? t.accent : t.border).when(on, (el) => el.bg(tint(t.accent, "26")))
+        .text_size(TEXT.small).text_color(on ? t.foreground : t.muted)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); onPick(c, cx); cx.notify(); })
+        .child(c);
+    }));
+  }
+
+  settingRow(row, i, on, f, p) {
+    const t = p.t, cfg = this.cfg, k = cfg.kitt;
+    switch (row.type) {
+      case "herdr":
+        return this.line(i, on, p, "herdr", h_flex().gap(10).items_center()
+          .child(this.choiceEl("herdr", ["auto", "app", "tui"], k.herdr || "auto", p, (c, cx) => this.globalOp(cx, { op: "herdr", value: c }, `kitt uses ${c}`)))
+          .child(Text(`uses: ${k.using}`, t.muted, TEXT.small)),
+        "which herdr kitt opens lanes in: auto takes the app when it runs");
+      case "repos":
+        return this.line(i, on, p, "repos", v_flex().gap(4).min_w(0).children(k.repos.length ? k.repos.map((r) => h_flex().gap(8).items_center().min_w(0)
+          .child(Tile((r.name[0] || "?").toUpperCase(), t[M.tileColor(`repo:${r.name}`)] || t.accent, t, 18))
+          .child(div().flex_none().text_size(TEXT.row).font_medium().child(r.name))
+          .child(div().flex_1().min_w(0).child(Mono(S.tildePath(r.path, home()), t.muted, f, TEXT.meta)))
+          .child(Pill(r.source === "repo" ? "kitt.toml" : r.source === "home" ? "kitt's home" : "detected", t.muted, { fixed: true, h: 20, size: TEXT.label })))
+          : [Text("none: run kitt repo add inside a repo", p.color("warn"), TEXT.small)]),
+        "the repos kitt knows; kitt repo add / kitt repo rm change them");
+      case "serve": {
+        const s = this.serve;
+        return this.line(i, on, p, "kitt serve", h_flex().gap(10).items_center()
+          .child(s && s.running ? Pill(`runs · pid ${s.pid}`, p.color("good"), { fixed: true, icon: "check" }) : Pill("not running", p.color("warn"), { fixed: true, icon: "warning" }))
+          .child(Button("s-restart", s && s.running ? "Restart" : "Start", p, (cx) => this.restartServe(cx), { icon: "refresh" })),
+        "writes the board's view when something changes; the board starts it when it is not running");
+      }
+      case "mod":
+        return this.line(i, on, p, "herdr app", Text(k.mod.detail, k.mod.current ? t.foreground : p.color("warn"), TEXT.small),
+          "kitt herdr install puts this mod, the kitt button and ctrl-shift-j in; kitt herdr uninstall takes them out");
+      case "home":
+        return this.line(i, on, p, "kitt's home", Mono(S.tildePath(k.home, home()), t.foreground, f, TEXT.mono), "state, leases and this board's view; KITT_HOME moves it");
+      case "apps":
+        return this.line(i, on, p, "apps", v_flex().gap(3).min_w(0).children(cfg.repo.apps.map((a) => h_flex().gap(8).items_center().min_w(0)
+          .child(div().w(90).flex_none().child(Text(a.name, t.foreground, TEXT.small).font_medium()))
+          .child(Pill(a.kind, t.muted, { fixed: true, h: 20, size: TEXT.label }))
+          .when(a.port > 0, (el) => el.child(Mono(`:${a.port}`, p.color("cyan"), f, TEXT.meta)))
+          .when(a.shared, (el) => el.child(Pill("shared", p.color("warn"), { fixed: true, h: 20, size: TEXT.label })))
+          .child(div().flex_1().min_w(0).child(Mono(a.dir, t.muted, f, TEXT.meta))))),
+        "what kitt found in the repo; each lane gets its own ports for them");
+      default: break;
+    }
+    const fl = row.field;
+    const v = S.valueOf(cfg, this.draft, fl.key);
+    const pending = Boolean(this.draft[fl.key]);
+    const editing = Boolean(this.edit) && this.edit.key === fl.key;
+    const issues = S.issuesFor(cfg, fl.key);
+    let value;
+    if (editing) {
+      value = div().flex_1().min_w(0).h(30).px(8).flex().items_center().rounded(7).border_1()
+        .border_color(this.edit.error ? p.color("bad") : t.accent).bg(t.background)
+        .child(Input.new(this.edit.input).w_full().text_size(TEXT.row).text_color(t.foreground));
+    } else if (fl.type === "bool") {
+      const cur = v === undefined ? S.effectiveOf(cfg, fl.key) === true : v === true;
+      value = Switch(`sw-${i}`, cur, p, () => { this.cursor = i; this.draft = S.setDraft(cfg, this.draft, fl.key, !cur); });
+    } else if (fl.type === "enum") {
+      const cur = v === undefined ? S.effectiveOf(cfg, fl.key) : v;
+      value = this.choiceEl(`en-${i}`, fl.choices || [], cur, p, (c) => { this.cursor = i; this.draft = S.setDraft(cfg, this.draft, fl.key, c); });
+    } else if (v === undefined) {
+      const d = S.defaultText(cfg, fl);
+      value = Text(d ? `${d}  (default)` : "not set", t.muted, TEXT.small);
+    } else {
+      const text = S.formatValue(fl, v);
+      value = fl.type === "text" || fl.type === "string" && !/[/\\.]/.test(text) ? Text(text, t.foreground, TEXT.row) : Mono(text, t.foreground, f, TEXT.mono);
+    }
+    let help = fl.help, tone = null;
+    if (issues.length) { help = `${issues[0].message}${issues[0].fix ? ` · ${issues[0].fix}` : ""}`; tone = p.color(issues[0].severity === "error" ? "bad" : "warn"); }
+    if (editing && this.edit.error) { help = this.edit.error; tone = p.color("bad"); }
+    else if (editing) help = fl.type.endsWith("[]") ? "comma separated · empty: kitt's default · enter keeps it · esc drops it" : "empty: kitt's default · enter keeps it · esc drops it";
+    return this.line(i, on, p, fl.label || fl.key, value, help, tone, pending)
+      .on_click((e, cx) => { if (!editing && e && e.click_count === 2) { this.startEdit(fl); cx.notify(); } });
+  }
+
+  renderChecks(f, p) {
+    const t = p.t;
+    if (this.testing || !this.checks) return h_flex().gap(8).pt(10).items_center().child(Spinner(t.muted)).child(Text("testing: tools, kitt serve, the mod, the repos…", t.muted, TEXT.title));
+    const bad = this.checks.filter((c) => !c.ok).length;
+    return v_flex().flex_1().min_h(0).gap(8)
+      .child(h_flex().flex_none().h(28).gap(10).items_center()
+        .child(div().text_size(TEXT.head).font_semibold().child("Test"))
+        .child(bad ? Pill(`${M.plural(bad, "problem", "problems")}`, p.color("bad"), { fixed: true, bold: true }) : Pill("all good", p.color("good"), { fixed: true, icon: "check" })))
+      .child(v_flex().id("checks").flex_1().min_h(0).gap(2).overflow_y_scrollbar().children(this.checks.map((c, i) => {
+        const tone = c.ok ? "good" : c.severity === "warning" ? "warn" : "bad";
+        return v_flex().id(`ck-${i}`).flex_none().px(10).py(6).gap(2).rounded(7)
+          .child(h_flex().gap(10).items_center().min_w(0)
+            .child(Icon(c.ok ? "check" : c.severity === "warning" ? "warning" : "x", 14).text_color(p.color(tone)))
+            .child(div().w(70).flex_none().child(Text(c.section, t.muted, TEXT.meta)))
+            .child(div().w(130).flex_none().child(Text(c.id, t.foreground, TEXT.row).font_medium()))
+            .child(div().flex_1().min_w(0).child(Text(c.detail, c.ok ? t.muted : t.foreground, TEXT.small))))
+          .when(Boolean(c.fix), (el) => el.child(div().pl(224).child(Mono(c.fix, p.color("accent"), f, TEXT.meta))));
+      })));
+  }
+
+  settingsFoot(f, p) {
+    const t = p.t;
+    const n = this.note;
+    const parts = this.edit ? [["enter", "keeps it"], ["esc", "drops it"]]
+      : this.screen === "test" ? [["esc", "back"]]
+      : [["enter", "edits"], ["u", "default"], ["tab", "section"], ["s", "saves"], ["r", "drops changes"], ["esc", "closes"]];
+    return h_flex().flex_none().h(40).px(16).gap(6).items_center().border_t(1).border_color(t.border).min_w(0)
+      .child(div().flex_1().min_w(0).child(n ? Text(n.text, n.tone === "dim" ? t.muted : p.color(n.tone), TEXT.small) : div()))
+      .children(parts.flatMap(([k, label]) => [KeyCap(k, t, f, p.base), Text(label, t.muted, TEXT.meta).mr(6)]));
+  }
+}

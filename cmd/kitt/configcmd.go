@@ -144,8 +144,8 @@ type Secret struct {
 type KittSettings struct {
 	Home string `json:"home"`
 	// Herdr is what kitt was told to use (app, tui, auto), Using the one it uses now.
-	Herdr string          `json:"herdr"`
-	Using string          `json:"using"`
+	Herdr string           `json:"herdr"`
+	Using string           `json:"using"`
 	Repos []RegisteredRepo `json:"repos"`
 	// Mod says whether the herdr app's kitt mod is installed and current.
 	Mod ModState `json:"mod"`

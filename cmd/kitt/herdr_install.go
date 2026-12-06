@@ -493,7 +493,7 @@ func patchLayout(tree map[string]any, goos string) (bool, error) {
 		if parent == nil {
 			return changed, fail("it has no block for the active tab to put the dashboard beside")
 		}
-		board := map[string]any{"id": boardNodeID, "type": "block", "content": map[string]any{"mod": modName, "props": map[string]any{"view": "board"}}, "hidden": true}
+		board := map[string]any{"id": boardNodeID, "type": "block", "content": map[string]any{"mod": modName, "props": map[string]any{"view": "board", "slot": true}}, "hidden": true}
 		parent["children"] = slices.Insert(parent["children"].([]any), index+1, any(board))
 		changed = true
 	}

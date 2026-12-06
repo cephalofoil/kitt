@@ -1,0 +1,188 @@
+// node --test herdr-app/tests: the mod's pure logic, against the view model
+// kitt pins in cmd/kitt/testdata/view.golden.json (the contract, docs/contract.md).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as M from "../mods/kitt/model.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const golden = fs.readFileSync(path.join(here, "..", "..", "cmd", "kitt", "testdata", "view.golden.json"), "utf8");
+
+test("the golden view parses as version 1, ready", () => {
+  const p = M.parseView(golden);
+  assert.equal(p.state, "ready");
+  assert.equal(p.view.header.needs_me, 1);
+  assert.ok(M.findRow(p.view, "lane:shop/412-checkout").attention);
+  assert.ok(M.findRow(p.view, "pr:shop#80"));
+});
+
+test("view.json states: missing, invalid, another version", () => {
+  assert.equal(M.parseView(null).state, "missing");
+  assert.equal(M.parseView("").state, "missing");
+  assert.equal(M.parseView("{\"v\":1,").state, "invalid");
+  assert.equal(M.parseView("[]").state, "invalid");
+  assert.equal(M.parseView("{\"v\":2}").state, "version");
+  assert.equal(M.parseView("{\"v\":1,\"ready\":false}").state, "loading");
+});
+
+test("every action the board can send names an id kitt gave", () => {
+  const v = M.parseView(golden).view;
+  for (const row of M.allRows(v)) {
+    for (const a of [...row.actions, ...(row.menu ? row.menu.actions : [])]) {
+      assert.ok(a.id, `${row.id}: an action without id`);
+      const args = M.actArgs({ action: a.id, row: row.id });
+      assert.deepEqual(args.slice(0, 5), ["--herdr=app", "act", "--action", a.id, "--row"]);
+    }
+  }
+});
+
+test("keys: a row's key runs its action, the board's keys the board's", () => {
+  const v = M.parseView(golden).view;
+  const row = M.findRow(v, "lane:shop/412-checkout");
+  assert.equal(M.boardKey("x", row, v).action.id, "remove");
+  assert.equal(M.boardKey("g", row, v).action.id, "agent", "g is the agent, not the first row");
+  assert.equal(M.boardKey("n", row, v).type, "board");
+  assert.equal(M.boardKey("enter", row, v).type, "menu");
+  assert.equal(M.boardKey("j", row, v).by, 1);
+  assert.equal(M.boardKey(",", row, v).type, "settings");
+  assert.equal(M.boardKey("esc", row, v).type, "back");
+  assert.equal(M.boardKey("Q", row, v), null);
+});
+
+test("keyName: chords are not keys; shift-tab and shifted letters are", () => {
+  assert.equal(M.keyName({ key: "j", modifiers: {} }), "j");
+  assert.equal(M.keyName({ key: "j", modifiers: { control: true } }), null);
+  assert.equal(M.keyName({ key: "tab", modifiers: { shift: true } }), "shift-tab");
+  assert.equal(M.keyName({ key: "escape", modifiers: {} }), "esc");
+  assert.equal(M.keyName({ key: "g", key_char: "G", modifiers: { shift: true } }), "G");
+  assert.equal(M.keyName({ key: ",", key_char: ",", modifiers: {} }), ",");
+});
+
+test("selection: moves clamp, a vanished row gives its place to the next", () => {
+  const ids = ["a", "b", "c"];
+  assert.equal(M.moveSelection(ids, "a", -1), "a");
+  assert.equal(M.moveSelection(ids, "b", 10), "c");
+  assert.equal(M.moveSelection(ids, "gone", 1), "a");
+  assert.equal(M.keepSelection(ids, "b", 1), "b");
+  assert.equal(M.keepSelection(["a", "c"], "b", 1), "c");
+  assert.equal(M.keepSelection(["a"], "c", 2), "a");
+  assert.equal(M.keepSelection([], "a", 0), null);
+});
+
+test("board entries: folded sections keep their head, rows reveal at their head", () => {
+  const v = M.parseView(golden).view;
+  const open = M.boardEntries(v, new Set());
+  const repo = v.sections[0];
+  assert.ok(open.ids.includes(repo.rows[0].id));
+  assert.equal(open.items[open.reveal[repo.rows[0].id]].type, "head");
+  const folded = M.boardEntries(v, new Set([repo.id]));
+  assert.ok(!folded.ids.includes(repo.rows[0].id));
+  assert.equal(folded.items[0].type, "head");
+  assert.equal(folded.items[0].closed, true);
+});
+
+test("columns: the low-value ones go first as the board narrows", () => {
+  const v = M.parseView(golden).view;
+  const wide = M.fitColumns(v.columns, 1600, true).map((c) => c.id);
+  const narrow = M.fitColumns(v.columns, 700, true).map((c) => c.id);
+  assert.ok(wide.includes("apps") && wide.includes("marks"));
+  assert.ok(!narrow.includes("apps"));
+  assert.ok(narrow.includes("name") && narrow.includes("title"));
+});
+
+test("menu items: the openings of one agent kind, then the keys", () => {
+  const v = M.parseView(golden).view;
+  const menu = M.findRow(v, "lane:shop/412-checkout").menu;
+  const claude = M.menuItems(menu, "claude");
+  const codex = M.menuItems(menu, "codex");
+  assert.equal(claude[0].header, true);
+  const opens = (items) => items.filter((a) => a.group === "open").map((a) => a.id);
+  assert.ok(opens(claude).every((id) => !id.endsWith(":codex")));
+  assert.ok(opens(codex).some((id) => id.endsWith(":codex")));
+  assert.equal(M.nextKind(menu, "claude"), "codex");
+  assert.equal(M.nextKind(menu, "codex"), "claude");
+  assert.ok(claude.some((a) => a.id === "remove" && a.danger && a.confirm));
+});
+
+test("list keys: headers are skipped, keys run, the filter types", () => {
+  const items = [{ header: true, label: "open" }, { id: "a", key: "1", label: "one" }, { id: "b", key: "x", label: "two", enabled: false }, { id: "c", key: "c", label: "three" }];
+  assert.equal(M.firstEnabled(items), 1);
+  assert.deepEqual(M.listKey("down", items, 1, {}), { type: "cursor", cursor: 2 });
+  assert.deepEqual(M.listKey("up", items, 1, {}), { type: "cursor", cursor: 3 }, "wraps past the header");
+  assert.equal(M.listKey("c", items, 1, {}).item.id, "c");
+  assert.equal(M.listKey("x", items, 1, {}), null, "a disabled item's key does nothing");
+  assert.equal(M.listKey("enter", items, 2, {}), null);
+  assert.equal(M.listKey("esc", items, 1, {}).type, "close");
+  assert.deepEqual(M.listKey("a", items, 1, { filterable: true, filter: "t" }), { type: "filter", filter: "ta" });
+  assert.deepEqual(M.listKey("esc", items, 1, { filterable: true, filter: "t" }), { type: "filter", filter: "" });
+  assert.equal(M.listKey("tab", items, 1, { tabs: true }).type, "tab");
+});
+
+test("act results: the JSON line, else the error text", () => {
+  const ok = M.parseActResult('progress\n{"v":1,"ok":true,"message":"✓ up","tone":"good"}\n', "", 0);
+  assert.deepEqual([ok.ok, ok.message, ok.tone], [true, "✓ up", "good"]);
+  const force = M.parseActResult('{"v":1,"ok":false,"message":"unsaved work","tone":"warn","data":{"kind":"force","reason":"2 files changed"}}', "", 1);
+  assert.equal(force.data.kind, "force");
+  const crash = M.parseActResult("", "kitt: no such lane\n", 1);
+  assert.deepEqual([crash.ok, crash.message, crash.tone], [false, "no such lane", "bad"]);
+  assert.equal(M.bare("✓ up"), "up");
+});
+
+test("act args carry prompt, force and ticket only when set", () => {
+  assert.deepEqual(M.actArgs({ action: "remove", row: "lane:s/x", force: true }), ["--herdr=app", "act", "--action", "remove", "--row", "lane:s/x", "--force"]);
+  assert.deepEqual(M.actArgs({ action: "new:0:codex", input: "SCH-1", repo: "s", ticket: true, prompt: "go" }),
+    ["--herdr=app", "act", "--action", "new:0:codex", "--input", "SCH-1", "--repo", "s", "--prompt", "go", "--ticket"]);
+});
+
+test("status line: this copy's act, then kitt's busy word, then results", () => {
+  const view = { status: { text: "… up · x", tone: "warn" } };
+  assert.equal(M.statusLine({ busy: "remove · x", local: null, view, now: 0 }).text, "remove · x");
+  assert.deepEqual(M.statusLine({ busy: "", local: null, view, now: 0 }), { text: "up · x", tone: "warn", spin: true });
+  const done = { status: { text: "✓ done", tone: "good" } };
+  assert.equal(M.statusLine({ busy: "", local: { text: "mine", tone: "good", at: 1000 }, view: done, now: 2000 }).text, "mine");
+  assert.equal(M.statusLine({ busy: "", local: { text: "mine", tone: "good", at: 0 }, view: done, now: 60000 }).text, "✓ done");
+  assert.equal(M.statusLine({ busy: "", local: null, view: { status: { text: "" } }, now: 0 }), null);
+});
+
+test("watch events: view.json, its temp file, the folder, either slash", () => {
+  assert.ok(M.isViewChange("C:\\Users\\a\\kitt\\ui\\view.json", "C:\\Users\\a\\kitt\\ui"));
+  assert.ok(M.isViewChange("C:/Users/a/kitt/ui/.view.json.tmp123", "C:\\Users\\a\\kitt\\ui"));
+  assert.ok(M.isViewChange("C:\\Users\\a\\kitt\\ui", "C:\\Users\\a\\kitt\\ui\\"));
+  assert.ok(!M.isViewChange("C:\\Users\\a\\kitt\\ui\\serve.log", "C:\\Users\\a\\kitt\\ui"));
+  assert.equal(M.dirOf("C:\\a\\ui\\view.json"), "C:\\a\\ui");
+  assert.equal(M.joinPath("C:\\a", "mods"), "C:\\a\\mods");
+  assert.equal(M.joinPath("/home/a/", "mods"), "/home/a/mods");
+});
+
+test("the layout slot: kitt's board beside main", () => {
+  const tree = { type: "row", children: [{ id: "main", type: "block", content: { tab: "active" } }, { id: "kitt", type: "block", hidden: true, content: { mod: "kitt" } }] };
+  assert.deepEqual(M.slotState(tree), { slot: true, shown: false, mainShown: true });
+  tree.children[1].hidden = false;
+  assert.equal(M.slotState(tree).shown, true);
+  assert.equal(M.slotState({ type: "row", children: [] }).slot, false);
+  assert.equal(M.slotState({ id: "kitt", content: { mod: "other" } }).slot, false);
+});
+
+test("colours: alpha, contrast, tones from the theme", () => {
+  assert.equal(M.withAlpha("#abc", "40"), "#aabbcc40");
+  assert.equal(M.withAlpha("#112233ff", "40"), "#11223340");
+  assert.equal(M.withAlpha("red", "40"), null);
+  assert.equal(M.readableOn("#000000", ["#111111", "#eeeeee"]), "#eeeeee");
+  const t = { foreground: "#fff", muted: "#888", ansi9: "#f55", ansi1: "#a00", done: "#0f0" };
+  assert.equal(M.toneColor("bad", t, true), "#f55");
+  assert.equal(M.toneColor("bad", t, false), "#a00");
+  assert.equal(M.toneColor("fg", t, true), "#fff");
+});
+
+test("toast text names the lanes that need you", () => {
+  const v = M.parseView(golden).view;
+  assert.match(M.attentionSummary(v), /needs you: 412-checkout/);
+});
+
+test("logo and QR rows become runs", () => {
+  assert.deepEqual(M.logoRuns("ww..b"), [{ c: "w", n: 2 }, { c: ".", n: 2 }, { c: "b", n: 1 }]);
+  assert.deepEqual(M.qrRuns("1100"), [{ dark: true, n: 2 }, { dark: false, n: 2 }]);
+  assert.equal(M.LOGO.every((r) => r.length === M.LOGO[0].length), true);
+});

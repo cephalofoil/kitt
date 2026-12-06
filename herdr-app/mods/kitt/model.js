@@ -128,6 +128,7 @@ export function keyName(e) {
 /**
  * What a key does on the board, for the selected row: { type: "move", by } |
  * { type: "first" | "last" | "menu" | "settings" | "back" | "fold" | "unfold" } |
+ * (g is a lane's agent key, so first and last are home and end only)
  * { type: "action", action } | { type: "board", action } | null.
  */
 export function boardKey(k, row, view) {
@@ -136,13 +137,9 @@ export function boardKey(k, row, view) {
     case "k": case "up": return { type: "move", by: -1 };
     case "pgdn": return { type: "move", by: 10 };
     case "pgup": return { type: "move", by: -10 };
-    case "g": case "home": return { type: "first" };
-    case "G": case "end": return { type: "last" };
-    case "enter": case "space":
-      if (!row) return null;
-      // A PR's enter checks it out; a lane's opens its menu.
-      if (row.kind === "pr") return { type: "menu" };
-      return { type: "menu" };
+    case "home": return { type: "first" };
+    case "end": return { type: "last" };
+    case "enter": case "space": return row && row.menu ? { type: "menu" } : null;
     case ",": return { type: "settings" };
     case "esc": return { type: "back" };
     case "left": return { type: "fold" };
@@ -587,4 +584,25 @@ export function slotState(tree) {
   const main = findNode(tree, "main");
   if (!board || !board.content || board.content.mod !== "kitt") return { slot: false, shown: false };
   return { slot: true, shown: !board.hidden, mainShown: main ? !main.hidden : false };
+}
+
+/** The toast text when more lanes need you: their names. */
+export function attentionSummary(view) {
+  const names = allRows(view).filter((r) => r.attention).map((r) => str(r.cells.name && r.cells.name.text) || r.id);
+  if (!names.length) return "";
+  const shown = names.slice(0, 3).join(", ");
+  return `${names.length === 1 ? "needs you" : "need you"}: ${shown}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
+}
+
+/** The parent folder of a path, either slash. */
+export function dirOf(path) {
+  const p = str(path).replace(/[\\/]+$/, "");
+  const at = Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+  return at > 0 ? p.slice(0, at) : p;
+}
+
+/** a and b joined with the separator a already uses. */
+export function joinPath(a, b) {
+  const sep = str(a).includes("\\") && !str(a).includes("/") ? "\\" : "/";
+  return `${str(a).replace(/[\\/]+$/, "")}${sep}${b}`;
 }

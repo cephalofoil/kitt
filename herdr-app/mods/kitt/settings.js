@@ -84,7 +84,7 @@ export function diffRows(cfg, draft) {
 export function formatValue(field, v) {
   if (v === undefined || v === null) return "";
   if (Array.isArray(v)) return v.map(str).join(", ");
-  if (field && field.type === "text") return str(v).replace(/\s*\n\s*/g, " ⏎ ").trim();
+  if (field && field.type === "text") return str(v).trim().replace(/\s*\n\s*/g, " ⏎ ");
   return str(v);
 }
 
@@ -92,6 +92,7 @@ export function formatValue(field, v) {
 export function editText(field, v) {
   if (v === undefined || v === null) return "";
   if (Array.isArray(v)) return v.map(str).join(", ");
+  if (field && field.type === "text") return formatValue(field, v);
   return str(v);
 }
 

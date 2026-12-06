@@ -1,0 +1,1342 @@
+{
+  "v": 1,
+  "generated_at": "",
+  "ready": true,
+  "refreshing": false,
+  "header": {
+    "lanes": 3,
+    "needs_me": 1,
+    "prs_without_lane": 1,
+    "emulator": "412-checkout",
+    "stack": null,
+    "phone": {
+      "state": "connected",
+      "lane": "415-search",
+      "text": "connected",
+      "tone": "good"
+    },
+    "hidden": 1,
+    "showing_all": false,
+    "interval_seconds": 3,
+    "sources": [
+      {
+        "name": "github",
+        "ok": true,
+        "stale": false,
+        "at": ""
+      }
+    ],
+    "repos": [
+      "shop"
+    ]
+  },
+  "status": {
+    "text": "",
+    "tone": "fg"
+  },
+  "columns": [
+    {
+      "id": "mark",
+      "title": "",
+      "chars": 1
+    },
+    {
+      "id": "name",
+      "title": "lane",
+      "chars": 26
+    },
+    {
+      "id": "title",
+      "title": "what",
+      "chars": 0
+    },
+    {
+      "id": "apps",
+      "title": "apps",
+      "chars": 14
+    },
+    {
+      "id": "agent",
+      "title": "agent",
+      "chars": 10
+    },
+    {
+      "id": "git",
+      "title": "git",
+      "chars": 10
+    },
+    {
+      "id": "pr",
+      "title": "pr",
+      "chars": 13
+    },
+    {
+      "id": "proof",
+      "title": "proof",
+      "chars": 12
+    }
+  ],
+  "sections": [
+    {
+      "id": "repo:shop",
+      "kind": "repo",
+      "title": "shop",
+      "subtitle": "",
+      "rows": [
+        {
+          "id": "lane:shop/main",
+          "kind": "main",
+          "attention": false,
+          "cells": {
+            "agent": {
+              "text": "–",
+              "tone": "dim",
+              "state": "none"
+            },
+            "apps": {
+              "text": "",
+              "tone": "cyan"
+            },
+            "git": {
+              "text": "",
+              "tone": "warn"
+            },
+            "mark": {
+              "text": "·",
+              "tone": "dim",
+              "state": "none"
+            },
+            "name": {
+              "text": "main",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "proof": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "title": {
+              "text": "main",
+              "tone": "dim"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "main",
+            "lines": [
+              "main",
+              "main"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "emulator",
+                "key": "e",
+                "label": "emulator",
+                "detail": "point the emulator at the lane's Metro",
+                "enabled": true,
+                "args": [
+                  "emu",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "phone",
+                "key": "h",
+                "label": "to phone",
+                "detail": "send the lane to the phone on the Wi-Fi",
+                "enabled": true,
+                "args": [
+                  "phone",
+                  "use",
+                  "shop/main",
+                  "--link"
+                ]
+              },
+              {
+                "id": "browser",
+                "key": "o",
+                "label": "browser",
+                "detail": "open the lane's web app in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "agent",
+                "key": "g",
+                "label": "agent",
+                "detail": "start the lane's agent (on its issue, if it has one)",
+                "enabled": true,
+                "args": [
+                  "agent",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "install",
+                "key": "i",
+                "label": "install",
+                "detail": "install what the lane runs",
+                "enabled": true,
+                "args": [
+                  "setup",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "up",
+                "key": "u",
+                "label": "up",
+                "detail": "start the lane's dev servers on its ports",
+                "enabled": true,
+                "args": [
+                  "up",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "down",
+                "key": "d",
+                "label": "down",
+                "detail": "stop the lane's dev servers",
+                "enabled": false,
+                "why": "no dev server of main answers",
+                "args": [
+                  "down",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "check",
+                "key": "c",
+                "label": "check",
+                "detail": "run the repo's checks for the apps the lane touched",
+                "enabled": true,
+                "args": [
+                  "check",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "proof",
+                "key": "p",
+                "label": "proof",
+                "detail": "open the lane's last proof",
+                "enabled": false,
+                "why": "main has no proof yet",
+                "args": [
+                  "proof",
+                  "open",
+                  "shop/main"
+                ]
+              },
+              {
+                "id": "remove",
+                "key": "x",
+                "label": "remove",
+                "detail": "remove the worktree, its servers and its state",
+                "enabled": false,
+                "why": "the main checkout is not removed",
+                "args": [
+                  "rm",
+                  "shop/main"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "emulator",
+              "key": "e",
+              "label": "emulator",
+              "detail": "point the emulator at the lane's Metro",
+              "enabled": true,
+              "args": [
+                "emu",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "phone",
+              "key": "h",
+              "label": "to phone",
+              "detail": "send the lane to the phone on the Wi-Fi",
+              "enabled": true,
+              "args": [
+                "phone",
+                "use",
+                "shop/main",
+                "--link"
+              ]
+            },
+            {
+              "id": "browser",
+              "key": "o",
+              "label": "browser",
+              "detail": "open the lane's web app in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "agent",
+              "key": "g",
+              "label": "agent",
+              "detail": "start the lane's agent (on its issue, if it has one)",
+              "enabled": true,
+              "args": [
+                "agent",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "install",
+              "key": "i",
+              "label": "install",
+              "detail": "install what the lane runs",
+              "enabled": true,
+              "args": [
+                "setup",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "up",
+              "key": "u",
+              "label": "up",
+              "detail": "start the lane's dev servers on its ports",
+              "enabled": true,
+              "args": [
+                "up",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "down",
+              "key": "d",
+              "label": "down",
+              "detail": "stop the lane's dev servers",
+              "enabled": false,
+              "why": "no dev server of main answers",
+              "args": [
+                "down",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "check",
+              "key": "c",
+              "label": "check",
+              "detail": "run the repo's checks for the apps the lane touched",
+              "enabled": true,
+              "args": [
+                "check",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "proof",
+              "key": "p",
+              "label": "proof",
+              "detail": "open the lane's last proof",
+              "enabled": false,
+              "why": "main has no proof yet",
+              "args": [
+                "proof",
+                "open",
+                "shop/main"
+              ]
+            },
+            {
+              "id": "remove",
+              "key": "x",
+              "label": "remove",
+              "detail": "remove the worktree, its servers and its state",
+              "enabled": false,
+              "why": "the main checkout is not removed",
+              "args": [
+                "rm",
+                "shop/main"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "lane:shop/412-checkout",
+          "kind": "lane",
+          "attention": true,
+          "cells": {
+            "agent": {
+              "text": "needs you",
+              "tone": "bad",
+              "bold": true,
+              "state": "blocked"
+            },
+            "apps": {
+              "text": "web · api",
+              "tone": "cyan"
+            },
+            "git": {
+              "text": "±2",
+              "tone": "cyan",
+              "state": "dirty"
+            },
+            "mark": {
+              "text": "●",
+              "tone": "bad",
+              "state": "blocked"
+            },
+            "name": {
+              "text": "412-checkout",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "#77 ✗",
+              "tone": "bad",
+              "state": "fail"
+            },
+            "proof": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "title": {
+              "text": "Checkout",
+              "tone": "dim"
+            }
+          },
+          "marks": [
+            {
+              "id": "up",
+              "glyph": "▲",
+              "tone": "good",
+              "label": "dev servers up: web, api"
+            },
+            {
+              "id": "emulator",
+              "glyph": "▣",
+              "tone": "cyan",
+              "label": "in the emulator"
+            }
+          ],
+          "menu": {
+            "title": "412-checkout",
+            "lines": [
+              "Checkout",
+              "feat/412-checkout · #77 ✗ · up: web, api"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "emulator",
+                "key": "e",
+                "label": "emulator",
+                "detail": "point the emulator at the lane's Metro",
+                "enabled": true,
+                "args": [
+                  "emu",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "phone",
+                "key": "h",
+                "label": "to phone",
+                "detail": "send the lane to the phone on the Wi-Fi",
+                "enabled": true,
+                "args": [
+                  "phone",
+                  "use",
+                  "shop/412-checkout",
+                  "--link"
+                ]
+              },
+              {
+                "id": "browser",
+                "key": "o",
+                "label": "browser",
+                "detail": "open the lane's web app in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "agent",
+                "key": "g",
+                "label": "agent",
+                "detail": "start the lane's agent (on its issue, if it has one)",
+                "enabled": true,
+                "args": [
+                  "agent",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "install",
+                "key": "i",
+                "label": "install",
+                "detail": "install what the lane runs",
+                "enabled": true,
+                "args": [
+                  "setup",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "up",
+                "key": "u",
+                "label": "up",
+                "detail": "start the lane's dev servers on its ports",
+                "enabled": true,
+                "args": [
+                  "up",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "down",
+                "key": "d",
+                "label": "down",
+                "detail": "stop the lane's dev servers",
+                "enabled": true,
+                "args": [
+                  "down",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "check",
+                "key": "c",
+                "label": "check",
+                "detail": "run the repo's checks for the apps the lane touched",
+                "enabled": true,
+                "args": [
+                  "check",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "proof",
+                "key": "p",
+                "label": "proof",
+                "detail": "open the lane's last proof",
+                "enabled": false,
+                "why": "412-checkout has no proof yet",
+                "args": [
+                  "proof",
+                  "open",
+                  "shop/412-checkout"
+                ]
+              },
+              {
+                "id": "remove",
+                "key": "x",
+                "label": "remove",
+                "detail": "remove the worktree, its servers and its state",
+                "enabled": true,
+                "confirm": "remove 412-checkout?",
+                "danger": true,
+                "args": [
+                  "rm",
+                  "shop/412-checkout"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "emulator",
+              "key": "e",
+              "label": "emulator",
+              "detail": "point the emulator at the lane's Metro",
+              "enabled": true,
+              "args": [
+                "emu",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "phone",
+              "key": "h",
+              "label": "to phone",
+              "detail": "send the lane to the phone on the Wi-Fi",
+              "enabled": true,
+              "args": [
+                "phone",
+                "use",
+                "shop/412-checkout",
+                "--link"
+              ]
+            },
+            {
+              "id": "browser",
+              "key": "o",
+              "label": "browser",
+              "detail": "open the lane's web app in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "agent",
+              "key": "g",
+              "label": "agent",
+              "detail": "start the lane's agent (on its issue, if it has one)",
+              "enabled": true,
+              "args": [
+                "agent",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "install",
+              "key": "i",
+              "label": "install",
+              "detail": "install what the lane runs",
+              "enabled": true,
+              "args": [
+                "setup",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "up",
+              "key": "u",
+              "label": "up",
+              "detail": "start the lane's dev servers on its ports",
+              "enabled": true,
+              "args": [
+                "up",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "down",
+              "key": "d",
+              "label": "down",
+              "detail": "stop the lane's dev servers",
+              "enabled": true,
+              "args": [
+                "down",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "check",
+              "key": "c",
+              "label": "check",
+              "detail": "run the repo's checks for the apps the lane touched",
+              "enabled": true,
+              "args": [
+                "check",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "proof",
+              "key": "p",
+              "label": "proof",
+              "detail": "open the lane's last proof",
+              "enabled": false,
+              "why": "412-checkout has no proof yet",
+              "args": [
+                "proof",
+                "open",
+                "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "remove",
+              "key": "x",
+              "label": "remove",
+              "detail": "remove the worktree, its servers and its state",
+              "enabled": true,
+              "confirm": "remove 412-checkout?",
+              "danger": true,
+              "args": [
+                "rm",
+                "shop/412-checkout"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "lane:shop/415-search",
+          "kind": "lane",
+          "attention": false,
+          "cells": {
+            "agent": {
+              "text": "working",
+              "tone": "warn",
+              "state": "working"
+            },
+            "apps": {
+              "text": "",
+              "tone": "cyan"
+            },
+            "git": {
+              "text": "",
+              "tone": "warn"
+            },
+            "mark": {
+              "text": "●",
+              "tone": "warn",
+              "state": "working"
+            },
+            "name": {
+              "text": "415-search",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "#78",
+              "tone": "good",
+              "state": "open"
+            },
+            "proof": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "title": {
+              "text": "Search",
+              "tone": "dim"
+            }
+          },
+          "marks": [
+            {
+              "id": "phone",
+              "glyph": "◆",
+              "tone": "magenta",
+              "label": "on the phone"
+            }
+          ],
+          "menu": {
+            "title": "415-search",
+            "lines": [
+              "Search",
+              "feat/415-search · #78"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "emulator",
+                "key": "e",
+                "label": "emulator",
+                "detail": "point the emulator at the lane's Metro",
+                "enabled": true,
+                "args": [
+                  "emu",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "phone",
+                "key": "h",
+                "label": "to phone",
+                "detail": "send the lane to the phone on the Wi-Fi",
+                "enabled": true,
+                "args": [
+                  "phone",
+                  "use",
+                  "shop/415-search",
+                  "--link"
+                ]
+              },
+              {
+                "id": "browser",
+                "key": "o",
+                "label": "browser",
+                "detail": "open the lane's web app in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "agent",
+                "key": "g",
+                "label": "agent",
+                "detail": "start the lane's agent (on its issue, if it has one)",
+                "enabled": true,
+                "args": [
+                  "agent",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "install",
+                "key": "i",
+                "label": "install",
+                "detail": "install what the lane runs",
+                "enabled": true,
+                "args": [
+                  "setup",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "up",
+                "key": "u",
+                "label": "up",
+                "detail": "start the lane's dev servers on its ports",
+                "enabled": true,
+                "args": [
+                  "up",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "down",
+                "key": "d",
+                "label": "down",
+                "detail": "stop the lane's dev servers",
+                "enabled": false,
+                "why": "no dev server of 415-search answers",
+                "args": [
+                  "down",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "check",
+                "key": "c",
+                "label": "check",
+                "detail": "run the repo's checks for the apps the lane touched",
+                "enabled": true,
+                "args": [
+                  "check",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "proof",
+                "key": "p",
+                "label": "proof",
+                "detail": "open the lane's last proof",
+                "enabled": false,
+                "why": "415-search has no proof yet",
+                "args": [
+                  "proof",
+                  "open",
+                  "shop/415-search"
+                ]
+              },
+              {
+                "id": "remove",
+                "key": "x",
+                "label": "remove",
+                "detail": "remove the worktree, its servers and its state",
+                "enabled": true,
+                "confirm": "remove 415-search?",
+                "danger": true,
+                "args": [
+                  "rm",
+                  "shop/415-search"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "emulator",
+              "key": "e",
+              "label": "emulator",
+              "detail": "point the emulator at the lane's Metro",
+              "enabled": true,
+              "args": [
+                "emu",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "phone",
+              "key": "h",
+              "label": "to phone",
+              "detail": "send the lane to the phone on the Wi-Fi",
+              "enabled": true,
+              "args": [
+                "phone",
+                "use",
+                "shop/415-search",
+                "--link"
+              ]
+            },
+            {
+              "id": "browser",
+              "key": "o",
+              "label": "browser",
+              "detail": "open the lane's web app in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "agent",
+              "key": "g",
+              "label": "agent",
+              "detail": "start the lane's agent (on its issue, if it has one)",
+              "enabled": true,
+              "args": [
+                "agent",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "install",
+              "key": "i",
+              "label": "install",
+              "detail": "install what the lane runs",
+              "enabled": true,
+              "args": [
+                "setup",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "up",
+              "key": "u",
+              "label": "up",
+              "detail": "start the lane's dev servers on its ports",
+              "enabled": true,
+              "args": [
+                "up",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "down",
+              "key": "d",
+              "label": "down",
+              "detail": "stop the lane's dev servers",
+              "enabled": false,
+              "why": "no dev server of 415-search answers",
+              "args": [
+                "down",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "check",
+              "key": "c",
+              "label": "check",
+              "detail": "run the repo's checks for the apps the lane touched",
+              "enabled": true,
+              "args": [
+                "check",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "proof",
+              "key": "p",
+              "label": "proof",
+              "detail": "open the lane's last proof",
+              "enabled": false,
+              "why": "415-search has no proof yet",
+              "args": [
+                "proof",
+                "open",
+                "shop/415-search"
+              ]
+            },
+            {
+              "id": "remove",
+              "key": "x",
+              "label": "remove",
+              "detail": "remove the worktree, its servers and its state",
+              "enabled": true,
+              "confirm": "remove 415-search?",
+              "danger": true,
+              "args": [
+                "rm",
+                "shop/415-search"
+              ]
+            }
+          ]
+        }
+      ],
+      "note": "1 other worktree · t shows them"
+    },
+    {
+      "id": "prs",
+      "kind": "prs",
+      "title": "open pull requests",
+      "subtitle": "enter checks one out as a lane",
+      "columns": [
+        {
+          "id": "mark",
+          "title": "",
+          "chars": 1
+        },
+        {
+          "id": "number",
+          "title": "pr",
+          "chars": 6
+        },
+        {
+          "id": "title",
+          "title": "title",
+          "chars": 0
+        },
+        {
+          "id": "branch",
+          "title": "branch",
+          "chars": 34
+        },
+        {
+          "id": "pr",
+          "title": "checks",
+          "chars": 13
+        }
+      ],
+      "rows": [
+        {
+          "id": "pr:shop#80",
+          "kind": "pr",
+          "attention": false,
+          "cells": {
+            "branch": {
+              "text": "deps/bump",
+              "tone": "dim"
+            },
+            "mark": {
+              "text": "◦",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "number": {
+              "text": "#80",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "#80 ✓",
+              "tone": "good",
+              "state": "pass"
+            },
+            "title": {
+              "text": "Bump deps",
+              "tone": "fg"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "#80",
+            "lines": [
+              "Bump deps",
+              "deps/bump · #80 ✓"
+            ],
+            "kinds": [],
+            "usual": "",
+            "actions": [
+              {
+                "id": "checkout",
+                "key": "enter",
+                "label": "check it out as a lane",
+                "detail": "fetch its branch into a lane about the apps it touches",
+                "enabled": true,
+                "args": [
+                  "pr",
+                  "80",
+                  "--repo",
+                  "shop"
+                ]
+              },
+              {
+                "id": "review",
+                "key": "v",
+                "label": "review it",
+                "detail": "check it out in the repo's review lane, its servers running",
+                "enabled": true,
+                "args": [
+                  "review",
+                  "80",
+                  "--repo",
+                  "shop"
+                ]
+              },
+              {
+                "id": "github",
+                "key": "o",
+                "label": "on GitHub",
+                "detail": "open the pull request in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "80",
+                  "--repo",
+                  "shop"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "checkout",
+              "key": "enter",
+              "label": "check it out as a lane",
+              "detail": "fetch its branch into a lane about the apps it touches",
+              "enabled": true,
+              "args": [
+                "pr",
+                "80",
+                "--repo",
+                "shop"
+              ]
+            },
+            {
+              "id": "review",
+              "key": "v",
+              "label": "review it",
+              "detail": "check it out in the repo's review lane, its servers running",
+              "enabled": true,
+              "args": [
+                "review",
+                "80",
+                "--repo",
+                "shop"
+              ]
+            },
+            {
+              "id": "github",
+              "key": "o",
+              "label": "on GitHub",
+              "detail": "open the pull request in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "80",
+                "--repo",
+                "shop"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "legend": [
+    {
+      "key": "enter",
+      "label": "open"
+    },
+    {
+      "key": "e",
+      "label": "emulator"
+    },
+    {
+      "key": "h",
+      "label": "phone"
+    },
+    {
+      "key": "o",
+      "label": "browser"
+    },
+    {
+      "key": "g",
+      "label": "agent"
+    },
+    {
+      "key": "i",
+      "label": "install"
+    },
+    {
+      "key": "u",
+      "label": "up"
+    },
+    {
+      "key": "d",
+      "label": "down"
+    },
+    {
+      "key": "c",
+      "label": "check"
+    },
+    {
+      "key": "p",
+      "label": "proof"
+    },
+    {
+      "key": "x",
+      "label": "remove"
+    },
+    {
+      "key": "n",
+      "label": "new"
+    },
+    {
+      "key": "b",
+      "label": "backlog"
+    },
+    {
+      "key": "t",
+      "label": "all"
+    },
+    {
+      "key": "r",
+      "label": "refresh"
+    },
+    {
+      "key": ",",
+      "label": "settings"
+    }
+  ],
+  "marks": [
+    {
+      "glyph": "▲",
+      "tone": "good",
+      "label": "dev servers up"
+    },
+    {
+      "glyph": "▣",
+      "tone": "cyan",
+      "label": "in the emulator"
+    },
+    {
+      "glyph": "◆",
+      "tone": "magenta",
+      "label": "on the phone"
+    },
+    {
+      "glyph": "⚿",
+      "tone": "warn",
+      "label": "holds the stack"
+    }
+  ],
+  "new_lane": {
+    "repos": [
+      "shop"
+    ],
+    "repo": "shop",
+    "key_pattern": "^\\s*(\\d+|[A-Z][A-Z0-9]*-\\d+)(\\s+\\S+)*\\s*$",
+    "hint": "an issue number (plus apps, like \"412 web\"), a ticket (ENG-123), or a name for a session without one"
+  },
+  "board": [
+    {
+      "id": "refresh",
+      "key": "r",
+      "label": "refresh",
+      "detail": "read the lanes and GitHub again",
+      "enabled": true
+    },
+    {
+      "id": "new",
+      "key": "n",
+      "label": "new",
+      "detail": "a new lane: an issue, a ticket or a name",
+      "enabled": true
+    },
+    {
+      "id": "backlog",
+      "key": "b",
+      "label": "backlog",
+      "detail": "the repo's open issues",
+      "enabled": true
+    },
+    {
+      "id": "all",
+      "key": "t",
+      "label": "all worktrees",
+      "detail": "show the worktrees that are not lanes",
+      "enabled": true
+    }
+  ]
+}

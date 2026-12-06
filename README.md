@@ -482,17 +482,15 @@ For scripts and mods nothing asks on stdin: `kitt ls --all --json` (with each la
 
 ### The dashboard in the app
 
-`herdr-app/` holds the dashboard as a view of the app's own: a **kitt** button in the tab bar (or `ctrl-shift-j`) swaps the terminals for the lanes, laid out as `kitt dash` lays them out (the wordmark, one row per lane, the open PRs without a lane, the keys), with the same keys and dialogs. It takes the keyboard as it shows. Picking a tab, `+` or another space goes back to the terminals; going into a lane shows its space.
-
 ```
-cp -r herdr-app/mods/kitt herdr-app/mods/kitt-tabs ~/.config/herdr-app/mods/
-cp herdr-app/layouts/kitt.json ~/.config/herdr-app/layouts/
-herdr-app do layout.switch --name kitt
+kitt herdr install        # once, and again after updating kitt
 ```
 
-and in `~/.config/herdr-app/keys.json`: `"layout:kitt": { "ctrl-shift-j": "kitt-tabs.toggle" }`.
+puts kitt into the herdr app: a **kitt** button left of the tab bar (right of it on a Mac) swaps the terminals for the lanes board and back, `ctrl-shift-j` does the same from anywhere, and the palette has *kitt: lanes*, *kitt: new lane* and *kitt: settings*. The board shows each repo's lanes (agent, git, PR, proof, servers, emulator and phone), the open PRs without a lane, and what needs you (the button counts it, a toast says it); enter opens a row's menu, its keys run directly, `n` starts a lane, `b` picks one from the backlog, `,` opens Settings, which edit the repo's `kitt.toml` (as text: comments stay) and test the setup. Picking a tab or a space goes back to the terminals.
 
-The layout is the app's `main` with its tab block made a stack (`view`: `main` or `kitt-dash`); `kitt-tabs` is the app's tab bar with the kitt button added. Both are clones of the app's own (0.1.16): after an app update that changes them, clone them again and carry the few marked lines over. `herdr-app/mods/kitt/RECIPE.md` is the brief to build it from scratch.
+What it installs, all of it from this binary: the mod in `~/.config/herdr-app/mods/kitt`, and in the layout the app shows two nodes of kitt's own, the button and the board, nothing of the app's copied. The app's own layouts are read-only, so `main` is duplicated as `main-kitt` first (as *Duplicate layout* would) and the window switches to it; a layout of your own is changed in place, with a backup in `.kitt-backup`. `kitt herdr install --no-layout` leaves the layouts alone (then the board opens as a tab), `--dry-run` says what it would do, and `kitt herdr uninstall` takes it all out again.
+
+The board draws what `kitt serve` writes to `view.json` and runs what it offers through `kitt act`; kitt decides, the mod only shows (docs/principles.md, the contract in docs/contract.md). The board starts `kitt serve` when it is not running; `kitt serve --status` and `--stop` say and end it.
 
 ## pr-watch
 
