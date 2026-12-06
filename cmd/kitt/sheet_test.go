@@ -151,8 +151,8 @@ func TestSheetVersions(t *testing.T) {
 	if next.History[0] != (SheetRevision{Date: "2026-12-01", After: "feat/dismiss 98699ddc", Verdict: "pass", Note: "First proof"}) {
 		t.Errorf("v1 kept as %+v", next.History[0])
 	}
-	if errs := strings.Join(next.validate(nil, ""), "\n"); errs != "history[1].note: a non-empty string" {
-		t.Errorf("the new version's note is the agent's to write: %q", errs)
+	if next.Summary != "" || next.Checks[0] != (SheetCheck{AC: "AC1"}) {
+		t.Fatal("new revision inherited claims", next)
 	}
 	if _, changed := advanceSheet(next, next.After, "pass", "2026-12-07", ""); changed {
 		t.Error("the same commit twice made a version")
@@ -755,6 +755,23 @@ func TestSheetSettingsGoToTheirTable(t *testing.T) {
 	}
 	if fieldOf("proof.sheet.theme") == nil || fieldOf("proof.sheet.colors") != nil {
 		t.Error("the sheet's settings in the schema, its colors map only in the file")
+	}
+}
+
+func TestRevisionEvidence(t *testing.T) {
+	old, now := "shots/v1-undo.png", "shots/v2-undo.png"
+	s := SheetSpec{History: make([]SheetRevision, 2), Sources: []string{now}, Verdict: "pass", Panels: []SheetPanel{{Layout: "compare", Before: &SheetShot{Src: old}, After: &SheetShot{Src: now}}}, Checks: []SheetCheck{{AC: "Undo", Result: "proven", Evidence: now}}}
+	if err := s.revisionEvidence(); err != nil {
+		t.Fatal(err)
+	}
+	s.Checks[0].Evidence = old
+	if s.revisionEvidence() == nil {
+		t.Fatal("accepted historical evidence for a current claim")
+	}
+	s.Checks[0].Evidence = now
+	s.Panels[0].After.Src = old
+	if s.revisionEvidence() == nil {
+		t.Fatal("accepted old screenshot as after")
 	}
 }
 

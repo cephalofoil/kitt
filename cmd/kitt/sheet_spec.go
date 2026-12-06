@@ -31,6 +31,8 @@ type SheetSpec struct {
 	Panels  []SheetPanel    `json:"panels"`
 	Checks  []SheetCheck    `json:"checks,omitempty"`
 	History []SheetRevision `json:"history,omitempty"`
+	// Sources lists the shots imported by init for the current revision.
+	Sources []string `json:"sources,omitempty"`
 	// Comment is the tracker comment that carries the sheet, edited on each new version.
 	Comment string `json:"comment,omitempty"`
 }
@@ -83,9 +85,47 @@ type SheetMark struct {
 
 // SheetCheck is one acceptance criterion and what the shots say about it.
 type SheetCheck struct {
-	AC     string `json:"ac"`
-	Result string `json:"result"`
-	Note   string `json:"note"`
+	Evidence string `json:"evidence,omitempty"`
+	AC       string `json:"ac"`
+	Result   string `json:"result"`
+	Note     string `json:"note"`
+}
+
+// For revisions prepared by init, historical shots belong on the before side.
+// A check can cite only current evidence that the reviewer can actually see.
+func (s SheetSpec) revisionEvidence() error {
+	if s.version() < 2 {
+		return nil
+	}
+	if len(s.Sources) == 0 {
+		return fmt.Errorf("v%d has no imported shot list; prepare the revision with sheet init before posting", s.version())
+	}
+	current := map[string]bool{}
+	for _, src := range s.Sources {
+		current[src] = true
+	}
+	shown := map[string]bool{}
+	for _, p := range s.Panels {
+		shots := p.Shots
+		if p.Layout == "compare" && p.After != nil {
+			shots = []SheetShot{*p.After}
+		}
+		for _, shot := range shots {
+			if !current[shot.Src] {
+				return fmt.Errorf("%s: use a current shot or move the historical shot to compare.before", shot.Src)
+			}
+			shown[shot.Src] = true
+		}
+	}
+	for _, c := range s.Checks {
+		if c.Result != "not visible" && !shown[c.Evidence] {
+			return fmt.Errorf("%s: set evidence to a current shot shown in the sheet", c.AC)
+		}
+		if s.Verdict == "pass" && c.Result != "proven" {
+			return fmt.Errorf("%s: a pass needs every listed criterion proven; revise the sheet and history verdict", c.AC)
+		}
+	}
+	return nil
 }
 
 // SheetRevision is one version of the proof: the commit it ran on, its verdict and

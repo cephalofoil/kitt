@@ -319,7 +319,7 @@ func sheetInitLane(out io.Writer, lane Lane, opts map[string]string) error {
 	if err != nil {
 		return err
 	}
-	if len(shots) == 0 && fresh {
+	if len(shots) == 0 && changed {
 		return fail("the proof in %s has no shots", proof.Dir)
 	}
 
@@ -334,7 +334,10 @@ func sheetInitLane(out io.Writer, lane Lane, opts map[string]string) error {
 		}
 		spec = SheetSpec{Issue: issue, Title: title, Verdict: verdict, Journey: proof.Journey, After: after, Panels: []SheetPanel{panel}}
 	}
-	if changed {
+	if changed || (version > 1 && len(spec.Sources) == 0 && len(shots) > 0) {
+		for _, name := range shots {
+			spec.Sources = append(spec.Sources, "shots/"+name)
+		}
 		if err := writeSheetSpec(specPath, spec); err != nil {
 			return err
 		}
@@ -362,7 +365,7 @@ then: kitt proof sheet render --grid to place the marks, kitt proof sheet to dra
 proof.json is v%d now: after and verdict are this proof's, and history has a line for it.
 next: write history's last note (what changed since v%d), point the panels at the new shots
 (a compare panel with the old shot labelled "Proof v%d" and the new one "Proof v%d" shows a fix),
-update checks, render and post: the same comment is edited.
+rewrite the summary and each check's result and note; cite a displayed current shot in evidence unless not visible. Render and post: the same comment is edited.
 `, version, version-1, version-1, version)
 	default:
 		fmt.Fprintln(out, "\nproof.json already is this commit's version: only new shots were copied")
@@ -382,6 +385,11 @@ func advanceSheet(spec SheetSpec, after, verdict, today, v1Date string) (SheetSp
 	}
 	spec.History = append(spec.History, SheetRevision{Date: today, After: after, Verdict: verdict})
 	spec.After, spec.Verdict = after, verdict
+	spec.Sources = nil
+	spec.Summary = ""
+	for i, c := range spec.Checks {
+		spec.Checks[i] = SheetCheck{AC: c.AC}
+	}
 	return spec, true
 }
 
@@ -522,6 +530,9 @@ func sheetPost(out io.Writer, args []string) error {
 	}
 	spec, err := loadSheetSpec(p.Spec, p.Cfg)
 	if err != nil {
+		return err
+	}
+	if err := spec.revisionEvidence(); err != nil {
 		return err
 	}
 	png := sheetOut(p.Spec, spec, false)
