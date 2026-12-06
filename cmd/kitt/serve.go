@@ -325,6 +325,14 @@ func serve() error {
 	if err := os.MkdirAll(uiDir(), 0o755); err != nil {
 		return err
 	}
+	// Two starts at once (the board and its button both start it) both find
+	// no pid: the lock lets one of them serve. The other leaves quietly.
+	release, err := holdLock(uiFile("serve.lock"))
+	if err != nil {
+		fmt.Println("kitt serve runs already")
+		return nil
+	}
+	defer release()
 	if err := writeAtomic(uiFile("serve.pid"), []byte(strconv.Itoa(os.Getpid()))); err != nil {
 		return err
 	}

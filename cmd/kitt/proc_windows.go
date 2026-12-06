@@ -62,3 +62,17 @@ func parentOf(pid int) int {
 	}
 	return 0
 }
+
+// holdLock opens path for this process alone: a second opener (another kitt
+// serve) fails until this one exits, when Windows closes the handle itself.
+func holdLock(path string) (func(), error) {
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := syscall.CreateFile(name, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0, nil, syscall.OPEN_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = syscall.CloseHandle(h) }, nil
+}
