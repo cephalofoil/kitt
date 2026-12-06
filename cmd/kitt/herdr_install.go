@@ -366,6 +366,91 @@ func isShipped(home, name string) bool {
 	return err == nil && bytes.Contains(data, []byte(`"layout:`+name+`"`))
 }
 
+// clonedFrom is the layout a layout was copied from ("" when none).
+func clonedFrom(home, name string) string {
+	var tree struct {
+		From struct {
+			Name string `json:"name"`
+		} `json:"cloned_from"`
+	}
+	data, err := os.ReadFile(filepath.Join(home, "layouts", name+".json"))
+	if err != nil || json.Unmarshal(data, &tree) != nil {
+		return ""
+	}
+	return tree.From.Name
+}
+
+// staleClone says whether kitt's copy of a shipped layout is behind it: the
+// copy without kitt's nodes is not the layout as the app ships it now, and
+// the copy was made by another version of the app (one the same version
+// made, then changed, is someone's own work and is left alone).
+func staleClone(home, base, name string) (bool, string) {
+	read := func(n string) (map[string]any, error) {
+		var tree map[string]any
+		data, err := os.ReadFile(filepath.Join(home, "layouts", n+".json"))
+		if err == nil {
+			err = json.Unmarshal(data, &tree)
+		}
+		return tree, err
+	}
+	clone, err := read(name)
+	if err != nil {
+		return false, ""
+	}
+	shipped, err := read(base)
+	if err != nil {
+		return false, ""
+	}
+	from, _ := clone["cloned_from"].(map[string]any)
+	if from == nil || from["name"] != base {
+		return false, ""
+	}
+	unpatchLayout(clone)
+	delete(clone, "cloned_from")
+	delete(shipped, "cloned_from")
+	if sameJSON(clone, shipped) {
+		return false, ""
+	}
+	made, _ := from["version"].(string)
+	now := appVersion()
+	if made == "" || now == "" || made == now {
+		return false, ""
+	}
+	return true, fmt.Sprintf("the copy is from herdr-app %s, the app's %s has changed since (%s)", made, base, now)
+}
+
+// sameJSON compares two decoded JSON values, whatever their keys' order was.
+func sameJSON(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
+}
+
+// appVersion is the herdr app's version ("0.1.20"), "" when it does not say.
+var appVersion = func() string {
+	out, err := runTimeout("", 5*time.Second, tool("herdr-app"), "--version")
+	if err != nil {
+		return ""
+	}
+	f := strings.Fields(out)
+	if len(f) == 0 {
+		return ""
+	}
+	return f[len(f)-1]
+}
+
+// layoutNames are the layouts the app lists.
+func layoutNames() []string {
+	entries, _ := os.ReadDir(filepath.Join(appHome(), "layouts"))
+	var names []string
+	for _, e := range entries {
+		if n, ok := strings.CutSuffix(e.Name(), ".json"); ok {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
 // placeInLayout puts kitt's two nodes into the layout the window shows (or
 // `want`): into a copy of it when the app ships it. It answers the layout it
 // changed and, when it made that copy, the one it copied.
@@ -378,10 +463,39 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 		return "", "", fail("the herdr app does not answer (herdr-app status): start it, or pass --no-layout")
 	}
 	base := ""
+	// The window may show kitt's copy already: its base is the layout it copied.
+	if from := clonedFrom(home, name); !isShipped(home, name) && strings.HasSuffix(name, "-kitt") && from == strings.TrimSuffix(name, "-kitt") && isShipped(home, from) {
+		name = from
+	}
 	if isShipped(home, name) {
 		base = name
 		name += "-kitt"
 		file := filepath.Join(home, "layouts", name+".json")
+		if stale, why := staleClone(home, base, name); stale {
+			// The app's layout changed since kitt copied it (an update added a
+			// panel, say): the copy is made again, the old one kept in the backup.
+			if dry {
+				fmt.Printf("· would copy the layout %s again: %s\n", base, why)
+				return name, base, nil
+			}
+			if err := os.MkdirAll(filepath.Join(backup, "layouts"), 0o755); err != nil {
+				return "", "", err
+			}
+			if old, err := os.ReadFile(file); err == nil {
+				_ = os.WriteFile(filepath.Join(backup, "layouts", name+".stale.json"), old, 0o644)
+			}
+			if shownLayout() == name {
+				args, _ := json.Marshal(map[string]string{"name": base})
+				_, _ = exec.Command(tool("herdr-app"), "do", "layout.switch", string(args)).CombinedOutput()
+			}
+			if err := os.Remove(file); err != nil {
+				return "", "", err
+			}
+			for i := 0; i < 30 && slices.Contains(layoutNames(), name); i++ {
+				time.Sleep(100 * time.Millisecond)
+			}
+			fmt.Printf("· %s is copied again from %s: %s (the old copy is in %s)\n", name, base, why, backup)
+		}
 		if _, err := os.Stat(file); err != nil {
 			if dry {
 				fmt.Printf("· would duplicate the layout %s as %s (the app's own are read-only) and switch to it\n", base, name)

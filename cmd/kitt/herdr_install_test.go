@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -148,5 +150,62 @@ func TestPatchLayoutWidensAnOlderButton(t *testing.T) {
 	}
 	if px := findNodeByID(tree, toggleNodeID)["size"].(map[string]any)["px"]; px != toggleWidth {
 		t.Errorf("the button is %v wide, want %d", px, toggleWidth)
+	}
+}
+
+// kitt's copy of a shipped layout is made again once the app's layout has
+// changed under a newer app (the files and changes panel an update added);
+// a copy the person changed under the same app is theirs.
+func TestStaleCloneFollowsTheAppsLayout(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, "layouts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, tree map[string]any) {
+		data, _ := json.Marshal(tree)
+		if err := os.WriteFile(filepath.Join(home, "layouts", name+".json"), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tree := func(withPanel bool) map[string]any {
+		sheet := []any{map[string]any{"id": "main", "type": "block", "content": map[string]any{"tab": "active"}}}
+		if withPanel {
+			sheet = append(sheet, map[string]any{"id": "panel", "type": "block", "content": map[string]any{"mod": "files"}})
+		}
+		return map[string]any{"id": "root", "type": "column", "children": []any{
+			map[string]any{"id": "tabs", "type": "block", "content": map[string]any{"mod": "sheet-tabs"}},
+			map[string]any{"id": "sheet", "type": "row", "children": sheet},
+		}}
+	}
+	old := appVersion
+	t.Cleanup(func() { appVersion = old })
+	appVersion = func() string { return "0.1.20" }
+
+	clone := tree(false)
+	if _, err := patchLayout(clone); err != nil {
+		t.Fatal(err)
+	}
+	clone["cloned_from"] = map[string]any{"name": "main", "version": "0.1.12"}
+	write("main-kitt", clone)
+	write("main", tree(true))
+	if stale, why := staleClone(home, "main", "main-kitt"); !stale {
+		t.Fatal("a copy from an older app, without the panel the app's layout has now, is made again")
+	} else if why == "" {
+		t.Fatal("it says why")
+	}
+
+	write("main", tree(false))
+	if stale, _ := staleClone(home, "main", "main-kitt"); stale {
+		t.Fatal("a copy that is the app's layout with kitt's nodes is up to date")
+	}
+
+	clone["cloned_from"] = map[string]any{"name": "main", "version": "0.1.20"}
+	write("main-kitt", clone)
+	write("main", tree(true))
+	if stale, _ := staleClone(home, "main", "main-kitt"); stale {
+		t.Fatal("a copy the same app made, changed since, is someone's own")
+	}
+	if clonedFrom(home, "main-kitt") != "main" {
+		t.Fatal("clonedFrom")
 	}
 }

@@ -49,15 +49,16 @@ kitt phone status   # which lane is on the phone, and whether the phone is conne
 
 When you finish something the person should look at, say so and offer `kitt phone use` (or the `h` key in the dashboard). Do not send your lane to the phone on your own while it shows another: the person may be looking at it. After the person's feedback, keep working; Metro reloads the phone with your next save.
 
-## Review a pull request without a lane of its own: kitt review
+## A pull request in a lane of its own: kitt pr, kitt review
 
 ```bash
-kitt review 512            # the repo's review lane: PR 512 checked out, installs only on a changed lockfile, servers kept running
+kitt pr 512                # PR 512's lane: its branch checked out and installed (its lane when it has one)
+kitt review 512            # the same, then its servers up and the phone's code
 kitt review 512 --check    # the same, then the checks
-kitt review                # what is on the review lane
+kitt review                # the lanes made for pull requests
 ```
 
-The review lane is one worktree that stays and runs on the main checkout's kitt.toml. Do not commit there: a change is lost on the next PR. Fix a PR in its own lane (`kitt pr <number>`).
+A PR's lane is a lane like any other: a commit there goes to the PR when you push. A fork's PR is checked out detached and cannot be pushed to.
 
 ## Check before you report
 

@@ -489,8 +489,10 @@ func laneIcon(row LaneView) Cell {
 		return Cell{Text: "a worktree, not a lane", Tone: toneDim, State: "worktree"}
 	case row.IsMain:
 		return Cell{Text: "the main checkout", Tone: toneCyan, State: "main"}
-	case st != nil && (st.ReviewLane || st.Review > 0):
-		return Cell{Text: "the repo's review lane: kitt review checks other pull requests out in it, to look at them", Tone: toneAccent, State: "review"}
+	case st != nil && st.ReviewLane:
+		return Cell{Text: "the review lane older kitts kept: x removes it, kitt review gives a PR a lane of its own now", Tone: toneAccent, State: "review"}
+	case st != nil && st.Review > 0:
+		return Cell{Text: "a pull request's lane, without a ticket", Tone: toneAccent, State: "pr"}
 	case st != nil && st.Ticket != "" && st.Issue == 0:
 		return Cell{Text: "a Linear ticket", Tone: toneMagenta, State: "linear"}
 	case st != nil && st.Issue > 0:
@@ -531,7 +533,7 @@ func shorten(s string, n int) string {
 // lanePR is the lane's pull request: its branch's, or the one the review
 // lane has checked out (a PR, not a ticket: it goes in the PR column).
 func lanePR(row LaneView) *PR {
-	if row.PR == nil && row.State != nil && row.State.ReviewLane && row.State.Review > 0 {
+	if row.PR == nil && row.State != nil && row.State.Review > 0 {
 		return &PR{Number: row.State.Review, State: "OPEN"}
 	}
 	return row.PR
@@ -895,10 +897,10 @@ func prActions(pr *PR, repo, slug string) []Action {
 		return []Action{github}
 	}
 	return []Action{
-		{ID: "checkout", Key: "enter", Label: "check it out as a lane", Detail: "fetch its branch into a lane about the apps it touches", Enabled: true,
-			Args: []string{"pr", number, "--repo", repo}},
-		{ID: "review", Key: "v", Label: "review it", Detail: "check it out in the repo's review lane, its servers running", Enabled: true,
-			Args: []string{"review", number, "--repo", repo}},
+		{ID: "checkout", Key: "enter", Label: "open it in a lane", Detail: "its branch in a lane of its own, about the apps it touches; its lane when it has one", Enabled: true,
+			Args: []string{"pr", number, "--repo", repo, "--focus"}},
+		{ID: "review", Key: "v", Label: "try it out", Detail: "its lane, with its servers up and the phone's code", Enabled: true,
+			Args: []string{"review", number, "--repo", repo, "--focus"}},
 		github,
 	}
 }

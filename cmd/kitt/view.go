@@ -270,7 +270,7 @@ func views(withPRs bool) []LaneView {
 				view.PR = prs[view.Branch]
 			}
 			// The review lane holds its PR detached: the branch it noted finds it.
-			if st := view.State; view.PR == nil && st != nil && st.ReviewLane && st.Review > 0 && st.Branch != "" {
+			if st := view.State; view.PR == nil && st != nil && st.Review > 0 && st.Branch != "" {
 				if pr := prs[st.Branch]; pr != nil && pr.Number == st.Review {
 					view.PR = pr
 				}
