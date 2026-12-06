@@ -40,6 +40,26 @@ func TestOpenChanges(t *testing.T) {
 	}
 }
 
+func TestOrphaned(t *testing.T) {
+	main := Lane{Name: "master", Path: "/r/app", IsMain: true, Managed: true}
+	gallery := Lane{Name: "gallery", Path: "/r/lanes/gallery", Managed: true, State: &LaneState{}}
+	foreign := Lane{Name: "foreign", Path: "/r/other"}
+	lanes := []Lane{main, gallery, foreign}
+
+	if got := orphaned(lanes, map[string]string{gallery.key(): "s2"}); got == nil || got.Name != "master" {
+		t.Errorf("a lane open without its repo: the repo is to open, got %v", got)
+	}
+	if got := orphaned(lanes, map[string]string{main.key(): "s1", gallery.key(): "s2"}); got != nil {
+		t.Errorf("the repo open: nothing to do, got %v", got.Name)
+	}
+	if got := orphaned(lanes, map[string]string{}); got != nil {
+		t.Errorf("nothing open: the repo stays closed, got %v", got.Name)
+	}
+	if got := orphaned(lanes, map[string]string{foreign.key(): "s3"}); got != nil {
+		t.Errorf("a worktree that is no lane does not open the repo, got %v", got.Name)
+	}
+}
+
 func TestToRestore(t *testing.T) {
 	main := Lane{Name: "master", Path: "/r/app", IsMain: true, Managed: true}
 	gallery := Lane{Name: "gallery", Path: "/r/lanes/gallery", Managed: true, State: &LaneState{Open: true}}

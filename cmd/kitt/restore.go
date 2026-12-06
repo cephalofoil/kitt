@@ -5,10 +5,12 @@ import (
 	"strings"
 )
 
-// A repo's lanes sit under its main checkout's workspace in herdr, and herdr
+// A repo's lanes sit under its main checkout's workspace in herdr. The TUI
 // closes them with it: closing the last tab of the repo's workspace takes every
 // lane's workspace along. kitt remembers which lanes were open, so `kitt
 // restore` (w in the dashboard) opens them again, under the repo's workspace.
+// The herdr app keeps the lanes, outside the repo: there the dashboard opens
+// the repo's workspace again by itself.
 
 // openChanges is which lanes' open mark changes by what herdr shows now, by
 // lane key. A lane closed while the repo's workspace is closed too says
@@ -41,6 +43,26 @@ func noteOpen(changes map[string]bool) {
 			}
 		}
 	})
+}
+
+// orphaned is the repo's main checkout when its workspace is closed while a
+// lane of it is open: the herdr app keeps such a lane, outside the repo it
+// belongs under, so kitt opens the repo's workspace again.
+func orphaned(lanes []Lane, open map[string]string) *Lane {
+	var main *Lane
+	lane := false
+	for i := range lanes {
+		switch {
+		case lanes[i].IsMain:
+			main = &lanes[i]
+		case lanes[i].Managed && open[lanes[i].key()] != "":
+			lane = true
+		}
+	}
+	if main == nil || !lane || open[main.key()] != "" {
+		return nil
+	}
+	return main
 }
 
 // toRestore is what a restore opens, in order: the repo's own checkout first,
