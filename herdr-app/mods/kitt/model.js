@@ -253,19 +253,94 @@ export function listKey(k, items, cursor, opts = {}) {
   return null;
 }
 
+// ---- a row's menu: openings as a column of buttons, the rest as a grid ---------------
+
+export const MENU_COLS = 4;
+
 /**
- * A menu's items for one agent kind: the openings worded for it, a header, then
- * the row's keys. An opening with no kind fits every kind.
+ * A menu laid out for one agent kind: open, the ways to open the lane worded for
+ * that kind (an opening with no kind fits every kind), one button a row; grid,
+ * the row's other actions, MENU_COLS buttons a row. all is both, in the order the
+ * cursor walks them.
  */
-export function menuItems(menu, kind) {
-  if (!menu) return [];
+export function menuLayout(menu, kind) {
+  if (!menu) return { open: [], grid: [], all: [] };
   const want = kind || menu.usual;
   const open = menu.actions.filter((a) => a.group === "open" && (!a.kind || a.kind === want));
-  const keys = menu.actions.filter((a) => a.group !== "open");
-  const items = [];
-  if (open.length) items.push({ header: true, label: "open" }, ...open);
-  if (keys.length) items.push({ header: true, label: open.length ? "or" : "actions" }, ...keys);
-  return items;
+  const grid = menu.actions.filter((a) => a.group !== "open");
+  return { open, grid, all: [...open, ...grid] };
+}
+
+/** Where the cursor starts: the default opening, else the first enabled button. */
+export function menuStart(lay) {
+  const d = lay.all.findIndex((a) => a.default && a.enabled);
+  if (d >= 0) return d;
+  const e = lay.all.findIndex((a) => a.enabled);
+  return e < 0 ? 0 : e;
+}
+
+/** The cursor moved by an arrow: down the openings into the grid, around the grid by rows. */
+export function menuMove(lay, cursor, dir, cols = MENU_COLS) {
+  const n = lay.open.length, total = lay.all.length;
+  if (!total) return 0;
+  const g = cursor - n, inGrid = cursor >= n;
+  switch (dir) {
+    case "down":
+      if (!inGrid) return Math.min(total - 1, cursor + 1);
+      return g + cols < lay.grid.length ? cursor + cols : cursor;
+    case "up":
+      if (!inGrid) return Math.max(0, cursor - 1);
+      if (g - cols >= 0) return cursor - cols;
+      return n > 0 ? n - 1 : cursor;
+    case "right":
+      return inGrid && g + 1 < lay.grid.length && (g + 1) % cols !== 0 ? cursor + 1 : cursor;
+    case "left":
+      return inGrid && g % cols > 0 ? cursor - 1 : cursor;
+    default:
+      return cursor;
+  }
+}
+
+/**
+ * A key in a menu: { type: "close" } | { type: "cursor", cursor } |
+ * { type: "run", item } | { type: "why", item } (disabled: say why) | { type: "tab" } | null.
+ * opts.tabs: tab switches the agent kind.
+ */
+export function menuKey(k, lay, cursor, opts = {}) {
+  const arrows = { down: "down", j: "down", up: "up", k: "up", left: "left", right: "right" };
+  if (k === "esc" || k === "q") return { type: "close" };
+  if (arrows[k]) return { type: "cursor", cursor: menuMove(lay, cursor, arrows[k], opts.cols || MENU_COLS) };
+  if (k === "tab" || k === "shift-tab") return opts.tabs ? { type: "tab" } : null;
+  if (k === "enter" || k === "space") {
+    const item = lay.all[cursor];
+    if (!item) return null;
+    return item.enabled ? { type: "run", item } : { type: "why", item };
+  }
+  const hit = lay.all.find((a) => a.key === k);
+  if (!hit) return null;
+  return hit.enabled ? { type: "run", item: hit } : { type: "why", item: hit };
+}
+
+/**
+ * The keys the board's footer shows: the selected row's own (its actions), then
+ * the board's, as many as fit widthPx; [[key, label]].
+ */
+export function footerKeys(row, view, widthPx, slot) {
+  const keys = [];
+  if (row && row.menu) keys.push(["enter", "menu"]);
+  if (row) for (const a of row.actions) if (a.enabled && a.key) keys.push([a.key, a.label]);
+  const board = [["n", "new"], ["b", "backlog"], [",", "settings"]];
+  if (slot) board.push(["esc", "back"]);
+  const all = [...keys, ...board.filter(([k]) => !keys.some(([x]) => x === k))];
+  const out = [];
+  let left = widthPx - 32 - 300;
+  for (const [k, label] of all) {
+    const w = 22 + 6 + label.length * 7 + 14;
+    if (left < w) break;
+    out.push([k, label]);
+    left -= w;
+  }
+  return out;
 }
 
 /** The next agent kind after `kind` among a menu's. */

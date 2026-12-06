@@ -92,18 +92,70 @@ test("columns: the low-value ones go first as the board narrows", () => {
   assert.ok(narrow.includes("name") && narrow.includes("title"));
 });
 
-test("menu items: the openings of one agent kind, then the keys", () => {
+test("menu layout: the openings of one agent kind, then the rest as a grid", () => {
   const v = M.parseView(golden).view;
   const menu = M.findRow(v, "lane:shop/412-checkout").menu;
-  const claude = M.menuItems(menu, "claude");
-  const codex = M.menuItems(menu, "codex");
-  assert.equal(claude[0].header, true);
-  const opens = (items) => items.filter((a) => a.group === "open").map((a) => a.id);
-  assert.ok(opens(claude).every((id) => !id.endsWith(":codex")));
-  assert.ok(opens(codex).some((id) => id.endsWith(":codex")));
+  const claude = M.menuLayout(menu, "claude");
+  const codex = M.menuLayout(menu, "codex");
+  assert.ok(claude.open.length > 0 && claude.open.every((a) => a.group === "open" && !a.id.endsWith(":codex")));
+  assert.ok(codex.open.some((a) => a.id.endsWith(":codex")));
+  assert.ok(claude.grid.every((a) => a.group !== "open"));
+  assert.deepEqual(claude.all, [...claude.open, ...claude.grid]);
   assert.equal(M.nextKind(menu, "claude"), "codex");
   assert.equal(M.nextKind(menu, "codex"), "claude");
-  assert.ok(claude.some((a) => a.id === "remove" && a.danger && a.confirm));
+  assert.ok(claude.grid.some((a) => a.id === "remove" && a.danger && a.confirm));
+  assert.ok(claude.all[M.menuStart(claude)].enabled);
+});
+
+test("menu arrows: down the openings into the grid, around the grid by rows", () => {
+  const b = (id, enabled = true) => ({ id, key: id, label: id, enabled });
+  // two openings, then a grid of 4 + 4 + 2
+  const lay = { open: [b("1"), b("2")], grid: ["e", "h", "o", "g", "i", "u", "d", "c", "p", "x"].map((k) => b(k)) };
+  lay.all = [...lay.open, ...lay.grid];
+  assert.equal(M.menuMove(lay, 0, "down"), 1);
+  assert.equal(M.menuMove(lay, 1, "down"), 2, "from the last opening into the grid");
+  assert.equal(M.menuMove(lay, 2, "down"), 6, "a row down");
+  assert.equal(M.menuMove(lay, 6, "down"), 10);
+  assert.equal(M.menuMove(lay, 9, "down"), 9, "nothing below: stays");
+  assert.equal(M.menuMove(lay, 6, "up"), 2);
+  assert.equal(M.menuMove(lay, 4, "up"), 1, "the first grid row goes up to the openings");
+  assert.equal(M.menuMove(lay, 2, "right"), 3);
+  assert.equal(M.menuMove(lay, 5, "right"), 5, "the row's end");
+  assert.equal(M.menuMove(lay, 6, "left"), 6, "the row's start");
+  assert.equal(M.menuMove(lay, 0, "right"), 0, "the openings have no columns");
+  assert.equal(M.menuMove(lay, 0, "up"), 0);
+});
+
+test("menu keys: a key runs its button, a disabled one says why, no filter", () => {
+  const lay = { open: [{ id: "open:0", key: "1", label: "a blank Claude", enabled: true }], grid: [
+    { id: "emulator", key: "e", label: "emulator", enabled: true },
+    { id: "proof", key: "p", label: "proof", enabled: false, why: "no proof yet" },
+  ] };
+  lay.all = [...lay.open, ...lay.grid];
+  assert.equal(M.menuKey("e", lay, 0).item.id, "emulator");
+  assert.equal(M.menuKey("p", lay, 0).type, "why");
+  assert.equal(M.menuKey("enter", lay, 0).item.id, "open:0");
+  assert.equal(M.menuKey("enter", lay, 2).type, "why");
+  assert.deepEqual(M.menuKey("down", lay, 0), { type: "cursor", cursor: 1 });
+  assert.deepEqual(M.menuKey("j", lay, 0), { type: "cursor", cursor: 1 });
+  assert.equal(M.menuKey("esc", lay, 0).type, "close");
+  assert.equal(M.menuKey("tab", lay, 0, { tabs: true }).type, "tab");
+  assert.equal(M.menuKey("tab", lay, 0), null);
+  assert.equal(M.menuKey("z", lay, 0), null, "typing filters nothing");
+});
+
+test("footer keys: the selected row's own, then the board's, as many as fit", () => {
+  const v = M.parseView(golden).view;
+  const row = M.findRow(v, "lane:shop/412-checkout");
+  const wide = M.footerKeys(row, v, 2400, true);
+  assert.deepEqual(wide[0], ["enter", "menu"]);
+  assert.ok(wide.some(([k]) => k === "x") && wide.some(([k]) => k === "e"));
+  assert.ok(wide.some(([k]) => k === "esc"), "back, in the layout slot");
+  assert.ok(!M.footerKeys(row, v, 2400, false).some(([k]) => k === "esc"), "no back in a tab");
+  const narrow = M.footerKeys(row, v, 700, true);
+  assert.ok(narrow.length < wide.length);
+  assert.deepEqual(narrow[0], ["enter", "menu"]);
+  assert.ok(!wide.some(([k]) => k === "p"), "a disabled action is not offered");
 });
 
 test("list keys: headers are skipped, keys run, the filter types", () => {

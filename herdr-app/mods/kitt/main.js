@@ -51,6 +51,8 @@ const VIEWS = {
   settings: { init: "initSettings", render: "renderSettings" },
 };
 
+const DIALOGS = new Set(["menu", "new", "phone", "settings"]);
+
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 // ---- the layout slot ------------------------------------------------------------
@@ -93,6 +95,9 @@ export default class Kitt extends View {
 
   async close() {
     this.closed = true;
+    // The app gives the keyboard back after a popup, not after a dialog: a kitt
+    // dialog closing (esc, a choice, a press beside it) hands it to the board.
+    if (DIALOGS.has(this.mode)) run("kitt.focus");
     try { if (this.watchP) this.watchP.cancel(); } catch (e) { /* gone */ }
     for (const s of [this.scroll, this.listScroll]) { try { if (s) s.release(); } catch (e) { /* gone */ } }
     for (const i of [this.input, this.edit && this.edit.input]) { try { if (i) i.release(); } catch (e) { /* gone */ } }
@@ -440,11 +445,8 @@ export default class Kitt extends View {
   openMenu(row, opts = {}) {
     if (!row || !row.menu) return;
     const menu = row.menu;
-    const items = M.menuItems(menu, menu.usual);
-    const tabs = menu.kinds.length > 1 && menu.actions.some((a) => a.kind) ? 40 : 0;
-    const h = 36 + 34 + menu.lines.length * 21 + tabs + items.reduce((s, a) => s + (a.header ? HEAD_H : ITEM_H), 0) + 56;
     openOverlay({
-      mod: "kitt", kind: "dialog", frame: "none", modal: Boolean(opts.ask), width: 680, height: Math.min(h, this.dims().h - 60, 720),
+      mod: "kitt", kind: "dialog", frame: "none", modal: Boolean(opts.ask), width: 680, height: Math.min(this.menuHeight(menu), this.dims().h - 60, 720),
       props: { view: "menu", origin: this.origin, binary: this.binary, row: row.id, menu, ask: opts.ask || "" },
     });
   }
@@ -734,13 +736,12 @@ export default class Kitt extends View {
     }
     const running = this.running[this.running.length - 1];
     const st = M.statusLine({ busy: running ? running.label + (this.running.length > 1 ? ` (+${this.running.length - 1})` : "") : "", local: this.local, view: v, now: Date.now() });
-    const legend = [["enter", "menu"], ["n", "new"], ["b", "backlog"], [",", "settings"]];
-    if (this.slot) legend.push(["esc", "back"]);
-    const room = Math.max(0, Math.floor((widthPx - 420) / 110));
+    // The selected row's own keys first, then the board's: as many as fit.
+    const legend = M.footerKeys(M.findRow(v, this.selected), v, widthPx, this.slot);
     return h_flex().flex_none().h(38).px(16).gap(8).items_center().border_t(1).border_color(t.border).min_w(0)
       .child(st ? (st.spin ? Spinner(p.color("warn"), 12) : Dot(p.color(st.tone === "fg" ? "dim" : st.tone), 7)) : div())
       .child(div().flex_1().min_w(0).child(st ? Text(st.text, st.tone === "fg" ? t.foreground : p.color(st.tone), TEXT.small) : div()))
-      .children(legend.slice(0, room).flatMap(([k, label]) => [KeyCap(k, t, f, p.base), Text(label, t.muted, TEXT.meta).mr(6)]));
+      .children(legend.flatMap(([k, label]) => [KeyCap(k, t, f, p.base), Text(label, t.muted, TEXT.meta).mr(6)]));
   }
 
   // ---- dialogs: the shared parts --------------------------------------------------------
@@ -823,17 +824,17 @@ export default class Kitt extends View {
   kindTabs(menu, p) {
     const t = p.t;
     if (!menu || menu.kinds.length < 2 || !menu.actions.some((a) => a.kind)) return null;
-    return h_flex().flex_none().h(34).gap(6).items_center()
-      .child(Text("agent", t.muted, TEXT.meta).mr(4))
+    // A segmented switch; tab switches too (its tooltip says so).
+    return h_flex().id("kinds").flex_none().h(30).p(2).gap(2).items_center().rounded(8).bg(t.background)
+      .border_1().border_color(t.border).tooltip("tab switches the agent")
       .children(menu.kinds.map((k) => {
         const on = k === this.kind;
-        return h_flex().id(`kind-${k}`).h(26).px(10).items_center().rounded(6).cursor_pointer()
-          .border_1().border_color(on ? t.accent : t.border).when(on, (el) => el.bg(tint(t.accent, "26")))
-          .text_size(TEXT.small).text_color(on ? t.foreground : t.muted)
-          .on_click((_e, cx) => { this.kind = k; this.cursor = M.firstEnabled(M.menuItems(menu, k)); cx.notify(); })
+        return h_flex().id(`kind-${k}`).h(24).px(10).items_center().rounded(6).cursor_pointer()
+          .when(on, (el) => el.bg(t.selected)).when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+          .text_size(TEXT.small).text_color(on ? t.foreground : t.muted).when(on, (el) => el.font_medium())
+          .on_click((_e, cx) => { this.switchKind(menu, k); cx.notify(); })
           .child(M.kindLabel(k));
-      }))
-      .child(Text("tab switches", t.muted, TEXT.label).ml(6));
+      }));
   }
 
   dialogShell(p, onKey) {
@@ -871,7 +872,7 @@ export default class Kitt extends View {
     this.menu = M.normMenu(pr.menu) || { title: "", lines: [], kinds: [], usual: "claude", actions: [] };
     this.kind = this.menu.usual;
     this.stage = "list"; this.error = "";
-    this.initList(M.menuItems(this.menu, this.kind));
+    this.cursor = M.menuStart(M.menuLayout(this.menu, this.kind));
     this.handle.focus();
     if (pr.ask) {
       const a = this.menu.actions.find((x) => x.id === pr.ask);
@@ -937,20 +938,81 @@ export default class Kitt extends View {
           .child(Button("m-keep", "Keep", p, () => this.backToList(), { key: "n" }))
           .child(Button("m-yes", a.label, p, () => yes(), { key: "y", primary: true, color: bad, icon: "trash" })));
     }
-    const all = M.menuItems(menu, this.kind), items = this.shownItems(all);
-    const tabs = this.kindTabs(menu, p);
-    const fl = this.filterLine(all, items, p, false);
-    return this.dialogShell(p, (e, cx) => this.listKeyDown(e, cx, all, (a) => this.pickItem(a), {
-      onTab: tabs ? () => { this.kind = M.nextKind(menu, this.kind); this.cursor = M.firstEnabled(M.menuItems(menu, this.kind)); } : null,
-    }))
-      .child(title)
-      .children(menu.lines.map((l) => Text(l, t.muted, TEXT.small)))
-      .when(Boolean(tabs), (el) => el.child(tabs))
-      .when(Boolean(fl), (el) => el.child(fl))
-      .child(div().h(2))
-      .child(this.listArea("menu-list", this.renderList(items, f, p, (a) => this.pickItem(a))))
-      .when(Boolean(this.error), (el) => el.child(Text(this.error, p.color("warn"), TEXT.small)))
-      .child(this.dialogFoot(f, p, [["enter", "or a key runs"], ...(tabs ? [["tab", "agent"]] : []), ["esc", "closes"]]));
+    return this.dialogShell(p, (e, cx) => this.menuKeyDown(e, cx, menu, (a) => this.pickItem(a)))
+      .child(h_flex().flex_none().gap(12).items_center().min_w(0)
+        .child(title.flex_1())
+        .child(this.kindTabs(menu, p) || div()))
+      .when(Boolean(menu.lines[0]), (el) => el.child(Text(menu.lines[0], t.muted, TEXT.small)))
+      .child(div().h(8))
+      .child(this.menuButtons(menu, f, p, (a) => this.pickItem(a)))
+      .child(div().flex_1())
+      .child(div().h(20).child(this.error ? Text(this.error, p.color("warn"), TEXT.small) : div()));
+  }
+
+  // ---- a menu as buttons: the openings one a row, the rest a grid -----------------------
+
+  /** The dialog's height for a menu (the same layout as menuButtons draws). */
+  menuHeight(menu, extra = 0) {
+    const lay = M.menuLayout(menu, menu.usual);
+    const rows = Math.ceil(lay.grid.length / M.MENU_COLS);
+    return 36 + 32 + (menu.lines[0] ? 24 : 0) + 14 + lay.open.length * 48 + (lay.open.length && rows ? 16 : 0) + rows * 50 + 26 + extra;
+  }
+
+  menuKeyDown(e, cx, menu, onRun, onBack) {
+    const k = M.keyName(e);
+    if (!k) return;
+    const lay = M.menuLayout(menu, this.kind);
+    if (onBack && k === "backspace") { onBack(); cx.stop_propagation(); cx.notify(); return; }
+    const r = M.menuKey(k, lay, this.cursor, { tabs: menu.kinds.length > 1 && menu.actions.some((a) => a.kind) });
+    if (!r) return;
+    if (r.type === "close") { if (onBack) onBack(); else closeOverlay((props() || {}).overlay); }
+    else if (r.type === "cursor") { this.cursor = r.cursor; this.error = ""; }
+    else if (r.type === "run") { this.cursor = Math.max(0, lay.all.indexOf(r.item)); onRun(r.item); }
+    else if (r.type === "why") { this.cursor = Math.max(0, lay.all.indexOf(r.item)); this.error = r.item.why || `${r.item.label}: not now`; }
+    else if (r.type === "tab") this.switchKind(menu, M.nextKind(menu, this.kind));
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  switchKind(menu, kind) {
+    const before = M.menuLayout(menu, this.kind).all[this.cursor];
+    this.kind = kind;
+    const lay = M.menuLayout(menu, kind);
+    // The cursor stays on the same button, or on the same place among the openings.
+    const same = before ? lay.all.findIndex((a) => a.id === before.id) : -1;
+    this.cursor = same >= 0 ? same : Math.min(this.cursor, Math.max(0, lay.all.length - 1));
+  }
+
+  menuButton(a, i, f, p, onRun, wide) {
+    const t = p.t, on = i === this.cursor, off = !a.enabled;
+    const color = a.danger ? p.color("bad") : t.foreground;
+    const ring = on ? (a.danger ? p.color("bad") : p.color("accent")) : t.border;
+    return h_flex().id(`mb-${i}`).h(wide ? 40 : 42).gap(9).px(10).items_center().rounded(8).min_w(0)
+      .when(wide, (el) => el.w_full()).when(!wide, (el) => el.flex_1().flex_basis(0))
+      .border_1().border_color(ring).bg(on ? tint(ring, "1f") : p.base)
+      .when(off, (el) => el.opacity(0.4))
+      .when(!off, (el) => el.cursor_pointer().hover((s) => s.bg(on ? tint(ring, "2e") : t.hover)))
+      .tooltip(off ? (a.why || a.detail) : a.detail)
+      .on_mouse_down("left", (_e, cx) => { this.cursor = i; cx.notify(); })
+      .on_click((_e, cx) => { if (off) this.error = a.why; else onRun(a); cx.notify(); })
+      .child(a.key ? KeyCap(a.key, t, f, p.base) : div().w(22).flex_none())
+      .child(div().flex_1().min_w(0).truncate().text_size(wide ? TEXT.title : TEXT.row).text_color(color).when(on && !off, (el) => el.font_medium()).child(a.label));
+  }
+
+  menuButtons(menu, f, p, onRun) {
+    const lay = M.menuLayout(menu, this.kind);
+    const n = lay.open.length, cols = M.MENU_COLS;
+    const rows = [];
+    for (let r = 0; r * cols < lay.grid.length; r++) {
+      const cells = lay.grid.slice(r * cols, r * cols + cols).map((a, j) => this.menuButton(a, n + r * cols + j, f, p, onRun, false));
+      // An empty cell takes a button's padding and border, so the columns line up.
+      while (cells.length < cols) cells.push(div().flex_1().flex_basis(0).px(10).border_1().border_color("#00000000"));
+      rows.push(h_flex().flex_none().gap(8).children(cells));
+    }
+    return v_flex().flex_none().gap(8)
+      .children(lay.open.map((a, i) => this.menuButton(a, i, f, p, onRun, true)))
+      .when(n > 0 && rows.length > 0, (el) => el.child(div().flex_none().h(1).my(4).bg(p.t.border)))
+      .children(rows);
   }
 
   // ---- the new-lane dialog: typed or from the backlog, then how to open it ------------
@@ -1011,7 +1073,7 @@ export default class Kitt extends View {
       this.kind = this.menu.usual;
       this.stage = "openings";
       if (this.input) this.input.blur();
-      this.initList(M.menuItems(this.menu, this.kind));
+      this.cursor = M.menuStart(M.menuLayout(this.menu, this.kind));
       this.handle.focus();
       cx.notify();
     });
@@ -1077,19 +1139,16 @@ export default class Kitt extends View {
           .child(div().flex_1())
           .child(this.dialogFoot(f, p, [["enter", "starts it"], ["esc", "back"]]));
       }
-      const menu = this.menu, all = M.menuItems(menu, this.kind), items = this.shownItems(all);
-      const tabs = this.kindTabs(menu, p);
-      return this.dialogShell(p, (e, cx) => this.listKeyDown(e, cx, all, (a) => this.pickOpening(a), {
-        onBack: () => this.backFromOpenings(),
-        onTab: tabs ? () => { this.kind = M.nextKind(menu, this.kind); this.cursor = M.firstEnabled(M.menuItems(menu, this.kind)); } : null,
-      }))
-        .child(head(`new lane ${nf.input}`, menu.title))
-        .children(menu.lines.map((l) => Text(l, t.muted, TEXT.small)))
-        .when(Boolean(tabs), (el) => el.child(tabs))
-        .child(div().h(2))
-        .child(this.listArea("open-list", this.renderList(items, f, p, (a) => this.pickOpening(a))))
-        .when(Boolean(status), (el) => el.child(status))
-        .child(this.dialogFoot(f, p, [["enter", "opens it"], ...(tabs ? [["tab", "agent"]] : []), ["esc", "back"]]));
+      const menu = this.menu;
+      return this.dialogShell(p, (e, cx) => this.menuKeyDown(e, cx, menu, (a) => this.pickOpening(a), () => this.backFromOpenings()))
+        .child(h_flex().flex_none().gap(12).items_center().min_w(0)
+          .child(div().flex_1().min_w(0).child(head(`new lane ${nf.input}`, "")))
+          .child(this.kindTabs(menu, p) || div()))
+        .when(Boolean(menu.title), (el) => el.child(Text(menu.title, t.muted, TEXT.small)))
+        .child(div().h(8))
+        .child(this.menuButtons(menu, f, p, (a) => this.pickOpening(a)))
+        .child(div().flex_1())
+        .child(div().h(20).child(status || (this.error ? Text(this.error, p.color("warn"), TEXT.small) : div())));
     }
     const tabs = this.repoTabs(p);
     if (this.stage === "backlog") {
