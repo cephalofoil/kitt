@@ -22,9 +22,12 @@ func proofRoot(lane Lane) string {
 
 func cmdProof(args []string) error {
 	if len(args) == 0 {
-		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] | status")
+		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] | status | sheet ...")
 	}
 	sub, args := args[0], args[1:]
+	if sub == "sheet" {
+		return cmdProofSheet(args)
+	}
 	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted", "keep-db")
 
 	laneArg := opts["lane"]

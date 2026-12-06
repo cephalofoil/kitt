@@ -81,6 +81,11 @@ var configSchema = []Field{
 	{Key: "tracker.started", Type: "string", Section: "tracker", Label: "Started state", Help: "the state a new lane moves its issue to", Example: "In Progress"},
 	{Key: "proof.guide", Type: "text", Section: "proof", Label: "Proof guide", Help: "test accounts, how to reach a screen: a file or the text", Example: "docs/proof.md"},
 	{Key: "proof.wait_ms", Type: "int", Section: "proof", Label: "Wait", Help: "how long proof begin waits for the app, in ms", Default: "8000"},
+	{Key: "proof.sheet.theme", Type: "enum", Choices: []string{"dark", "light"}, Section: "proof", Label: "Sheet look", Help: "kitt's look a proof sheet starts from", Default: "dark"},
+	{Key: "proof.sheet.subject", Type: "string", Section: "proof", Label: "Sheet subject", Help: "the label of whose account a proof runs as", Example: "Athlete", Default: "Subject"},
+	{Key: "proof.sheet.footer", Type: "string", Section: "proof", Label: "Sheet footer", Help: "the sheet's last line; {issue} and {version} are filled", Default: "Proof sheet for {issue}, made with kitt"},
+	{Key: "proof.sheet.logo", Type: "bool", Section: "proof", Label: "Sheet wordmark", Help: "kitt's wordmark in the sheet's footer", Default: "true"},
+	{Key: "proof.sheet.tokens", Type: "string", Section: "proof", Label: "Sheet tokens", Help: "a JSON file of design tokens [proof.sheet.colors] may name values of", Example: "packages/design-tokens/colors.json"},
 	{Key: "ship.title", Type: "string", Section: "proof", Label: "PR title", Help: "kitt ship's title template", Example: "{title}"},
 	{Key: "ship.body", Type: "text", Section: "proof", Label: "PR body", Help: "kitt ship's body template"},
 	{Key: "test.unit", Type: "string[]", Section: "test", Label: "Unit", Help: "kitt test --unit", Example: "bun test"},
@@ -283,6 +288,8 @@ func repoSettings(repo RepoRef) *RepoSettings {
 		"emulator.reverse": orEmptyInts(cfg.Emulator.Reverse), "device.port": cfg.Device.port(), "stack.mode": cfg.Stack.Mode,
 		"stack.lease_ttl": cfg.Stack.LeaseTTL, "stack.keep": orEmpty(cfg.Stack.Keep), "tracker.kind": cfg.Tracker.Kind, "tracker.team": cfg.Tracker.Team,
 		"tracker.ready": cfg.Tracker.Ready, "tracker.started": cfg.Tracker.Started, "tracker.status": cfg.Tracker.Status, "proof.guide": cfg.Proof.Guide, "proof.wait_ms": cfg.Proof.WaitMs,
+		"proof.sheet.theme": orText(cfg.Proof.Sheet.Theme, "dark"), "proof.sheet.subject": orText(cfg.Proof.Sheet.Subject, "Subject"),
+		"proof.sheet.footer": cfg.Proof.Sheet.Footer, "proof.sheet.logo": cfg.Proof.Sheet.Logo == nil || *cfg.Proof.Sheet.Logo, "proof.sheet.tokens": cfg.Proof.Sheet.Tokens,
 		"ship.title": cfg.Ship.Title, "ship.body": cfg.Ship.Body, "test.unit": orEmpty(cfg.Test.Unit), "test.db": orEmpty(cfg.Test.DB), "test.e2e": orEmpty(cfg.Test.E2E),
 	}
 	rs.Effective = eff
@@ -337,6 +344,7 @@ func configIssues(cfg RepoConfig) []ConfigIssue {
 	add("test.unit", cfg.TestErr)
 	add("ship.title", cfg.ShipErr)
 	add("journey", cfg.JourneyErr)
+	add("proof.sheet", cfg.SheetErr)
 	if len(cfg.Apps) == 0 {
 		issues = append(issues, ConfigIssue{Key: "app", Severity: "warning", Message: "kitt found no app to run", Fix: "add an [[app]] to kitt.toml (kitt init writes one)"})
 	}
@@ -443,9 +451,10 @@ func writeSettings(res ConfigSetResult, path, etag string, fileOps []ConfigOp) C
 			res.Message = op.Key + " is not a setting kitt edits"
 			return res
 		}
-		section, key, nested := strings.Cut(op.Key, ".")
-		if !nested {
-			section, key = "", op.Key
+		// The key's table is everything before its last dot: proof.sheet.theme is theme in [proof.sheet].
+		section, key := "", op.Key
+		if at := strings.LastIndex(op.Key, "."); at >= 0 {
+			section, key = op.Key[:at], op.Key[at+1:]
 		}
 		if op.Op == "unset" {
 			text = unsetTOMLKey(text, section, key)

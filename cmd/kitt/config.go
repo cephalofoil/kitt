@@ -68,6 +68,8 @@ type RepoConfig struct {
 	TestErr, ShipErr error `toml:"-"`
 	// JourneyErr is what is wrong with [[journey]].
 	JourneyErr error `toml:"-"`
+	// SheetErr is what is wrong with [proof.sheet].
+	SheetErr error `toml:"-"`
 	// shotsDir is what {shots} stands for while a journey runs.
 	shotsDir string
 	// dbVals are the database's own values, filled by withDB for {db:KEY}.
@@ -122,6 +124,8 @@ func (d DeviceCfg) port() int {
 type ProofCfg struct {
 	Guide  string `toml:"guide"`
 	WaitMs int    `toml:"wait_ms"`
+	// Sheet is how the repo's proof sheets look; kitt's own look without it.
+	Sheet SheetCfg `toml:"sheet"`
 }
 
 // App is one runnable part of a repo. Kind is expo, web or backend.
@@ -213,6 +217,7 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
 			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
+			cfg.SheetErr = checkSheet(cfg.Proof.Sheet, meta)
 			break
 		}
 	}

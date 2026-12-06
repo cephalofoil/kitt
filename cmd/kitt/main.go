@@ -71,6 +71,14 @@ const usage = `kitt — lanes for parallel work
   kitt proof add <file> [label]  any other image into the proof
   kitt proof end --pass|--fail   release the emulator and the stack, write the proof page
   kitt proof open [lane]         look at a lane's proof
+  kitt proof sheet init [lane]   the issue's proof sheet from the lane's last proof: shots copied in, proof.json started
+                                 (or moved to its next version); --issue names it when the lane has no ticket
+  kitt proof sheet [spec|issue]  draw the sheet: panels (compare, feature, sequence), marks drawn onto the shots, the
+        [--grid] [--out f.png]     acceptance criteria and the versions; --grid lays a pixel grid over every shot
+  kitt proof sheet marks <before.png> <after.png>  boxes around what differs between two shots, as marks
+  kitt proof sheet grid <shot>   one shot with its pixel grid, for placing marks by hand
+  kitt proof sheet post [spec|issue]  the sheet on the issue: one comment, edited on every new version
+  kitt proof sheet prune [--dry-run]  remove the proofs and sheets of done or canceled issues
   kitt adopt [lane|path]         make an existing worktree a lane
   kitt link [lane]               link the env files again
   kitt setup [lane]              install what the lane runs and is not installed yet
