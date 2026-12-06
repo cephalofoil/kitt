@@ -128,8 +128,7 @@ test("columns: the low-value ones go first as the board narrows", () => {
   const ids = narrow.map((c) => c.id);
   assert.deepEqual(wide.slice(0, 2), ["icon", "ticket"], "the ticket in front, no mark, no lane name");
   assert.equal(wide[wide.length - 1], "title", "the summary last");
-  assert.ok(wide.includes("apps") && wide.includes("status"));
-  assert.ok(!ids.includes("apps"));
+  assert.ok(!wide.includes("apps") && wide.includes("status"), "no apps column");
   assert.ok(ids.includes("ticket") && ids.includes("status") && ids.includes("title"));
   assert.ok(narrow.find((c) => c.id === "status").px >= 150);
 });

@@ -49,11 +49,6 @@
       "chars": 9
     },
     {
-      "id": "apps",
-      "title": "apps",
-      "chars": 12
-    },
-    {
       "id": "pr",
       "title": "pr",
       "chars": 7
@@ -436,7 +431,7 @@
             },
             "pr": {
               "text": "#77",
-              "tone": "accent",
+              "tone": "fg",
               "state": "open"
             },
             "proof": {
@@ -817,7 +812,7 @@
             },
             "pr": {
               "text": "#78",
-              "tone": "accent",
+              "tone": "fg",
               "state": "draft"
             },
             "proof": {
@@ -1193,7 +1188,7 @@
             },
             "pr": {
               "text": "#70",
-              "tone": "accent",
+              "tone": "fg",
               "state": "merged"
             },
             "proof": {
@@ -1592,7 +1587,7 @@
             },
             "pr": {
               "text": "#80",
-              "tone": "accent",
+              "tone": "fg",
               "state": "open"
             },
             "status": {
@@ -1729,11 +1724,6 @@
           "id": "ticket",
           "title": "linear",
           "chars": 9
-        },
-        {
-          "id": "apps",
-          "title": "apps",
-          "chars": 12
         },
         {
           "id": "pr",
@@ -2170,7 +2160,7 @@
             },
             "pr": {
               "text": "#81",
-              "tone": "accent",
+              "tone": "fg",
               "state": "open"
             },
             "ref": {
@@ -2310,7 +2300,7 @@
             },
             "pr": {
               "text": "#5",
-              "tone": "accent",
+              "tone": "fg",
               "state": "open"
             },
             "ref": {
@@ -2399,7 +2389,7 @@
             },
             "pr": {
               "text": "#9",
-              "tone": "accent",
+              "tone": "fg",
               "state": "open"
             },
             "ref": {

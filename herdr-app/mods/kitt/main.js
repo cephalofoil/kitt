@@ -786,13 +786,14 @@ export default class Kitt extends View {
 
   // A PR's number: a link that opens it on GitHub (the row's github action).
   prLink(row, text, state, f, p) {
-    const t = p.t, accent = p.color("accent");
+    // Plain text like the rest of the row; the hover says it is a link.
+    const t = p.t;
     const gh = row.actions.find((a) => a.id === "github");
-    const m = Mono(text, accent, f, TEXT.mono).font_medium();
+    const m = Mono(text, t.foreground, f, TEXT.mono);
     if (!gh) return m;
     const tip = { merged: "merged", closed: "closed", draft: "a draft" }[state];
     return div().id(`pr-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
-      .hover((st) => st.bg(tint(accent, "26")))
+      .hover((st) => st.bg(t.hover))
       .tooltip(`${tip ? `${tip} · ` : ""}opens on GitHub`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.runAction(cx, row, gh); cx.notify(); })

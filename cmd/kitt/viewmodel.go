@@ -254,11 +254,12 @@ type viewIn struct {
 // --- building it ----------------------------------------------------------------
 
 // The lane columns, in the order guss has them: what the row is about first
-// (its icon and ticket), its apps, PR (the number, a link) and proof, then
-// what it waits for, and the summary taking the rest of the line. The lane's
-// name (its branch, mostly) is in its menu: the ticket and summary say more.
+// (its icon and ticket), its PR (the number, a link) and proof, then what it
+// waits for, and the summary taking the rest of the line. The lane's name (its
+// branch, mostly) is in its menu: the ticket and summary say more. The apps a
+// lane touched stay a cell (the TUI and the menu use them), not a column.
 var laneColumns = []Column{
-	{"icon", "", 2}, {"ticket", "issue", 9}, {"apps", "apps", 12},
+	{"icon", "", 2}, {"ticket", "issue", 9},
 	{"pr", "pr", 7}, {"proof", "proof", 12}, {"status", "status", 30}, {"title", "summary", 0},
 }
 
@@ -572,7 +573,7 @@ func prWord(pr *PR) Cell {
 	if pr == nil {
 		return Cell{Text: "", Tone: toneDim, State: "none"}
 	}
-	cell := Cell{Text: fmt.Sprintf("#%d", pr.Number), Tone: toneAccent, State: "open"}
+	cell := Cell{Text: fmt.Sprintf("#%d", pr.Number), Tone: toneFg, State: "open"}
 	switch {
 	case pr.State == "MERGED":
 		cell.State = "merged"
