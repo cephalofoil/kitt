@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -48,8 +49,12 @@ type View struct {
 }
 
 type ViewHeader struct {
-	Lanes          int `json:"lanes"`
-	NeedsMe        int `json:"needs_me"`
+	Lanes int `json:"lanes"`
+	// NeedsMe counts the lanes whose agent waits for the person; Waiting every
+	// row whose status is on the person (an agent, failing checks, a review).
+	NeedsMe int `json:"needs_me"`
+	Waiting int `json:"waiting"`
+	// PRsWithoutLane counts your pull requests no lane holds.
 	PRsWithoutLane int `json:"prs_without_lane"`
 	// Emulator is the lane the emulator shows, "" when it is free.
 	Emulator string `json:"emulator"`
@@ -101,10 +106,21 @@ type Column struct {
 
 type Section struct {
 	ID    string `json:"id"`
-	Kind  string `json:"kind"`
+	Kind  string `json:"kind"` // repo | repo-prs | mine
 	Title string `json:"title"`
 	// Subtitle is a line under the title, "" for none.
 	Subtitle string `json:"subtitle"`
+	// Meta is the text beside the title: dim counts, and toned parts a UI may
+	// draw as pills ("1 waiting for you").
+	Meta []Cell `json:"meta,omitempty"`
+	// Tracker is where a repo's issues live: github or linear.
+	Tracker string `json:"tracker,omitempty"`
+	// Parent is the section this one belongs under (a repo's pull requests),
+	// and Folded says it starts folded.
+	Parent string `json:"parent,omitempty"`
+	Folded bool   `json:"folded,omitempty"`
+	// Empty is said instead of rows when there are none ("no lanes yet").
+	Empty string `json:"empty,omitempty"`
 	// Columns, when set, replace the view's for this section's rows.
 	Columns []Column `json:"columns,omitempty"`
 	Rows    []Row    `json:"rows"`
@@ -115,7 +131,7 @@ type Section struct {
 // Row is one line of a section. Its ID stays the same across refreshes.
 type Row struct {
 	ID   string `json:"id"`
-	Kind string `json:"kind"` // lane | main | worktree | pr
+	Kind string `json:"kind"` // lane | main | worktree | pr | mine
 	// Attention is set when the row wants the person (its agent waits).
 	Attention bool            `json:"attention"`
 	Cells     map[string]Cell `json:"cells"`
@@ -216,8 +232,13 @@ type laneIn struct {
 type viewIn struct {
 	Lanes []laneIn
 	PRs   []prRow
-	// Repos are the registered repo names, in order.
-	Repos []string
+	// Repos are the registered repo names, in order, and Trackers where each
+	// one's issues live (github when unset).
+	Repos    []string
+	Trackers map[string]string
+	// Mine are your open pull requests no lane holds, Me your GitHub login.
+	Mine []minePR
+	Me   string
 	// Phone is the header's phone line, nil when no repo has a phone app.
 	Phone *HeaderPhone
 	// Kinds are the agent kinds installed (claude first).
@@ -232,13 +253,35 @@ type viewIn struct {
 
 // --- building it ----------------------------------------------------------------
 
+// The lane columns, in the order guss has them: what the row is about first
+// (its icon and ticket), the lane and its PR and proof, then what it waits for,
+// and the summary taking the rest of the line.
 var laneColumns = []Column{
-	{"mark", "", 1}, {"name", "lane", 26}, {"title", "what", 0}, {"apps", "apps", 14},
-	{"agent", "agent", 10}, {"git", "git", 10}, {"pr", "pr", 13}, {"proof", "proof", 12},
+	{"mark", "", 1}, {"icon", "", 2}, {"ticket", "issue", 9}, {"name", "lane", 24}, {"apps", "apps", 12},
+	{"pr", "pr", 14}, {"proof", "proof", 12}, {"status", "status", 30}, {"title", "summary", 0},
 }
 
+// A repo's open pull requests, and your pull requests across GitHub.
 var prColumns = []Column{
-	{"mark", "", 1}, {"number", "pr", 6}, {"title", "title", 0}, {"branch", "branch", 34}, {"pr", "checks", 13},
+	{"mark", "", 1}, {"icon", "", 2}, {"number", "pr", 7}, {"who", "by", 14}, {"pr", "state", 14}, {"status", "status", 30}, {"title", "title", 0},
+}
+
+var mineColumns = []Column{
+	{"mark", "", 1}, {"icon", "", 2}, {"ref", "pr", 22}, {"role", "you", 10}, {"pr", "state", 14}, {"status", "status", 30}, {"title", "title", 0},
+}
+
+// trackerColumns are the lane columns of a repo whose tickets are on Linear.
+func trackerColumns(tracker string) []Column {
+	if tracker != "linear" {
+		return nil
+	}
+	cols := slices.Clone(laneColumns)
+	for i := range cols {
+		if cols[i].ID == "ticket" {
+			cols[i].Title = "linear"
+		}
+	}
+	return cols
 }
 
 func buildView(in viewIn) View {
@@ -262,12 +305,31 @@ func buildView(in viewIn) View {
 		v.NewLane.Repo = in.Repos[0]
 	}
 
+	// Every registered repo has its section, with lanes or without; a repo
+	// only lanes name (gone from the list) follows them.
 	sections := map[string]*Section{}
+	hidden := map[string]int{}
 	var order []string
+	repoSection := func(name string) *Section {
+		id := "repo:" + name
+		if sec, ok := sections[id]; ok {
+			return sec
+		}
+		tracker := cmp.Or(in.Trackers[name], "github")
+		sec := &Section{ID: id, Kind: "repo", Title: name, Tracker: tracker, Columns: trackerColumns(tracker), Rows: []Row{}}
+		sections[id] = sec
+		order = append(order, id)
+		return sec
+	}
+	for _, name := range in.Repos {
+		repoSection(name)
+	}
 	for _, lane := range in.Lanes {
 		row := lane.View
+		sec := repoSection(row.Repo)
 		if !row.Managed {
 			v.Header.Hidden++
+			hidden[sec.ID]++
 		} else {
 			v.Header.Lanes++
 		}
@@ -280,32 +342,72 @@ func buildView(in viewIn) View {
 		if row.Lease != nil && row.Lease.Kind == "hard" {
 			v.Header.Stack = &HeaderStack{Lane: row.Name, Reason: row.Lease.Reason}
 		}
-		id := "repo:" + row.Repo
-		sec, ok := sections[id]
-		if !ok {
-			sec = &Section{ID: id, Kind: "repo", Title: row.Repo, Rows: []Row{}}
-			sections[id] = sec
-			order = append(order, id)
-		}
 		if !row.Managed && !in.ShowAll {
 			continue
 		}
-		sec.Rows = append(sec.Rows, laneRow(lane, in.Kinds))
+		sec.Rows = append(sec.Rows, laneRow(lane, in.Kinds, sec.Tracker))
+	}
+	prsOf := map[string][]Row{}
+	for _, pr := range in.PRs {
+		prsOf[pr.Repo] = append(prsOf[pr.Repo], prRowOf(pr, in.Me))
 	}
 	for _, id := range order {
-		v.Sections = append(v.Sections, *sections[id])
-	}
-	if v.Header.Hidden > 0 && !in.ShowAll && len(v.Sections) > 0 {
-		v.Sections[len(v.Sections)-1].Note = plural(v.Header.Hidden, "other worktree", "other worktrees") + " · t shows them"
+		sec := sections[id]
+		lanes, waiting := 0, 0
+		for _, r := range sec.Rows {
+			if r.Kind == "lane" {
+				lanes++
+			}
+			if r.Attention {
+				waiting++
+			}
+		}
+		v.Header.Waiting += waiting
+		sec.Meta = []Cell{{Text: plural(lanes, "lane", "lanes"), Tone: toneDim}}
+		if waiting > 0 {
+			sec.Meta = append(sec.Meta, Cell{Text: fmt.Sprintf("%d waiting for you", waiting), Tone: toneBad})
+		}
+		if len(sec.Rows) == 0 {
+			sec.Meta, sec.Empty = nil, "no lanes yet · n starts one"
+		}
+		if n := hidden[id]; n > 0 && !in.ShowAll {
+			sec.Note = plural(n, "other worktree", "other worktrees") + " · t shows them"
+		}
+		v.Sections = append(v.Sections, *sec)
+		// The repo's open pull requests no lane holds, folded under it.
+		if rows := prsOf[sec.Title]; len(rows) > 0 {
+			v.Sections = append(v.Sections, Section{ID: "prs:" + sec.Title, Kind: "repo-prs", Parent: id, Folded: true,
+				Title: plural(len(rows), "open pull request", "open pull requests"), Subtitle: "no lane holds them · enter checks one out",
+				Columns: prColumns, Rows: rows})
+		}
 	}
 
-	v.Header.PRsWithoutLane = len(in.PRs)
-	if len(in.PRs) > 0 {
-		sec := Section{ID: "prs", Kind: "prs", Title: "open pull requests", Subtitle: "enter checks one out as a lane",
-			Columns: prColumns, Rows: []Row{}}
-		for _, pr := range in.PRs {
-			sec.Rows = append(sec.Rows, prRowOf(pr))
+	// Your pull requests, on any repo, that no lane holds.
+	v.Header.PRsWithoutLane = len(in.Mine)
+	if len(in.Mine) > 0 {
+		sec := Section{ID: "mine", Kind: "mine", Title: "your pull requests", Columns: mineColumns, Rows: []Row{}}
+		count := map[string]int{}
+		for _, m := range in.Mine {
+			row := mineRowOf(m, in.Me)
+			count[m.Why]++
+			if row.Attention {
+				v.Header.Waiting++
+			}
+			sec.Rows = append(sec.Rows, row)
 		}
+		var parts []string
+		for _, why := range []string{"author", "assigned"} {
+			if count[why] > 0 {
+				parts = append(parts, fmt.Sprintf("%d %s", count[why], map[string]string{"author": "yours", "assigned": "assigned"}[why]))
+			}
+		}
+		if len(parts) > 0 {
+			sec.Meta = append(sec.Meta, Cell{Text: strings.Join(parts, " · "), Tone: toneDim})
+		}
+		if n := count["review"]; n > 0 {
+			sec.Meta = append(sec.Meta, Cell{Text: plural(n, "asks your review", "ask your review"), Tone: toneWarn})
+		}
+		sec.Subtitle = "open on GitHub, without a lane"
 		v.Sections = append(v.Sections, sec)
 	}
 	return v
@@ -325,36 +427,96 @@ func rowID(row LaneView) string {
 	return "lane:" + row.Repo + "/" + row.Name
 }
 
-func laneRow(lane laneIn, kinds []string) Row {
+func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	row := lane.View
 	r := Row{ID: rowID(row), Kind: "lane", Cells: map[string]Cell{}, Marks: []Mark{}, Actions: []Action{}}
 	if row.IsMain {
 		r.Kind = "main"
 	}
+	r.Cells["icon"] = laneIcon(row)
 	if !row.Managed {
 		r.Kind = "worktree"
 		r.Cells["mark"] = Cell{Text: "·", Tone: toneDim, State: "none"}
 		r.Cells["name"] = Cell{Text: row.Name, Tone: toneDim}
-		r.Cells["title"] = Cell{Text: row.Branch + " · not a lane", Tone: toneDim}
+		r.Cells["title"] = Cell{Text: row.Branch, Tone: toneDim}
+		r.Cells["status"] = Cell{Text: "not a lane · a adopts it", Tone: toneDim, State: "wait"}
 		r.Actions = []Action{
 			{ID: "adopt", Key: "a", Label: "adopt", Detail: "make this worktree a lane", Enabled: true, Args: []string{"adopt", row.Path}},
 		}
 		r.Menu = &Menu{Title: row.Name, Lines: []string{row.Branch, "not a lane yet: adopt it to work in it"}, Kinds: []string{}, Actions: r.Actions}
 		return r
 	}
-	r.Attention = row.Agent == "blocked" || row.Agent == "done"
 	r.Cells["mark"] = agentMark(row.Agent)
+	r.Cells["ticket"] = ticketCell(row, tracker)
 	r.Cells["name"] = Cell{Text: row.Name, Tone: toneFg, Bold: true}
-	r.Cells["title"] = Cell{Text: laneTitle(row), Tone: toneDim}
+	r.Cells["title"] = Cell{Text: laneSummary(row), Tone: toneDim}
 	r.Cells["apps"] = Cell{Text: strings.Join(row.Touched, " · "), Tone: toneCyan}
 	r.Cells["agent"] = agentWord(row.Agent)
 	r.Cells["git"] = gitWord(row)
 	r.Cells["pr"] = prWord(row.PR)
 	r.Cells["proof"] = proofWord(row)
+	r.Cells["status"] = laneStatus(row)
+	r.Attention = r.Cells["status"].State == "me"
 	r.Marks = laneMarks(row)
 	r.Actions = laneActions(lane)
 	r.Menu = laneMenu(lane, kinds, r.Actions)
 	return r
+}
+
+// laneIcon is the row's kind as an icon (State) with its name (Text): the
+// tracker its ticket is on, the main checkout, a review lane, a pull request's.
+func laneIcon(row LaneView) Cell {
+	st := row.State
+	switch {
+	case !row.Managed:
+		return Cell{Text: "a worktree, not a lane", Tone: toneDim, State: "worktree"}
+	case row.IsMain:
+		return Cell{Text: "the main checkout", Tone: toneCyan, State: "main"}
+	case st != nil && (st.ReviewLane || st.Review > 0):
+		return Cell{Text: "a review lane", Tone: toneAccent, State: "review"}
+	case st != nil && st.Ticket != "" && st.Issue == 0:
+		return Cell{Text: "a Linear ticket", Tone: toneMagenta, State: "linear"}
+	case st != nil && st.Issue > 0:
+		return Cell{Text: "a GitHub issue", Tone: toneGood, State: "issue"}
+	case row.PR != nil:
+		return Cell{Text: "a pull request without an issue", Tone: toneDim, State: "pr"}
+	}
+	return Cell{Text: "a lane without an issue", Tone: toneDim, State: "lane"}
+}
+
+// ticketCell is the issue (#412) or Linear ticket (ENG-123) the lane is for.
+func ticketCell(row LaneView, tracker string) Cell {
+	st := row.State
+	switch {
+	case st == nil:
+	case st.Ticket != "" && st.Issue == 0:
+		return Cell{Text: st.Ticket, Tone: toneFg, State: "linear"}
+	case st.Issue > 0:
+		return Cell{Text: fmt.Sprintf("#%d", st.Issue), Tone: toneFg, State: "github"}
+	case st.Review > 0:
+		return Cell{Text: fmt.Sprintf("#%d", st.Review), Tone: toneDim, State: "pr"}
+	}
+	return Cell{Text: "", Tone: toneDim, State: "none"}
+}
+
+// laneSummary is what the lane is about, its number in the ticket column.
+func laneSummary(row LaneView) string {
+	switch {
+	case row.State != nil && row.State.Title != "":
+		// The number is in the ticket column already.
+		title := row.State.Title
+		for _, n := range []int{row.State.Issue, row.State.Review} {
+			if n > 0 {
+				title = strings.TrimPrefix(title, fmt.Sprintf("#%d ", n))
+			}
+		}
+		return title
+	case row.PR != nil:
+		return row.PR.Title
+	case row.IsMain:
+		return "the main checkout"
+	}
+	return row.Branch
 }
 
 func agentMark(status string) Cell {
@@ -402,24 +564,33 @@ func gitWord(row LaneView) Cell {
 	return cell
 }
 
+// prWord is a PR's number and its one deciding state: "#77 conflicts".
 func prWord(pr *PR) Cell {
 	if pr == nil {
 		return Cell{Text: "", Tone: toneDim, State: "none"}
 	}
-	text := prText(LaneView{PR: pr})
+	ref := fmt.Sprintf("#%d ", pr.Number)
 	switch {
 	case pr.State == "MERGED":
-		return Cell{Text: text, Tone: toneMagenta, State: "merged"}
+		return Cell{Text: ref + "merged", Tone: toneMagenta, State: "merged"}
 	case pr.State == "CLOSED":
-		return Cell{Text: text, Tone: toneDim, State: "closed"}
+		return Cell{Text: ref + "closed", Tone: toneDim, State: "closed"}
+	case pr.Conflicts:
+		return Cell{Text: ref + "conflicts", Tone: toneBad, State: "conflicts"}
 	case pr.Checks == "fail":
-		return Cell{Text: text, Tone: toneBad, State: "fail"}
+		return Cell{Text: ref + "failing", Tone: toneBad, State: "fail"}
+	case pr.Review == "CHANGES_REQUESTED":
+		return Cell{Text: ref + "changes", Tone: toneWarn, State: "changes"}
+	case pr.Draft:
+		return Cell{Text: ref + "draft", Tone: toneDim, State: "draft"}
 	case pr.Checks == "running":
-		return Cell{Text: text, Tone: toneWarn, State: "running"}
+		return Cell{Text: ref + "running", Tone: toneWarn, State: "running"}
+	case pr.Review == "APPROVED":
+		return Cell{Text: ref + "approved", Tone: toneGood, State: "approved"}
 	case pr.Checks == "pass":
-		return Cell{Text: text, Tone: toneGood, State: "pass"}
+		return Cell{Text: ref + "passed", Tone: toneGood, State: "pass"}
 	}
-	return Cell{Text: text, Tone: toneGood, State: "open"}
+	return Cell{Text: ref + "open", Tone: toneGood, State: "open"}
 }
 
 func proofWord(row LaneView) Cell {
@@ -601,31 +772,86 @@ func laneLines(row LaneView) []string {
 	return lines
 }
 
-func prRowOf(pr prRow) Row {
+func prRowOf(pr prRow, me string) Row {
 	number := fmt.Sprint(pr.PR.Number)
 	r := Row{ID: "pr:" + pr.Repo + "#" + number, Kind: "pr", Cells: map[string]Cell{}, Marks: []Mark{}}
 	r.Cells["mark"] = Cell{Text: "◦", Tone: toneDim, State: "pr"}
+	r.Cells["icon"] = Cell{Text: "a pull request", Tone: toneDim, State: "pr"}
 	r.Cells["number"] = Cell{Text: "#" + number, Tone: toneFg, Bold: true}
+	r.Cells["who"] = Cell{Text: pr.PR.Author, Tone: toneDim, State: "person"}
 	r.Cells["title"] = Cell{Text: pr.PR.Title, Tone: toneFg}
 	r.Cells["branch"] = Cell{Text: pr.PR.Branch, Tone: toneDim}
 	r.Cells["pr"] = prWord(pr.PR)
-	if pr.PR.Draft {
-		r.Cells["pr"] = Cell{Text: strings.TrimSpace(r.Cells["pr"].Text + " draft"), Tone: toneDim, State: "draft"}
-	}
-	r.Actions = []Action{
-		{ID: "checkout", Key: "enter", Label: "check it out as a lane", Detail: "fetch its branch into a lane about the apps it touches", Enabled: true,
-			Args: []string{"pr", number, "--repo", pr.Repo}},
-		{ID: "review", Key: "v", Label: "review it", Detail: "check it out in the repo's review lane, its servers running", Enabled: true,
-			Args: []string{"review", number, "--repo", pr.Repo}},
-		{ID: "github", Key: "o", Label: "on GitHub", Detail: "open the pull request in the browser", Enabled: true,
-			Args: []string{"open", "--pr", number, "--repo", pr.Repo}},
-	}
+	r.Cells["status"] = prStatus(pr.PR, me, me != "" && pr.PR.Author == me)
+	r.Attention = r.Cells["status"].State == "me"
+	r.Actions = prActions(pr.PR, pr.Repo, "")
 	lines := []string{pr.PR.Title, pr.PR.Branch + " · " + prText(LaneView{PR: pr.PR})}
 	if pr.PR.Author != "" {
 		lines[1] += " · by " + pr.PR.Author
 	}
 	r.Menu = &Menu{Title: "#" + number, Lines: lines, Kinds: []string{}, Actions: r.Actions}
 	return r
+}
+
+// mineRowOf is one of your pull requests: where it is open, why it is yours,
+// and what it waits for.
+func mineRowOf(m minePR, me string) Row {
+	pr := m.PR
+	number := fmt.Sprint(pr.Number)
+	// Where it is open: the repo's kitt name, else its GitHub name (your own
+	// repos without your name in front).
+	where := pr.Repo
+	if owner, name, ok := strings.Cut(pr.Repo, "/"); ok && me != "" && strings.EqualFold(owner, me) {
+		where = name
+	}
+	where = cmp.Or(m.Repo, where)
+	r := Row{ID: "mine:" + pr.Repo + "#" + number, Kind: "mine", Cells: map[string]Cell{}, Marks: []Mark{}}
+	r.Cells["mark"] = Cell{Text: "◦", Tone: toneDim, State: "pr"}
+	r.Cells["icon"] = Cell{Text: "your pull request", Tone: toneDim, State: "pr"}
+	role := Cell{Text: "yours", Tone: toneDim, State: "author"}
+	switch m.Why {
+	case "assigned":
+		role = Cell{Text: "assigned", Tone: toneFg, State: "assigned"}
+	case "review":
+		role = Cell{Text: "review", Tone: toneAccent, State: "review"}
+		r.Cells["icon"] = Cell{Text: "a pull request that asks your review", Tone: toneAccent, State: "review"}
+	}
+	r.Cells["ref"] = Cell{Text: where + "#" + number, Tone: toneFg, State: map[bool]string{true: "kitt", false: "github"}[m.Repo != ""]}
+	r.Cells["role"] = role
+	r.Cells["who"] = Cell{Text: pr.Author, Tone: toneDim, State: "person"}
+	r.Cells["title"] = Cell{Text: pr.Title, Tone: toneFg}
+	r.Cells["pr"] = prWord(pr)
+	r.Cells["status"] = prStatus(pr, me, m.Why != "review")
+	r.Attention = r.Cells["status"].State == "me"
+	r.Actions = prActions(pr, m.Repo, pr.Repo)
+	lines := []string{pr.Title, pr.Repo + " · " + pr.Branch}
+	if m.Why == "review" && pr.Author != "" {
+		lines[1] += " · by " + pr.Author
+	}
+	if m.Repo == "" {
+		lines = append(lines, "kitt does not know this repo: kitt repo add makes lanes of it")
+	}
+	r.Menu = &Menu{Title: where + "#" + number, Lines: lines, Kinds: []string{}, Actions: r.Actions}
+	return r
+}
+
+// prActions are what a PR row offers: a lane of it, a review lane, its page.
+// A PR of a repo kitt does not know only opens on GitHub.
+func prActions(pr *PR, repo, slug string) []Action {
+	number := fmt.Sprint(pr.Number)
+	github := Action{ID: "github", Key: "o", Label: "on GitHub", Detail: "open the pull request in the browser", Enabled: true,
+		Args: []string{"open", "--pr", number, "--repo", repo}}
+	if repo == "" {
+		github.Args = []string{"open", "--pr", number, "--gh", slug}
+		return []Action{github}
+	}
+	return []Action{
+		{ID: "checkout", Key: "enter", Label: "check it out as a lane", Detail: "fetch its branch into a lane about the apps it touches", Enabled: true,
+			Args: []string{"pr", number, "--repo", repo}},
+		{ID: "review", Key: "v", Label: "review it", Detail: "check it out in the repo's review lane, its servers running", Enabled: true,
+			Args: []string{"review", number, "--repo", repo}},
+		github,
+	}
 }
 
 func boardActions(in viewIn) []Action {

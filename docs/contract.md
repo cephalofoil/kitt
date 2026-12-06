@@ -18,7 +18,10 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
   "ready": true,                            // false: kitt has not read the lanes yet
   "refreshing": false,                      // a refresh asked for is running
   "header": {
-    "lanes": 6, "needs_me": 1, "prs_without_lane": 4,
+    "lanes": 6,
+    "needs_me": 1,                          // lanes whose agent waits for you (the toast counts these)
+    "waiting": 4,                           // every row whose status is on you
+    "prs_without_lane": 4,                  // your pull requests no lane holds (the "mine" section)
     "emulator": "486-collection",           // the lane the emulator shows, or ""
     "stack": { "lane": "...", "reason": "..." },     // or null: the lane holding the shared stack
     "phone": { "state": "connected|not-connected|...", "lane": "...", "text": "...", "tone": "good" },  // or null
@@ -28,10 +31,17 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
     "repos": ["shop"]
   },
   "status": { "text": "… up · 412-checkout", "tone": "warn" },   // "… " first: something runs now
-  "columns": [{ "id": "name", "title": "lane", "chars": 26 }],    // a lane section's columns
+  // A lane section's columns, guss's order: mark icon ticket name apps pr proof status title.
+  "columns": [{ "id": "ticket", "title": "issue", "chars": 9 }],
+  // Every registered repo, with lanes or without; under each the repo's open PRs
+  // no lane holds (folded); last, your pull requests across GitHub.
   "sections": [{
-    "id": "repo:shop", "kind": "repo|prs", "title": "shop", "subtitle": "", "note": "10 other worktrees · t shows them",
-    "columns": null,                        // set when the section has columns of its own (prs)
+    "id": "repo:shop", "kind": "repo|repo-prs|mine", "title": "shop", "subtitle": "", "note": "10 other worktrees · t shows them",
+    "meta": [{ "text": "3 lanes", "tone": "dim" }, { "text": "1 waiting for you", "tone": "bad" }],  // beside the title: toned parts are pills
+    "tracker": "github|linear",             // where the repo's tickets are (repo sections)
+    "parent": "repo:shop", "folded": true,  // a sub-section (a repo's PRs) and whether it starts folded
+    "empty": "no lanes yet · n starts one", // said instead of rows when there are none
+    "columns": null,                        // set when the section has columns of its own (repo-prs, mine, a Linear repo)
     "rows": [ /* rows, below */ ]
   }],
   "legend": [{ "key": "enter", "label": "menu" }],
@@ -45,9 +55,9 @@ A row:
 
 ```jsonc
 {
-  "id": "lane:shop/412-checkout",          // lane:<repo>/<name> | worktree:<repo>/<name> | pr:<repo>#<n>
-  "kind": "lane|main|worktree|pr",
-  "attention": true,                        // it needs you (counted in needs_me)
+  "id": "lane:shop/412-checkout",          // lane:<repo>/<name> | worktree:<repo>/<name> | pr:<repo>#<n> | mine:<owner/name>#<n>
+  "kind": "lane|main|worktree|pr|mine",
+  "attention": true,                        // its status is on you (counted in waiting)
   "cells": { "<column id>": { "text": "...", "tone": "bad", "bold": true, "state": "blocked" } },
   "marks": [{ "id": "up|partial|emulator|phone|lease|hosted", "glyph": "▲", "tone": "good", "label": "..." }],
   "menu": { "title": "412-checkout", "lines": ["..."], "kinds": ["claude", "codex"], "usual": "claude", "actions": [] },
@@ -55,7 +65,9 @@ A row:
 }
 ```
 
-Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `agent` the same; `git` dirty|behind; `pr` open|pass|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|installing|missing|checks-pass|checks-fail(-stale)|none.
+Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|none; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | done | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
+
+The status column is the agent (`agent`), what the row waits for (`status`) and the git counts (`git`), drawn together. kitt decides the order: an agent that asks or is done, a merged or closed PR, conflicts, failing checks, requested changes, a failed proof, then draft, running checks, approval, reviewers, and before a PR: commits, changes, not started.
 
 An action:
 

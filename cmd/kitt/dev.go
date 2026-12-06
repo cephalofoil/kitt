@@ -386,6 +386,14 @@ func cmdOpen(args []string) error {
 	rest, opts := flags(args)
 	// A pull request opens on GitHub: the UIs never call gh themselves.
 	if number := opts["pr"]; number != "" {
+		// A repo kitt does not know (one of your pull requests elsewhere): by its GitHub name.
+		if slug := opts["gh"]; slug != "" {
+			if _, err := runTimeout("", 30*time.Second, "gh", "pr", "view", number, "--repo", slug, "--web"); err != nil {
+				return err
+			}
+			fmt.Println("opened " + slug + "#" + number)
+			return nil
+		}
 		repo, err := findRepo(opts["repo"])
 		if err != nil {
 			return err

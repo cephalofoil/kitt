@@ -29,10 +29,19 @@ func contractInput() viewIn {
 	blocked.Up = []string{"web", "api"}
 	blocked.InEmulator = true
 	blocked.PR = &PR{Number: 77, Title: "Checkout", State: "OPEN", Checks: "fail", Branch: "feat/412-checkout"}
+	blocked.State = &LaneState{Issue: 412, Title: "Checkout in one step"}
 	working := lane("415-search", "feat/415-search", 2)
 	working.Agent = "working"
 	working.PR = &PR{Number: 78, Title: "Search", State: "OPEN", Draft: true, Branch: "feat/415-search"}
 	working.OnPhone = true
+	working.State = &LaneState{Issue: 415, Title: "Search as you type"}
+	shipped := lane("409-cart", "feat/409-cart", 3)
+	shipped.Agent = "idle"
+	shipped.PR = &PR{Number: 70, Title: "Cart", State: "MERGED", Branch: "feat/409-cart"}
+	shipped.State = &LaneState{Issue: 409, Title: "A cart that remembers"}
+	ticket := LaneView{Lane: Lane{Repo: "app", Main: "/src/app", Path: "/src/app-lanes/eng-12", Name: "eng-12", Branch: "eng-12-login", Slot: 1, Managed: true}}
+	ticket.Ahead = 2
+	ticket.State = &LaneState{Ticket: "ENG-12", Title: "Login with a passkey"}
 	stray := LaneView{Lane: Lane{Repo: "shop", Main: "/src/shop", Path: "/src/shop-old", Name: "shop-old", Branch: "spike"}}
 	openings := []opening{{label: "a blank agent", hint: "an agent in the lane", args: []string{"open", "x", "--agent"}}}
 	return viewIn{
@@ -40,10 +49,20 @@ func contractInput() viewIn {
 			{View: main, Usual: "claude"},
 			{View: blocked, Openings: openings, Usual: "claude"},
 			{View: working, Openings: openings, Usual: "claude"},
+			{View: shipped, Openings: openings, Usual: "claude"},
 			{View: stray},
+			{View: ticket, Openings: openings, Usual: "claude"},
 		},
-		PRs:      []prRow{{Repo: "shop", PR: &PR{Number: 80, Title: "Bump deps", State: "OPEN", Checks: "pass", Branch: "deps/bump"}}},
-		Repos:    []string{"shop"},
+		PRs: []prRow{{Repo: "shop", PR: &PR{Number: 80, Title: "Bump deps", State: "OPEN", Checks: "pass", Branch: "deps/bump", Author: "ana",
+			Reviewers: []string{"me"}, Review: "REVIEW_REQUIRED"}}},
+		Repos:    []string{"shop", "app", "docs"},
+		Trackers: map[string]string{"shop": "github", "app": "linear"},
+		Me:       "me",
+		Mine: []minePR{
+			{PR: &PR{Number: 81, Title: "Faster images", State: "OPEN", Checks: "pass", Conflicts: true, Branch: "fast-images", Author: "me", Repo: "acme/shop"}, Why: "author", Repo: "shop"},
+			{PR: &PR{Number: 5, Title: "Typo in the README", State: "OPEN", Branch: "typo", Author: "me", Repo: "someone/tool"}, Why: "author"},
+			{PR: &PR{Number: 9, Title: "A new theme", State: "OPEN", Checks: "running", Branch: "theme", Author: "bo", Repo: "acme/site", Reviewers: []string{"me"}}, Why: "review"},
+		},
 		Phone:    &HeaderPhone{State: "connected", Lane: "415-search", Text: "connected", Tone: toneGood},
 		Kinds:    []string{"claude", "codex"},
 		Ready:    true,
@@ -118,6 +137,66 @@ func TestViewRowsAndActions(t *testing.T) {
 	}
 	if _, ok := rows["worktree:shop/shop-old"]; ok {
 		t.Error("a worktree that is no lane is hidden unless all are shown")
+	}
+
+	// The ticket in front, by its tracker; the summary without the number.
+	if c := blocked.Cells["ticket"]; c.Text != "#412" || c.State != "github" {
+		t.Errorf("a GitHub lane's ticket is its issue: %+v", c)
+	}
+	if c := blocked.Cells["title"]; c.Text != "Checkout in one step" {
+		t.Errorf("the summary is the issue's title alone: %+v", c)
+	}
+	eng := rows["lane:app/eng-12"]
+	if c := eng.Cells["ticket"]; c.Text != "ENG-12" || c.State != "linear" || eng.Cells["icon"].State != "linear" {
+		t.Errorf("a Linear lane's ticket is its identifier: %+v %+v", c, eng.Cells["icon"])
+	}
+	if c := eng.Cells["status"]; c.State != "ready" || c.Text != "no pull request yet" {
+		t.Errorf("commits without a PR: %+v", c)
+	}
+	if c := rows["lane:shop/409-cart"].Cells["status"]; c.State != "done" || !strings.Contains(c.Text, "merged") {
+		t.Errorf("a merged lane is done: %+v", c)
+	}
+	if c := blocked.Cells["status"]; c.State != "me" || c.Text != "answer the agent" {
+		t.Errorf("a blocked agent comes before failing checks: %+v", c)
+	}
+
+	// Every registered repo is a section, with its tracker; one without lanes says so.
+	secs := map[string]Section{}
+	for _, s := range v.Sections {
+		secs[s.ID] = s
+	}
+	if s := secs["repo:app"]; s.Tracker != "linear" || len(s.Columns) == 0 || s.Columns[2].Title != "linear" {
+		t.Errorf("a Linear repo's ticket column says linear: %+v", s)
+	}
+	if s, ok := secs["repo:docs"]; !ok || s.Empty == "" || len(s.Rows) != 0 {
+		t.Errorf("a repo without lanes is listed, empty: %+v", s)
+	}
+	if s := secs["prs:shop"]; s.Parent != "repo:shop" || !s.Folded || s.Kind != "repo-prs" {
+		t.Errorf("a repo's open PRs fold under it: %+v", s)
+	}
+	if c := rows["pr:shop#80"].Cells["status"]; c.State != "me" || c.Text != "your review is asked" {
+		t.Errorf("a PR that asks your review is on you: %+v", c)
+	}
+
+	// Your pull requests: a known repo's opens as a lane, another's only on GitHub.
+	if s := secs["mine"]; s.ID == "" || v.Sections[len(v.Sections)-1].ID != "mine" || len(s.Rows) != 3 {
+		t.Fatalf("your PRs are the last section: %+v", s)
+	}
+	known, foreign := rows["mine:acme/shop#81"], rows["mine:someone/tool#5"]
+	if c := known.Cells["status"]; c.State != "me" || !strings.Contains(c.Text, "conflicts") {
+		t.Errorf("your PR with conflicts is on you: %+v", c)
+	}
+	if len(known.Actions) != 3 || len(foreign.Actions) != 1 || foreign.Actions[0].Args[len(foreign.Actions[0].Args)-1] != "someone/tool" {
+		t.Errorf("a PR of a repo kitt does not know only opens on GitHub: %+v / %+v", known.Actions, foreign.Actions)
+	}
+	if c := foreign.Cells["status"]; c.State != "ready" {
+		t.Errorf("your PR with nothing wrong is ready: %+v", c)
+	}
+	if c := rows["mine:acme/site#9"].Cells["role"]; c.State != "review" {
+		t.Errorf("a review request says so: %+v", c)
+	}
+	if v.Header.PRsWithoutLane != 3 || v.Header.Waiting != 3 {
+		t.Errorf("header: %d PRs without a lane, %d waiting", v.Header.PRsWithoutLane, v.Header.Waiting)
 	}
 }
 

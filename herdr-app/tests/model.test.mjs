@@ -73,23 +73,65 @@ test("selection: moves clamp, a vanished row gives its place to the next", () =>
 
 test("board entries: folded sections keep their head, rows reveal at their head", () => {
   const v = M.parseView(golden).view;
-  const open = M.boardEntries(v, new Set());
+  const open = M.boardEntries(v, {});
   const repo = v.sections[0];
   assert.ok(open.ids.includes(repo.rows[0].id));
   assert.equal(open.items[open.reveal[repo.rows[0].id]].type, "head");
-  const folded = M.boardEntries(v, new Set([repo.id]));
+  const folded = M.boardEntries(v, { [repo.id]: true });
   assert.ok(!folded.ids.includes(repo.rows[0].id));
   assert.equal(folded.items[0].type, "head");
   assert.equal(folded.items[0].closed, true);
 });
 
+test("board entries: a repo's pull requests start folded, under their repo", () => {
+  const v = M.parseView(golden).view;
+  const prs = v.sections.find((s) => s.id === "prs:shop");
+  assert.equal(prs.parent, "repo:shop");
+  let e = M.boardEntries(v, {});
+  assert.ok(!e.ids.includes("pr:shop#80"), "folded as kitt says");
+  const head = e.items.find((it) => it.type === "head" && it.sec.id === "prs:shop");
+  assert.ok(head && head.child && head.closed);
+  e = M.boardEntries(v, { "prs:shop": false });
+  assert.ok(e.ids.includes("pr:shop#80"), "opened by the person");
+  e = M.boardEntries(v, { "prs:shop": false, "repo:shop": true });
+  assert.ok(!e.items.some((it) => it.sec && it.sec.id === "prs:shop"), "gone with its folded repo");
+  const docs = v.sections.find((s) => s.id === "repo:docs");
+  assert.ok(docs && !docs.rows.length && docs.empty, "a repo without lanes is listed");
+  assert.equal(v.sections[v.sections.length - 1].id, "mine");
+});
+
+test("fold keys: → opens the selected repo's pull requests, ← closes where it is", () => {
+  const v = M.parseView(golden).view;
+  assert.deepEqual(M.foldTarget(v, "repo:shop", {}, "right"), { id: "prs:shop", open: true });
+  assert.deepEqual(M.foldTarget(v, "prs:shop", { "prs:shop": false }, "left"), { id: "prs:shop", open: false });
+  assert.deepEqual(M.foldTarget(v, "repo:app", {}, "right"), null, "no folded PRs of app, no folded repo");
+  assert.deepEqual(M.foldTarget(v, "repo:app", { "repo:shop": true }, "right"), { id: "repo:shop", open: true });
+});
+
+test("status and PR cells: agent, what it waits for, git; the PR's number and word", () => {
+  const v = M.parseView(golden).view;
+  const s = M.statusOf(M.findRow(v, "lane:shop/412-checkout"));
+  assert.equal(s.agent.state, "blocked");
+  assert.equal(s.wait.state, "me");
+  assert.ok(s.git && s.git.text.includes("±2"));
+  assert.deepEqual(M.prParts("#77 conflicts"), { ref: "#77", label: "conflicts" });
+  assert.deepEqual(M.prParts("shop#81 open"), { ref: "shop#81", label: "open" });
+  const eng = M.findRow(v, "lane:app/eng-12");
+  assert.equal(eng.cells.ticket.text, "ENG-12");
+  assert.equal(v.sections.find((x) => x.id === "repo:app").tracker, "linear");
+});
+
 test("columns: the low-value ones go first as the board narrows", () => {
   const v = M.parseView(golden).view;
-  const wide = M.fitColumns(v.columns, 1600, true).map((c) => c.id);
-  const narrow = M.fitColumns(v.columns, 700, true).map((c) => c.id);
-  assert.ok(wide.includes("apps") && wide.includes("marks"));
-  assert.ok(!narrow.includes("apps"));
-  assert.ok(narrow.includes("name") && narrow.includes("title"));
+  const wide = M.fitColumns(v.columns, 1700).map((c) => c.id);
+  const narrow = M.fitColumns(v.columns, 760);
+  const ids = narrow.map((c) => c.id);
+  assert.deepEqual(wide.slice(0, 4), ["mark", "icon", "ticket", "name"], "the ticket in front");
+  assert.equal(wide[wide.length - 1], "title", "the summary last");
+  assert.ok(wide.includes("apps") && wide.includes("status"));
+  assert.ok(!ids.includes("apps"));
+  assert.ok(ids.includes("ticket") && ids.includes("status") && ids.includes("title"));
+  assert.ok(narrow.find((c) => c.id === "status").px >= 150);
 });
 
 test("menu layout: the openings of one agent kind, then the rest as a grid", () => {
@@ -156,6 +198,8 @@ test("footer keys: the selected row's own, then the board's, as many as fit", ()
   assert.ok(narrow.length < wide.length);
   assert.deepEqual(narrow[0], ["enter", "menu"]);
   assert.ok(!wide.some(([k]) => k === "p"), "a disabled action is not offered");
+  const pr = M.footerKeys(M.findRow(v, "pr:shop#80"), v, 2400, false);
+  assert.equal(pr.filter(([k]) => k === "enter").length, 1, "enter once: the menu");
 });
 
 test("list keys: headers are skipped, keys run, the filter types", () => {

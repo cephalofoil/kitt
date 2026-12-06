@@ -4,9 +4,10 @@
   "ready": true,
   "refreshing": false,
   "header": {
-    "lanes": 3,
+    "lanes": 5,
     "needs_me": 1,
-    "prs_without_lane": 1,
+    "waiting": 3,
+    "prs_without_lane": 3,
     "emulator": "412-checkout",
     "stack": null,
     "phone": {
@@ -27,7 +28,9 @@
       }
     ],
     "repos": [
-      "shop"
+      "shop",
+      "app",
+      "docs"
     ]
   },
   "status": {
@@ -41,39 +44,44 @@
       "chars": 1
     },
     {
-      "id": "name",
-      "title": "lane",
-      "chars": 26
+      "id": "icon",
+      "title": "",
+      "chars": 2
     },
     {
-      "id": "title",
-      "title": "what",
-      "chars": 0
+      "id": "ticket",
+      "title": "issue",
+      "chars": 9
+    },
+    {
+      "id": "name",
+      "title": "lane",
+      "chars": 24
     },
     {
       "id": "apps",
       "title": "apps",
-      "chars": 14
-    },
-    {
-      "id": "agent",
-      "title": "agent",
-      "chars": 10
-    },
-    {
-      "id": "git",
-      "title": "git",
-      "chars": 10
+      "chars": 12
     },
     {
       "id": "pr",
       "title": "pr",
-      "chars": 13
+      "chars": 14
     },
     {
       "id": "proof",
       "title": "proof",
       "chars": 12
+    },
+    {
+      "id": "status",
+      "title": "status",
+      "chars": 30
+    },
+    {
+      "id": "title",
+      "title": "summary",
+      "chars": 0
     }
   ],
   "sections": [
@@ -82,6 +90,17 @@
       "kind": "repo",
       "title": "shop",
       "subtitle": "",
+      "meta": [
+        {
+          "text": "3 lanes",
+          "tone": "dim"
+        },
+        {
+          "text": "1 waiting for you",
+          "tone": "bad"
+        }
+      ],
+      "tracker": "github",
       "rows": [
         {
           "id": "lane:shop/main",
@@ -100,6 +119,11 @@
             "git": {
               "text": "",
               "tone": "warn"
+            },
+            "icon": {
+              "text": "the main checkout",
+              "tone": "cyan",
+              "state": "main"
             },
             "mark": {
               "text": "·",
@@ -121,8 +145,17 @@
               "tone": "dim",
               "state": "none"
             },
+            "status": {
+              "text": "",
+              "tone": "dim"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "title": {
-              "text": "main",
+              "text": "the main checkout",
               "tone": "dim"
             }
           },
@@ -396,6 +429,11 @@
               "tone": "cyan",
               "state": "dirty"
             },
+            "icon": {
+              "text": "a GitHub issue",
+              "tone": "good",
+              "state": "issue"
+            },
             "mark": {
               "text": "●",
               "tone": "bad",
@@ -407,7 +445,7 @@
               "bold": true
             },
             "pr": {
-              "text": "#77 ✗",
+              "text": "#77 failing",
               "tone": "bad",
               "state": "fail"
             },
@@ -416,8 +454,18 @@
               "tone": "dim",
               "state": "none"
             },
+            "status": {
+              "text": "answer the agent",
+              "tone": "bad",
+              "state": "me"
+            },
+            "ticket": {
+              "text": "#412",
+              "tone": "fg",
+              "state": "github"
+            },
             "title": {
-              "text": "Checkout",
+              "text": "Checkout in one step",
               "tone": "dim"
             }
           },
@@ -438,7 +486,7 @@
           "menu": {
             "title": "412-checkout",
             "lines": [
-              "Checkout",
+              "#412 Checkout in one step",
               "feat/412-checkout · #77 ✗ · up: web, api"
             ],
             "kinds": [
@@ -734,6 +782,11 @@
               "text": "",
               "tone": "warn"
             },
+            "icon": {
+              "text": "a GitHub issue",
+              "tone": "good",
+              "state": "issue"
+            },
             "mark": {
               "text": "●",
               "tone": "warn",
@@ -745,17 +798,26 @@
               "bold": true
             },
             "pr": {
-              "text": "#78",
-              "tone": "good",
-              "state": "open"
+              "text": "#78 draft",
+              "tone": "dim",
+              "state": "draft"
             },
             "proof": {
               "text": "",
               "tone": "dim",
               "state": "none"
             },
+            "status": {
+              "text": "",
+              "tone": "dim"
+            },
+            "ticket": {
+              "text": "#415",
+              "tone": "fg",
+              "state": "github"
+            },
             "title": {
-              "text": "Search",
+              "text": "Search as you type",
               "tone": "dim"
             }
           },
@@ -770,7 +832,7 @@
           "menu": {
             "title": "415-search",
             "lines": [
-              "Search",
+              "#415 Search as you type",
               "feat/415-search · #78"
             ],
             "kinds": [
@@ -1049,15 +1111,359 @@
               ]
             }
           ]
+        },
+        {
+          "id": "lane:shop/409-cart",
+          "kind": "lane",
+          "attention": false,
+          "cells": {
+            "agent": {
+              "text": "idle",
+              "tone": "dim",
+              "state": "idle"
+            },
+            "apps": {
+              "text": "",
+              "tone": "cyan"
+            },
+            "git": {
+              "text": "",
+              "tone": "warn"
+            },
+            "icon": {
+              "text": "a GitHub issue",
+              "tone": "good",
+              "state": "issue"
+            },
+            "mark": {
+              "text": "○",
+              "tone": "dim",
+              "state": "idle"
+            },
+            "name": {
+              "text": "409-cart",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "#70 merged",
+              "tone": "magenta",
+              "state": "merged"
+            },
+            "proof": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "status": {
+              "text": "merged · x removes the lane",
+              "tone": "magenta",
+              "state": "done"
+            },
+            "ticket": {
+              "text": "#409",
+              "tone": "fg",
+              "state": "github"
+            },
+            "title": {
+              "text": "A cart that remembers",
+              "tone": "dim"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "409-cart",
+            "lines": [
+              "#409 A cart that remembers",
+              "feat/409-cart · #70 merged"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "emulator",
+                "key": "e",
+                "label": "emulator",
+                "detail": "point the emulator at the lane's Metro",
+                "enabled": true,
+                "args": [
+                  "emu",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "phone",
+                "key": "h",
+                "label": "to phone",
+                "detail": "send the lane to the phone on the Wi-Fi",
+                "enabled": true,
+                "args": [
+                  "phone",
+                  "use",
+                  "shop/409-cart",
+                  "--link"
+                ]
+              },
+              {
+                "id": "browser",
+                "key": "o",
+                "label": "browser",
+                "detail": "open the lane's web app in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "agent",
+                "key": "g",
+                "label": "agent",
+                "detail": "start the lane's agent (on its issue, if it has one)",
+                "enabled": true,
+                "args": [
+                  "agent",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "install",
+                "key": "i",
+                "label": "install",
+                "detail": "install what the lane runs",
+                "enabled": true,
+                "args": [
+                  "setup",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "up",
+                "key": "u",
+                "label": "up",
+                "detail": "start the lane's dev servers on its ports",
+                "enabled": true,
+                "args": [
+                  "up",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "down",
+                "key": "d",
+                "label": "down",
+                "detail": "stop the lane's dev servers",
+                "enabled": false,
+                "why": "no dev server of 409-cart answers",
+                "args": [
+                  "down",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "check",
+                "key": "c",
+                "label": "check",
+                "detail": "run the repo's checks for the apps the lane touched",
+                "enabled": true,
+                "args": [
+                  "check",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "proof",
+                "key": "p",
+                "label": "proof",
+                "detail": "open the lane's last proof",
+                "enabled": false,
+                "why": "409-cart has no proof yet",
+                "args": [
+                  "proof",
+                  "open",
+                  "shop/409-cart"
+                ]
+              },
+              {
+                "id": "remove",
+                "key": "x",
+                "label": "remove",
+                "detail": "remove the worktree, its servers and its state",
+                "enabled": true,
+                "confirm": "remove 409-cart?",
+                "danger": true,
+                "args": [
+                  "rm",
+                  "shop/409-cart"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "emulator",
+              "key": "e",
+              "label": "emulator",
+              "detail": "point the emulator at the lane's Metro",
+              "enabled": true,
+              "args": [
+                "emu",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "phone",
+              "key": "h",
+              "label": "to phone",
+              "detail": "send the lane to the phone on the Wi-Fi",
+              "enabled": true,
+              "args": [
+                "phone",
+                "use",
+                "shop/409-cart",
+                "--link"
+              ]
+            },
+            {
+              "id": "browser",
+              "key": "o",
+              "label": "browser",
+              "detail": "open the lane's web app in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "agent",
+              "key": "g",
+              "label": "agent",
+              "detail": "start the lane's agent (on its issue, if it has one)",
+              "enabled": true,
+              "args": [
+                "agent",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "install",
+              "key": "i",
+              "label": "install",
+              "detail": "install what the lane runs",
+              "enabled": true,
+              "args": [
+                "setup",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "up",
+              "key": "u",
+              "label": "up",
+              "detail": "start the lane's dev servers on its ports",
+              "enabled": true,
+              "args": [
+                "up",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "down",
+              "key": "d",
+              "label": "down",
+              "detail": "stop the lane's dev servers",
+              "enabled": false,
+              "why": "no dev server of 409-cart answers",
+              "args": [
+                "down",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "check",
+              "key": "c",
+              "label": "check",
+              "detail": "run the repo's checks for the apps the lane touched",
+              "enabled": true,
+              "args": [
+                "check",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "proof",
+              "key": "p",
+              "label": "proof",
+              "detail": "open the lane's last proof",
+              "enabled": false,
+              "why": "409-cart has no proof yet",
+              "args": [
+                "proof",
+                "open",
+                "shop/409-cart"
+              ]
+            },
+            {
+              "id": "remove",
+              "key": "x",
+              "label": "remove",
+              "detail": "remove the worktree, its servers and its state",
+              "enabled": true,
+              "confirm": "remove 409-cart?",
+              "danger": true,
+              "args": [
+                "rm",
+                "shop/409-cart"
+              ]
+            }
+          ]
         }
       ],
       "note": "1 other worktree · t shows them"
     },
     {
-      "id": "prs",
-      "kind": "prs",
-      "title": "open pull requests",
-      "subtitle": "enter checks one out as a lane",
+      "id": "prs:shop",
+      "kind": "repo-prs",
+      "title": "1 open pull request",
+      "subtitle": "no lane holds them · enter checks one out",
+      "parent": "repo:shop",
+      "folded": true,
       "columns": [
         {
           "id": "mark",
@@ -1065,35 +1471,50 @@
           "chars": 1
         },
         {
+          "id": "icon",
+          "title": "",
+          "chars": 2
+        },
+        {
           "id": "number",
           "title": "pr",
-          "chars": 6
+          "chars": 7
+        },
+        {
+          "id": "who",
+          "title": "by",
+          "chars": 14
+        },
+        {
+          "id": "pr",
+          "title": "state",
+          "chars": 14
+        },
+        {
+          "id": "status",
+          "title": "status",
+          "chars": 30
         },
         {
           "id": "title",
           "title": "title",
           "chars": 0
-        },
-        {
-          "id": "branch",
-          "title": "branch",
-          "chars": 34
-        },
-        {
-          "id": "pr",
-          "title": "checks",
-          "chars": 13
         }
       ],
       "rows": [
         {
           "id": "pr:shop#80",
           "kind": "pr",
-          "attention": false,
+          "attention": true,
           "cells": {
             "branch": {
               "text": "deps/bump",
               "tone": "dim"
+            },
+            "icon": {
+              "text": "a pull request",
+              "tone": "dim",
+              "state": "pr"
             },
             "mark": {
               "text": "◦",
@@ -1106,13 +1527,23 @@
               "bold": true
             },
             "pr": {
-              "text": "#80 ✓",
+              "text": "#80 passed",
               "tone": "good",
               "state": "pass"
+            },
+            "status": {
+              "text": "your review is asked",
+              "tone": "warn",
+              "state": "me"
             },
             "title": {
               "text": "Bump deps",
               "tone": "fg"
+            },
+            "who": {
+              "text": "ana",
+              "tone": "dim",
+              "state": "person"
             }
           },
           "marks": [],
@@ -1120,7 +1551,7 @@
             "title": "#80",
             "lines": [
               "Bump deps",
-              "deps/bump · #80 ✓"
+              "deps/bump · #80 ✓ · by ana"
             ],
             "kinds": [],
             "usual": "",
@@ -1206,6 +1637,792 @@
                 "80",
                 "--repo",
                 "shop"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "repo:app",
+      "kind": "repo",
+      "title": "app",
+      "subtitle": "",
+      "meta": [
+        {
+          "text": "1 lane",
+          "tone": "dim"
+        }
+      ],
+      "tracker": "linear",
+      "columns": [
+        {
+          "id": "mark",
+          "title": "",
+          "chars": 1
+        },
+        {
+          "id": "icon",
+          "title": "",
+          "chars": 2
+        },
+        {
+          "id": "ticket",
+          "title": "linear",
+          "chars": 9
+        },
+        {
+          "id": "name",
+          "title": "lane",
+          "chars": 24
+        },
+        {
+          "id": "apps",
+          "title": "apps",
+          "chars": 12
+        },
+        {
+          "id": "pr",
+          "title": "pr",
+          "chars": 14
+        },
+        {
+          "id": "proof",
+          "title": "proof",
+          "chars": 12
+        },
+        {
+          "id": "status",
+          "title": "status",
+          "chars": 30
+        },
+        {
+          "id": "title",
+          "title": "summary",
+          "chars": 0
+        }
+      ],
+      "rows": [
+        {
+          "id": "lane:app/eng-12",
+          "kind": "lane",
+          "attention": false,
+          "cells": {
+            "agent": {
+              "text": "–",
+              "tone": "dim",
+              "state": "none"
+            },
+            "apps": {
+              "text": "",
+              "tone": "cyan"
+            },
+            "git": {
+              "text": "",
+              "tone": "warn"
+            },
+            "icon": {
+              "text": "a Linear ticket",
+              "tone": "magenta",
+              "state": "linear"
+            },
+            "mark": {
+              "text": "·",
+              "tone": "dim",
+              "state": "none"
+            },
+            "name": {
+              "text": "eng-12",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "proof": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "status": {
+              "text": "no pull request yet",
+              "tone": "warn",
+              "state": "ready"
+            },
+            "ticket": {
+              "text": "ENG-12",
+              "tone": "fg",
+              "state": "linear"
+            },
+            "title": {
+              "text": "Login with a passkey",
+              "tone": "dim"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "eng-12",
+            "lines": [
+              "ENG-12 Login with a passkey",
+              "eng-12-login"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "emulator",
+                "key": "e",
+                "label": "emulator",
+                "detail": "point the emulator at the lane's Metro",
+                "enabled": true,
+                "args": [
+                  "emu",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "phone",
+                "key": "h",
+                "label": "to phone",
+                "detail": "send the lane to the phone on the Wi-Fi",
+                "enabled": true,
+                "args": [
+                  "phone",
+                  "use",
+                  "app/eng-12",
+                  "--link"
+                ]
+              },
+              {
+                "id": "browser",
+                "key": "o",
+                "label": "browser",
+                "detail": "open the lane's web app in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "agent",
+                "key": "g",
+                "label": "agent",
+                "detail": "start the lane's agent (on its issue, if it has one)",
+                "enabled": true,
+                "args": [
+                  "agent",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "install",
+                "key": "i",
+                "label": "install",
+                "detail": "install what the lane runs",
+                "enabled": true,
+                "args": [
+                  "setup",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "up",
+                "key": "u",
+                "label": "up",
+                "detail": "start the lane's dev servers on its ports",
+                "enabled": true,
+                "args": [
+                  "up",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "down",
+                "key": "d",
+                "label": "down",
+                "detail": "stop the lane's dev servers",
+                "enabled": false,
+                "why": "no dev server of eng-12 answers",
+                "args": [
+                  "down",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "check",
+                "key": "c",
+                "label": "check",
+                "detail": "run the repo's checks for the apps the lane touched",
+                "enabled": true,
+                "args": [
+                  "check",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "proof",
+                "key": "p",
+                "label": "proof",
+                "detail": "open the lane's last proof",
+                "enabled": false,
+                "why": "eng-12 has no proof yet",
+                "args": [
+                  "proof",
+                  "open",
+                  "app/eng-12"
+                ]
+              },
+              {
+                "id": "remove",
+                "key": "x",
+                "label": "remove",
+                "detail": "remove the worktree, its servers and its state",
+                "enabled": true,
+                "confirm": "remove eng-12?",
+                "danger": true,
+                "args": [
+                  "rm",
+                  "app/eng-12"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "emulator",
+              "key": "e",
+              "label": "emulator",
+              "detail": "point the emulator at the lane's Metro",
+              "enabled": true,
+              "args": [
+                "emu",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "phone",
+              "key": "h",
+              "label": "to phone",
+              "detail": "send the lane to the phone on the Wi-Fi",
+              "enabled": true,
+              "args": [
+                "phone",
+                "use",
+                "app/eng-12",
+                "--link"
+              ]
+            },
+            {
+              "id": "browser",
+              "key": "o",
+              "label": "browser",
+              "detail": "open the lane's web app in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "agent",
+              "key": "g",
+              "label": "agent",
+              "detail": "start the lane's agent (on its issue, if it has one)",
+              "enabled": true,
+              "args": [
+                "agent",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "install",
+              "key": "i",
+              "label": "install",
+              "detail": "install what the lane runs",
+              "enabled": true,
+              "args": [
+                "setup",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "up",
+              "key": "u",
+              "label": "up",
+              "detail": "start the lane's dev servers on its ports",
+              "enabled": true,
+              "args": [
+                "up",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "down",
+              "key": "d",
+              "label": "down",
+              "detail": "stop the lane's dev servers",
+              "enabled": false,
+              "why": "no dev server of eng-12 answers",
+              "args": [
+                "down",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "check",
+              "key": "c",
+              "label": "check",
+              "detail": "run the repo's checks for the apps the lane touched",
+              "enabled": true,
+              "args": [
+                "check",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "proof",
+              "key": "p",
+              "label": "proof",
+              "detail": "open the lane's last proof",
+              "enabled": false,
+              "why": "eng-12 has no proof yet",
+              "args": [
+                "proof",
+                "open",
+                "app/eng-12"
+              ]
+            },
+            {
+              "id": "remove",
+              "key": "x",
+              "label": "remove",
+              "detail": "remove the worktree, its servers and its state",
+              "enabled": true,
+              "confirm": "remove eng-12?",
+              "danger": true,
+              "args": [
+                "rm",
+                "app/eng-12"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "repo:docs",
+      "kind": "repo",
+      "title": "docs",
+      "subtitle": "",
+      "tracker": "github",
+      "empty": "no lanes yet · n starts one",
+      "rows": []
+    },
+    {
+      "id": "mine",
+      "kind": "mine",
+      "title": "your pull requests",
+      "subtitle": "open on GitHub, without a lane",
+      "meta": [
+        {
+          "text": "2 yours",
+          "tone": "dim"
+        },
+        {
+          "text": "1 asks your review",
+          "tone": "warn"
+        }
+      ],
+      "columns": [
+        {
+          "id": "mark",
+          "title": "",
+          "chars": 1
+        },
+        {
+          "id": "icon",
+          "title": "",
+          "chars": 2
+        },
+        {
+          "id": "ref",
+          "title": "pr",
+          "chars": 22
+        },
+        {
+          "id": "role",
+          "title": "you",
+          "chars": 10
+        },
+        {
+          "id": "pr",
+          "title": "state",
+          "chars": 14
+        },
+        {
+          "id": "status",
+          "title": "status",
+          "chars": 30
+        },
+        {
+          "id": "title",
+          "title": "title",
+          "chars": 0
+        }
+      ],
+      "rows": [
+        {
+          "id": "mine:acme/shop#81",
+          "kind": "mine",
+          "attention": true,
+          "cells": {
+            "icon": {
+              "text": "your pull request",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "mark": {
+              "text": "◦",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "pr": {
+              "text": "#81 conflicts",
+              "tone": "bad",
+              "state": "conflicts"
+            },
+            "ref": {
+              "text": "shop#81",
+              "tone": "fg",
+              "state": "kitt"
+            },
+            "role": {
+              "text": "yours",
+              "tone": "dim",
+              "state": "author"
+            },
+            "status": {
+              "text": "conflicts · rebase it",
+              "tone": "bad",
+              "state": "me"
+            },
+            "title": {
+              "text": "Faster images",
+              "tone": "fg"
+            },
+            "who": {
+              "text": "me",
+              "tone": "dim",
+              "state": "person"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "shop#81",
+            "lines": [
+              "Faster images",
+              "acme/shop · fast-images"
+            ],
+            "kinds": [],
+            "usual": "",
+            "actions": [
+              {
+                "id": "checkout",
+                "key": "enter",
+                "label": "check it out as a lane",
+                "detail": "fetch its branch into a lane about the apps it touches",
+                "enabled": true,
+                "args": [
+                  "pr",
+                  "81",
+                  "--repo",
+                  "shop"
+                ]
+              },
+              {
+                "id": "review",
+                "key": "v",
+                "label": "review it",
+                "detail": "check it out in the repo's review lane, its servers running",
+                "enabled": true,
+                "args": [
+                  "review",
+                  "81",
+                  "--repo",
+                  "shop"
+                ]
+              },
+              {
+                "id": "github",
+                "key": "o",
+                "label": "on GitHub",
+                "detail": "open the pull request in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "81",
+                  "--repo",
+                  "shop"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "checkout",
+              "key": "enter",
+              "label": "check it out as a lane",
+              "detail": "fetch its branch into a lane about the apps it touches",
+              "enabled": true,
+              "args": [
+                "pr",
+                "81",
+                "--repo",
+                "shop"
+              ]
+            },
+            {
+              "id": "review",
+              "key": "v",
+              "label": "review it",
+              "detail": "check it out in the repo's review lane, its servers running",
+              "enabled": true,
+              "args": [
+                "review",
+                "81",
+                "--repo",
+                "shop"
+              ]
+            },
+            {
+              "id": "github",
+              "key": "o",
+              "label": "on GitHub",
+              "detail": "open the pull request in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "81",
+                "--repo",
+                "shop"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mine:someone/tool#5",
+          "kind": "mine",
+          "attention": false,
+          "cells": {
+            "icon": {
+              "text": "your pull request",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "mark": {
+              "text": "◦",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "pr": {
+              "text": "#5 open",
+              "tone": "good",
+              "state": "open"
+            },
+            "ref": {
+              "text": "someone/tool#5",
+              "tone": "fg",
+              "state": "github"
+            },
+            "role": {
+              "text": "yours",
+              "tone": "dim",
+              "state": "author"
+            },
+            "status": {
+              "text": "ready to merge",
+              "tone": "good",
+              "state": "ready"
+            },
+            "title": {
+              "text": "Typo in the README",
+              "tone": "fg"
+            },
+            "who": {
+              "text": "me",
+              "tone": "dim",
+              "state": "person"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "someone/tool#5",
+            "lines": [
+              "Typo in the README",
+              "someone/tool · typo",
+              "kitt does not know this repo: kitt repo add makes lanes of it"
+            ],
+            "kinds": [],
+            "usual": "",
+            "actions": [
+              {
+                "id": "github",
+                "key": "o",
+                "label": "on GitHub",
+                "detail": "open the pull request in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "5",
+                  "--gh",
+                  "someone/tool"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "github",
+              "key": "o",
+              "label": "on GitHub",
+              "detail": "open the pull request in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "5",
+                "--gh",
+                "someone/tool"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mine:acme/site#9",
+          "kind": "mine",
+          "attention": true,
+          "cells": {
+            "icon": {
+              "text": "a pull request that asks your review",
+              "tone": "accent",
+              "state": "review"
+            },
+            "mark": {
+              "text": "◦",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "pr": {
+              "text": "#9 running",
+              "tone": "warn",
+              "state": "running"
+            },
+            "ref": {
+              "text": "acme/site#9",
+              "tone": "fg",
+              "state": "github"
+            },
+            "role": {
+              "text": "review",
+              "tone": "accent",
+              "state": "review"
+            },
+            "status": {
+              "text": "your review is asked",
+              "tone": "warn",
+              "state": "me"
+            },
+            "title": {
+              "text": "A new theme",
+              "tone": "fg"
+            },
+            "who": {
+              "text": "bo",
+              "tone": "dim",
+              "state": "person"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "acme/site#9",
+            "lines": [
+              "A new theme",
+              "acme/site · theme · by bo",
+              "kitt does not know this repo: kitt repo add makes lanes of it"
+            ],
+            "kinds": [],
+            "usual": "",
+            "actions": [
+              {
+                "id": "github",
+                "key": "o",
+                "label": "on GitHub",
+                "detail": "open the pull request in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "9",
+                  "--gh",
+                  "acme/site"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "github",
+              "key": "o",
+              "label": "on GitHub",
+              "detail": "open the pull request in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "9",
+                "--gh",
+                "acme/site"
               ]
             }
           ]
@@ -1303,7 +2520,9 @@
   ],
   "new_lane": {
     "repos": [
-      "shop"
+      "shop",
+      "app",
+      "docs"
     ],
     "repo": "shop",
     "key_pattern": "^\\s*(\\d+|[A-Z][A-Z0-9]*-\\d+)(\\s+\\S+)*\\s*$",

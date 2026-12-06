@@ -318,9 +318,15 @@ export default class Kitt extends View {
     this.selected = null; this.selIndex = 0; this.scrollTo = null;
     this.running = []; this.local = null; this.confirm = null; this.lastPick = "";
     this.size = null; this.where = "";
-    let folded = [];
-    try { folded = JSON.parse(localStorage.getItem("kitt.folded") || "[]"); } catch (e) { folded = []; }
-    this.folded = new Set(Array.isArray(folded) ? folded : []);
+    // Folding as the person left it, by section id; a section not in it folds
+    // as kitt says (a repo's pull requests start folded). kitt.folded is the
+    // older list of folded ids.
+    this.fold = {};
+    try {
+      const fold = JSON.parse(localStorage.getItem("kitt.fold") || "null");
+      if (fold && typeof fold === "object" && !Array.isArray(fold)) this.fold = fold;
+      else for (const id of JSON.parse(localStorage.getItem("kitt.folded") || "[]")) this.fold[id] = true;
+    } catch (e) { this.fold = {}; }
     this.initFeed(cx, true);
     this.handle.focus();
     if (checking()) return;
@@ -504,8 +510,15 @@ export default class Kitt extends View {
       case "board": this.runBoard(cx, cmd.action); break;
       case "settings": this.openSettings(); break;
       case "back": this.goBack(); break;
-      case "fold": { const sec = this.secOf && this.secOf[this.selected]; if (sec && !this.folded.has(sec)) this.toggleFold(sec); break; }
-      case "unfold": { const sec = v && v.sections.find((s) => this.folded.has(s.id)); if (sec) this.toggleFold(sec.id); break; }
+      case "fold": case "unfold": {
+        const to = M.foldTarget(v, this.secOf && this.secOf[this.selected], this.fold, cmd.type === "fold" ? "left" : "right");
+        if (!to) return false;
+        this.setFold(to.id, !to.open);
+        // Opened: onto its first row. Closed: the selection moves on by itself.
+        const sec = to.open && v.sections.find((s) => s.id === to.id);
+        if (sec && sec.rows.length) this.select(sec.rows[0].id);
+        break;
+      }
       default: return false;
     }
     return true;
@@ -517,10 +530,22 @@ export default class Kitt extends View {
     this.scrollTo = id;
   }
 
-  toggleFold(id) {
-    if (this.folded.has(id)) this.folded.delete(id);
-    else this.folded.add(id);
-    try { localStorage.setItem("kitt.folded", JSON.stringify([...this.folded])); } catch (e) { /* kept for this run */ }
+  // A section into view, open, its first row selected.
+  jumpTo(id) {
+    const v = this.view();
+    const sec = v && v.sections.find((s) => s.id === id);
+    if (!sec) return;
+    if (M.isClosed(sec, this.fold)) this.setFold(id, false);
+    if (sec.rows.length) this.select(sec.rows[0].id);
+  }
+
+  toggleFold(sec) {
+    this.setFold(sec.id, !M.isClosed(sec, this.fold));
+  }
+
+  setFold(id, closed) {
+    this.fold[id] = closed;
+    try { localStorage.setItem("kitt.fold", JSON.stringify(this.fold)); } catch (e) { /* kept for this run */ }
   }
 
   // ---- drawing the board ---------------------------------------------------------------
@@ -537,7 +562,7 @@ export default class Kitt extends View {
     let body;
     if (!v) body = [this.renderState(p)];
     else {
-      const e = M.boardEntries(v, this.folded);
+      const e = M.boardEntries(v, this.fold);
       this.secOf = e.secOf;
       this.visibleIds = e.ids;
       const sel = M.keepSelection(e.ids, this.selected, this.selIndex);
@@ -546,12 +571,12 @@ export default class Kitt extends View {
       if (this.scrollTo && e.reveal[this.scrollTo] !== undefined) this.scroll.scroll_to_item(e.reveal[this.scrollTo]);
       this.scrollTo = null;
       const cols = {};
-      const colsOf = (sec) => cols[sec.id] || (cols[sec.id] = M.fitColumns(sec.columns || v.columns, widthPx - 36, sec.kind !== "prs"));
+      const colsOf = (sec) => cols[sec.id] || (cols[sec.id] = M.fitColumns(sec.columns || v.columns, widthPx - 36 - (sec.parent ? 24 : 0)));
       body = e.items.map((it) => {
-        if (it.type === "head") return this.sectionHead(it.sec, it.closed, f, p);
+        if (it.type === "head") return it.child ? this.childHead(it.sec, it.closed, f, p) : this.sectionHead(it.sec, it.closed, f, p);
         if (it.type === "colhead") return this.columnHead(colsOf(it.sec), it.sec, p);
         if (it.type === "note") return this.noteLine(it.sec, f, p);
-        return this.rowEl(it.row, colsOf(it.sec), f, p);
+        return this.rowEl(it.row, colsOf(it.sec), f, p, it.sec);
       });
       if (v.ready && !e.ids.length && !v.sections.some((s) => s.note)) body = [this.emptyState(v, f, p)];
     }
@@ -613,13 +638,17 @@ export default class Kitt extends View {
       .child(need > 0
         ? Pill(need === 1 ? "1 lane needs you" : `${need} lanes need you`, p.color("bad"), { icon: "warning", bold: true, fixed: true })
         : Pill(h ? M.plural(h.lanes, "lane", "lanes") : "lanes", t.muted, { icon: "lanes", fixed: true }))
+      .when(Boolean(plan.waiting && h && v.ready), (el) => el.child(Pill(need > 0 ? `${h.waiting - need} more waiting for you` : `${h.waiting} waiting for you`, p.color("warn"), { fixed: true })))
       .when(Boolean(plan.stack && h.stack), (el) => el.child(div().id("chip-stack").tooltip(h.stack.reason || "holds the shared stack")
         .child(Pill(`stack · ${h.stack.lane}`, p.color("warn"), { icon: "lock" }))))
       .when(Boolean(plan.phone && h.phone), (el) => el.child(div().id("chip-phone").tooltip(h.phone.lane ? `the phone follows ${h.phone.lane}` : "the phone")
         .child(Pill(h.phone.text, p.color(h.phone.tone), { icon: "phone" }))))
       .when(Boolean(plan.emulator && h.emulator), (el) => el.child(div().id("chip-emu").tooltip("the lane the emulator shows")
         .child(Pill(h.emulator, p.color("cyan"), { icon: "emulator" }))))
-      .when(Boolean(plan.prs && h.prs_without_lane), (el) => el.child(Text(M.plural(h.prs_without_lane, "PR without a lane", "PRs without a lane"), t.muted, TEXT.meta)))
+      .when(Boolean(plan.prs && h.prs_without_lane), (el) => el.child(h_flex().id("chip-mine").flex_none().h(22).px(8).gap(5).items_center().rounded(6)
+        .border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover)).tooltip("your pull requests without a lane")
+        .on_click((_e, cx) => { this.jumpTo("mine"); cx.notify(); })
+        .child(Icon("pr", 12).text_color(t.muted)).child(Text(M.plural(h.prs_without_lane, "PR of yours", "PRs of yours"), t.muted, TEXT.meta))))
       .child(div().flex_1())
       .child(right)
       .child(Button("b-all", "", p, (cx) => this.runBoard(cx, showAll), { icon: h && h.showing_all ? "eye-off" : "eye", tooltip: `${showAll.label} (t)`, off: !v }))
@@ -629,26 +658,60 @@ export default class Kitt extends View {
       .child(Button("b-gear", "", p, () => this.openSettings(), { icon: "gear", tooltip: "Settings (,)" }));
   }
 
+  // A repo: its tile, name, where its tickets are, and its counts (what waits
+  // for you as a pill). A repo without lanes is one quiet line. Your pull
+  // requests get the PR tile.
   sectionHead(sec, closed, f, p) {
     const t = p.t;
     const name = sec.title || sec.id;
-    const tile = sec.kind === "prs" ? h_flex().size(20).flex_none().rounded(5).bg(tint(t.muted, "33")).items_center().justify_center().child(Icon("pr", 12).text_color(t.foreground))
-      : Tile((name[0] || "?").toUpperCase(), t[M.tileColor(`repo:${name}`)] || t.accent, t, 20);
-    return h_flex().id(`sec-${sec.id}`).flex_none().h(38).mt(4).px(6).gap(9).items_center().rounded(7).cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { this.toggleFold(sec.id); cx.notify(); })
-      .child(Icon(closed ? "chevron-right" : "chevron-down", 14).text_color(t.muted))
+    const empty = !sec.rows.length;
+    const tile = sec.kind === "mine"
+      ? h_flex().size(20).flex_none().rounded(5).bg(tint(p.color("accent"), "33")).items_center().justify_center().child(Icon("pr", 12).text_color(p.color("accent")))
+      : Tile((name[0] || "?").toUpperCase(), empty ? tint(t[M.tileColor(`repo:${name}`)] || t.accent, "99") : (t[M.tileColor(`repo:${name}`)] || t.accent), t, empty ? 18 : 20);
+    const el = h_flex().id(`sec-${sec.id}`).flex_none().h(empty ? 32 : 38).mt(empty ? 2 : 8).px(6).gap(9).items_center().rounded(7).min_w(0)
+      .child(div().w(14).flex_none().when(!empty, (e) => e.child(Icon(closed ? "chevron-right" : "chevron-down", 14).text_color(t.muted))))
       .child(tile)
-      .child(div().flex_none().text_size(TEXT.head).font_semibold().child(name))
-      .child(Text(sec.subtitle || "", t.muted, TEXT.small))
-      .child(div().flex_1())
-      .child(Text(String(sec.rows.length), t.muted, TEXT.meta));
+      .child(div().flex_none().text_size(TEXT.head).font_semibold().text_color(empty ? t.muted : t.foreground).child(name))
+      .when(Boolean(sec.tracker), (e) => e.child(this.trackerChip(sec.tracker, p)))
+      .children(sec.meta.map((m) => (m.tone === "dim" || m.tone === "fg"
+        ? Text(m.text, t.muted, TEXT.small)
+        : Pill(m.text, p.color(m.tone), { bold: true, fixed: true }))))
+      .when(Boolean(sec.subtitle), (e) => e.child(Text(sec.subtitle, t.muted, TEXT.small)))
+      .when(empty && Boolean(sec.empty), (e) => e.child(Text(sec.empty, t.muted, TEXT.small)))
+      .child(div().flex_1());
+    if (empty) return el;
+    return el.child(Text(String(sec.rows.length), t.muted, TEXT.meta))
+      .cursor_pointer().hover((st) => st.bg(t.hover))
+      .on_click((e, cx) => { if (e && e.click_count > 1) return; this.toggleFold(sec); cx.notify(); });
+  }
+
+  // Where a repo's tickets are: GitHub issues or Linear.
+  trackerChip(tracker, p) {
+    const t = p.t;
+    const linear = tracker === "linear";
+    return h_flex().id(`trk-${tracker}`).flex_none().h(20).px(7).gap(5).items_center().rounded(5).border_1().border_color(t.border)
+      .tooltip(linear ? "this repo's tickets are on Linear" : "this repo's tickets are GitHub issues")
+      .child(Icon(linear ? "ticket" : "issue", 12).text_color(p.color(linear ? "magenta" : "good")))
+      .child(Text(linear ? "Linear" : "GitHub issues", t.muted, TEXT.meta));
+  }
+
+  // A repo's open pull requests, under it: one line that unfolds them.
+  childHead(sec, closed, f, p) {
+    const t = p.t;
+    return h_flex().id(`sec-${sec.id}`).flex_none().h(30).ml(30).px(6).gap(8).items_center().rounded(7).min_w(0)
+      .cursor_pointer().hover((st) => st.bg(t.hover))
+      .on_click((e, cx) => { if (e && e.click_count > 1) return; this.toggleFold(sec); cx.notify(); })
+      .child(Icon(closed ? "chevron-right" : "chevron-down", 13).text_color(t.muted))
+      .child(Icon("pr", 13).text_color(t.muted))
+      .child(Text(sec.title, t.foreground, TEXT.small).font_medium())
+      .child(Text(closed ? "→ shows them" : sec.subtitle, t.muted, TEXT.meta))
+      .child(div().flex_1());
   }
 
   columnHead(cols, sec, p) {
     const t = p.t;
-    return h_flex().flex_none().h(22).px(8).gap(10).items_center()
-      .children(cols.map((c) => this.cellBox(c, Text(c.id === "mark" || c.id === "marks" ? "" : (c.title || c.id).toUpperCase(), t.muted, TEXT.label))));
+    return h_flex().flex_none().h(22).px(8).gap(10).items_center().when(Boolean(sec.parent), (e) => e.ml(24))
+      .children(cols.map((c) => this.cellBox(c, Text(c.id === "mark" || c.id === "icon" ? "" : (c.title || c.id).toUpperCase(), t.muted, TEXT.label))));
   }
 
   cellBox(c, el) {
@@ -661,9 +724,11 @@ export default class Kitt extends View {
       .child(Text(sec.note, t.muted, TEXT.small));
   }
 
-  rowEl(row, cols, f, p) {
+  rowEl(row, cols, f, p, sec) {
     const t = p.t, on = row.id === this.selected;
+    const st = row.cells.status;
     const el = h_flex().id(`row-${row.id}`).flex_none().h(ROW_H).px(8).gap(10).items_center().rounded(7).min_w(0).relative()
+      .when(Boolean(sec && sec.parent), (e) => e.ml(24))
       .when(on, (e) => e.bg(t.selected))
       .hover((s) => s.bg(on ? t.selected : t.hover))
       .on_mouse_down("left", (e, cx) => {
@@ -673,15 +738,15 @@ export default class Kitt extends View {
         cx.notify();
       })
       .on_mouse_down("right", (_e, cx) => { this.selected = row.id; this.openMenu(row); cx.notify(); })
-      .when(row.attention, (e) => e.child(div().absolute().left(0).top(7).bottom(7).w(3).rounded(2).bg(p.color("bad"))));
+      .when(row.attention, (e) => e.child(div().absolute().left(0).top(7).bottom(7).w(3).rounded(2).bg(p.color((st && st.tone) || "bad"))));
     return el.children(cols.map((c) => this.cellBox(c, this.cellEl(c.id, row, f, p))));
   }
 
   cellEl(id, row, f, p) {
     const t = p.t;
-    if (id === "marks") return this.marksEl(row, p);
+    if (id === "status") return this.statusEl(row, f, p);
     const cell = row.cells[id];
-    if (!cell || (!cell.text && id !== "mark")) return div();
+    if (!cell || (!cell.text && id !== "mark" && id !== "icon")) return div();
     const color = p.color(cell.tone);
     // A pill draws its own mark: the text's trailing ✓ or ✗ goes.
     const plain = cell.text.replace(/\s*[✓✗]$/, "");
@@ -692,23 +757,33 @@ export default class Kitt extends View {
           case "working": return Spinner(p.color("warn"), 11);
           case "done": return Dot(p.color("good"), 8);
           case "idle": return Ring(t.muted, 8);
-          case "pr": return Icon("pr", 12).text_color(t.muted);
+          case "pr": return Ring(t.border, 6);
           default: return Ring(t.border, 6);
         }
-      case "name": case "number": {
+      case "icon": {
+        const icon = { issue: "issue", linear: "ticket", main: "home", review: "review", pr: "pr", lane: "branch", worktree: "folder" }[cell.state] || "branch";
+        return div().id(`ic-${row.id}`).flex_none().tooltip(cell.text || cell.state).child(Icon(icon, 14).text_color(cell.tone === "dim" ? t.muted : color));
+      }
+      case "ticket": return Mono(cell.text, cell.state === "pr" ? t.muted : t.foreground, f, TEXT.mono).font_medium();
+      case "name": {
         const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
+        return h_flex().gap(7).items_center().min_w(0).child(cell.bold ? m.font_semibold() : m).child(this.marksEl(row, p));
+      }
+      case "number": case "ref": {
+        const m = Mono(cell.text, t.foreground, f, TEXT.mono);
         return cell.bold ? m.font_semibold() : m;
       }
-      case "title": return Text(cell.text, row.kind === "pr" ? t.foreground : t.muted, TEXT.row);
+      case "who": return h_flex().gap(5).items_center().min_w(0).child(Icon("person", 12).text_color(t.muted)).child(Text(cell.text, t.muted, TEXT.small));
+      case "role": return Text(cell.text, cell.state === "author" ? t.muted : color, TEXT.small);
+      case "title": return Text(cell.text, row.kind === "pr" || row.kind === "mine" ? t.foreground : t.muted, TEXT.row);
       case "branch": return Mono(cell.text, t.muted, f, TEXT.meta);
       case "apps": return Text(cell.text, color, TEXT.meta);
-      case "git": return Mono(cell.text, color, f, TEXT.meta);
-      case "agent":
-        if (cell.state === "none") return Text(cell.text, t.muted, TEXT.meta);
-        return Pill(cell.text, color, { h: 20, size: TEXT.meta, bold: cell.bold, icon: cell.state === "working" ? "spinner" : "agent", spin: cell.state === "working" });
       case "pr": {
-        const icon = { merged: "merged", fail: "x", pass: "check", draft: "draft", closed: "x", running: "spinner" }[cell.state] || "pr";
-        return Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: cell.state === "running" });
+        const parts = M.prParts(cell.text);
+        const icon = { merged: "merged", fail: "x", conflicts: "warning", changes: "warning", pass: "check", approved: "check", draft: "draft", closed: "x", running: "spinner" }[cell.state] || "pr";
+        return h_flex().gap(6).items_center().min_w(0)
+          .when(Boolean(parts.ref) && row.kind === "lane", (e) => e.child(Mono(parts.ref, t.muted, f, TEXT.meta)))
+          .child(Pill(parts.label || plain, color, { h: 20, size: TEXT.meta, icon, spin: cell.state === "running", alpha: cell.state === "merged" ? "4d" : undefined }));
       }
       case "proof": {
         const icon = /pass/.test(cell.state) ? "check" : /fail|missing/.test(cell.state) ? "x" : cell.state === "running" || cell.state === "installing" ? "spinner" : "circle";
@@ -718,10 +793,30 @@ export default class Kitt extends View {
     }
   }
 
+  // STATUS, as guss draws it: the agent's state, then what the row waits for
+  // (coloured when it is on you), then the git counts.
+  statusEl(row, f, p) {
+    const t = p.t, s = M.statusOf(row);
+    const parts = [];
+    if (s.agent) {
+      const a = s.agent;
+      if (a.state === "blocked") parts.push(Pill(a.label, p.color("bad"), { bold: true, fixed: true, h: 20, size: TEXT.meta }));
+      else if (a.state === "done") parts.push(h_flex().flex_none().gap(5).items_center().child(Dot(p.color("good"), 7)).child(Text(a.label, p.color("good"), TEXT.small)));
+      else if (a.state === "working") parts.push(h_flex().flex_none().gap(5).items_center().child(Spinner(p.color("warn"), 11)).child(Text(a.label, p.color("warn"), TEXT.small)));
+    }
+    if (s.wait) {
+      const color = s.wait.state === "me" || s.wait.state === "ready" || s.wait.state === "done" ? p.color(s.wait.tone) : t.muted;
+      parts.push(div().min_w(0).overflow_hidden().child(Text(s.wait.text, color, TEXT.small).when(s.wait.state === "me", (e) => e.font_medium())));
+    }
+    if (s.git) parts.push(div().flex_none().px(5).h(18).flex().items_center().rounded(4).bg(tint(t.muted, "26")).child(Mono(s.git.text, p.color(s.git.tone), f, TEXT.meta)));
+    if (!parts.length) return div();
+    return h_flex().gap(7).items_center().min_w(0).overflow_hidden().children(parts);
+  }
+
   marksEl(row, p) {
     const icons = { emulator: "emulator", phone: "phone", lease: "lock", hosted: "warning" };
-    return h_flex().gap(6).items_center().children(row.marks.map((m) => div().id(`mk-${row.id}-${m.id}`).tooltip(m.label)
-      .child(icons[m.id] ? Icon(icons[m.id], 13).text_color(p.color(m.tone)) : Dot(p.color(m.tone), 7))));
+    return h_flex().flex_none().gap(5).items_center().children(row.marks.map((m) => div().id(`mk-${row.id}-${m.id}`).tooltip(m.label)
+      .child(icons[m.id] ? Icon(icons[m.id], 12).text_color(p.color(m.tone)) : Dot(p.color(m.tone), 6))));
   }
 
   boardFooter(v, widthPx, f, p) {

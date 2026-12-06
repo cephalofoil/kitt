@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -122,7 +123,14 @@ func gather(withPRs bool) viewIn {
 		in.Lanes = append(in.Lanes, item)
 	}
 	phoneApp := false
+	in.Trackers = map[string]string{}
+	bySlug := map[string]string{}
 	for _, repo := range global.Repos {
+		cfg := loadRepoConfig(repo.Path, "")
+		in.Trackers[repo.Name] = cmp.Or(cfg.Tracker.Kind, "github")
+		if slug := repoSlug(repo.Path); slug != "" {
+			bySlug[slug] = repo.Name
+		}
 		if withPRs {
 			for _, pr := range openPRsOf(repo.Path, 45*time.Second) {
 				if !hasLane[repo.Name+"\x00"+pr.Branch] {
@@ -130,7 +138,19 @@ func gather(withPRs bool) viewIn {
 				}
 			}
 		}
-		phoneApp = phoneApp || loadRepoConfig(repo.Path, "").expo() != nil
+		phoneApp = phoneApp || cfg.expo() != nil
+	}
+	if withPRs {
+		// Your pull requests across GitHub: those no lane holds.
+		me, mine, _ := myPRs(time.Minute)
+		in.Me = me
+		for _, m := range mine {
+			m.Repo = bySlug[strings.ToLower(m.PR.Repo)]
+			if m.Repo != "" && hasLane[m.Repo+"\x00"+m.PR.Branch] {
+				continue
+			}
+			in.Mine = append(in.Mine, m)
+		}
 	}
 	if phoneApp {
 		in.Phone = phoneHeader(loadState().Device)

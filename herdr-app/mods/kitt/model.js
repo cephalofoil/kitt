@@ -34,7 +34,8 @@ export function normalizeView(raw) {
     ready: raw.ready === true,
     refreshing: raw.refreshing === true,
     header: {
-      lanes: Number(h.lanes) || 0, needs_me: Number(h.needs_me) || 0, prs_without_lane: Number(h.prs_without_lane) || 0,
+      lanes: Number(h.lanes) || 0, needs_me: Number(h.needs_me) || 0, waiting: Number(h.waiting) || 0,
+      prs_without_lane: Number(h.prs_without_lane) || 0,
       emulator: str(h.emulator), stack: h.stack || null, phone: h.phone || null, hidden: Number(h.hidden) || 0,
       showing_all: h.showing_all === true, interval_seconds: Number(h.interval_seconds) || 3,
       sources: list(h.sources), repos: list(h.repos).map(str),
@@ -43,6 +44,8 @@ export function normalizeView(raw) {
     columns: list(raw.columns),
     sections: list(raw.sections).map((s) => ({
       id: str(s.id), kind: str(s.kind), title: str(s.title), subtitle: str(s.subtitle), note: str(s.note),
+      meta: list(s.meta).map((c) => ({ text: str(c && c.text), tone: str(c && c.tone) || "dim" })).filter((c) => c.text),
+      tracker: str(s.tracker), parent: str(s.parent), folded: s.folded === true, empty: str(s.empty),
       columns: Array.isArray(s.columns) ? s.columns : null,
       rows: list(s.rows).map(normalizeRow),
     })),
@@ -328,7 +331,8 @@ export function menuKey(k, lay, cursor, opts = {}) {
 export function footerKeys(row, view, widthPx, slot) {
   const keys = [];
   if (row && row.menu) keys.push(["enter", "menu"]);
-  if (row) for (const a of row.actions) if (a.enabled && a.key) keys.push([a.key, a.label]);
+  // enter opens the menu; an action on enter is in it.
+  if (row) for (const a of row.actions) if (a.enabled && a.key && !(row.menu && a.key === "enter")) keys.push([a.key, a.label]);
   const board = [["n", "new"], ["b", "backlog"], [",", "settings"]];
   if (slot) board.push(["esc", "back"]);
   const all = [...keys, ...board.filter(([k]) => !keys.some(([x]) => x === k))];
@@ -414,47 +418,57 @@ export function statusLine({ busy, local, view, now }) {
 
 /** Pixel widths by column id (0: takes what is left). */
 export const COLUMN_PX = {
-  mark: 14, name: 210, title: 0, apps: 130, agent: 112, git: 74, pr: 116, proof: 112, marks: 74,
-  number: 64, branch: 260,
+  mark: 14, icon: 18, ticket: 76, name: 200, title: 0, apps: 120, pr: 156, proof: 112, status: 270,
+  number: 60, who: 130, ref: 200, role: 84, branch: 240,
 };
 
-/** Which columns go first as the board narrows. */
-export const DROP_ORDER = ["apps", "branch", "git", "proof", "marks", "agent"];
+/** Which columns go first as the board narrows; STATUS then shrinks, never SUMMARY below its minimum. */
+export const DROP_ORDER = ["apps", "branch", "who", "role", "proof", "icon"];
 
 const TITLE_MIN = 140;
+const STATUS_MIN = 150;
 const GAP = 10;
 
-/**
- * The columns that fit widthPx, each with its px (0 = flex), and the marks
- * column added at the end of lane sections.
- */
-export function fitColumns(columns, widthPx, withMarks) {
+/** The columns that fit widthPx, each with its px (0 = flex). */
+export function fitColumns(columns, widthPx) {
   let cols = list(columns).map((c) => ({ id: str(c.id), title: str(c.title), px: COLUMN_PX[c.id] === undefined ? 90 : COLUMN_PX[c.id] }));
-  if (withMarks) cols.push({ id: "marks", title: "", px: COLUMN_PX.marks });
-  const need = () => cols.reduce((s, c) => s + (c.px || TITLE_MIN), 0) + GAP * (cols.length - 1) + 12;
+  const need = () => cols.reduce((s, c) => s + (c.px || TITLE_MIN), 0) + GAP * (cols.length - 1) + 16;
   for (const id of DROP_ORDER) {
     if (need() <= widthPx) break;
     cols = cols.filter((c) => c.id !== id);
   }
-  if (need() > widthPx) {
-    const name = cols.find((c) => c.id === "name");
-    if (name) name.px = Math.max(120, name.px - (need() - widthPx));
+  for (const id of ["status", "name", "ref"]) {
+    const over = need() - widthPx;
+    const c = cols.find((x) => x.id === id);
+    if (over > 0 && c) c.px = Math.max(id === "status" ? STATUS_MIN : 120, c.px - over);
   }
   return cols;
 }
 
 /**
- * The board as a flat list: a head per section, a column head and the rows of
- * an open one, its note. ids are the selectable rows in order; reveal maps a
- * row id to the item to scroll to (a section's first row: its head).
+ * Is a section folded: as the person left it (fold maps ids to true/false), else
+ * as kitt says it starts (a repo's pull requests start folded).
  */
-export function boardEntries(view, folded) {
+export function isClosed(sec, fold) {
+  return fold && Object.prototype.hasOwnProperty.call(fold, sec.id) ? fold[sec.id] === true : sec.folded;
+}
+
+/**
+ * The board as a flat list: a head per section, a column head and the rows of
+ * an open one, its note. A section under a folded one is not there at all.
+ * ids are the selectable rows in order; reveal maps a row id to the item to
+ * scroll to (a section's first row: its head).
+ */
+export function boardEntries(view, fold) {
   const items = [], ids = [], reveal = {}, secOf = {};
   if (!view) return { items, ids, reveal, secOf };
+  const closedIds = new Set();
   view.sections.forEach((sec, si) => {
-    const closed = folded.has(sec.id);
+    if (sec.parent && closedIds.has(sec.parent)) { closedIds.add(sec.id); return; }
+    const closed = isClosed(sec, fold);
+    if (closed) closedIds.add(sec.id);
     const head = items.length;
-    items.push({ type: "head", sec, si, closed });
+    items.push({ type: "head", sec, si, closed, child: Boolean(sec.parent) });
     if (closed) return;
     if (sec.rows.length) items.push({ type: "colhead", sec });
     sec.rows.forEach((row, ri) => {
@@ -466,6 +480,39 @@ export function boardEntries(view, folded) {
     if (sec.note) items.push({ type: "note", sec });
   });
   return { items, ids, reveal, secOf };
+}
+
+/**
+ * What ← and → fold for the selected row: → opens the folded pull requests of
+ * its repo (or the first folded repo), ← closes the section it is in.
+ * { id, open } or null.
+ */
+export function foldTarget(view, secId, fold, dir) {
+  if (!view) return null;
+  const secs = view.sections;
+  const here = secs.find((s) => s.id === secId);
+  if (dir === "left") return here ? { id: here.id, open: false } : null;
+  const repo = here ? (here.parent || here.id) : "";
+  const child = secs.find((s) => s.parent === repo && isClosed(s, fold));
+  if (child) return { id: child.id, open: true };
+  const top = secs.find((s) => !s.parent && s.rows.length && isClosed(s, fold));
+  return top ? { id: top.id, open: true } : null;
+}
+
+/** A PR cell ("#77 conflicts") as its number and its state's word. */
+export function prParts(text) {
+  const m = /^\s*(\S*#\d+)\s*(.*)$/.exec(str(text));
+  return m ? { ref: m[1], label: m[2].trim() } : { ref: "", label: str(text).trim() };
+}
+
+/** The STATUS column: the agent (a lane's), what the row waits for, the git counts. */
+export function statusOf(row) {
+  const c = (row && row.cells) || {};
+  const agent = c.agent && c.agent.state && c.agent.state !== "none" ? { state: c.agent.state, label: str(c.agent.text) } : null;
+  const s = c.status;
+  const wait = s && str(s.text) ? { text: str(s.text), tone: str(s.tone) || "dim", state: str(s.state) } : null;
+  const git = c.git && str(c.git.text) ? { text: str(c.git.text), tone: str(c.git.tone) || "dim" } : null;
+  return { agent, wait, git };
 }
 
 // ---- the header ---------------------------------------------------------------------
@@ -482,6 +529,7 @@ export function headerPlan(view, widthPx) {
     if (h.emulator) want.push("emulator");
     want.push("lanes");
     if (h.prs_without_lane) want.push("prs");
+    if (h.waiting > h.needs_me) want.push("waiting");
   }
   let left = widthPx - HEADER_PX.pad - HEADER_PX.needs - HEADER_PX.buttons;
   const parts = { logo: false };
@@ -693,7 +741,9 @@ export function slotState(tree) {
 
 /** The toast text when more lanes need you: their names. */
 export function attentionSummary(view) {
-  const names = allRows(view).filter((r) => r.attention).map((r) => str(r.cells.name && r.cells.name.text) || r.id);
+  // The toast is about agents: the lanes whose agent asks or is done.
+  const agentWaits = (r) => r.cells.agent && (r.cells.agent.state === "blocked" || r.cells.agent.state === "done");
+  const names = allRows(view).filter(agentWaits).map((r) => str(r.cells.name && r.cells.name.text) || r.id);
   if (!names.length) return "";
   const shown = names.slice(0, 3).join(", ");
   return `${names.length === 1 ? "needs you" : "need you"}: ${shown}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;

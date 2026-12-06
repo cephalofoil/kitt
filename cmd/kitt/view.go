@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -23,6 +24,17 @@ type PR struct {
 	Author string
 	Bot    bool
 	Cross  bool
+	// Review is GitHub's review decision: APPROVED, CHANGES_REQUESTED,
+	// REVIEW_REQUIRED, or "" when the repo asks for none.
+	Review string
+	// Conflicts is set when the PR does not merge cleanly.
+	Conflicts bool
+	// Reviewers are the people (and teams) asked to review it.
+	Reviewers []string
+	// Repo is the GitHub repo (owner/name) and URL the PR's page: set on PRs
+	// read across repos (your pull requests).
+	Repo string
+	URL  string
 }
 
 // LaneView is a lane with everything read live: its work tree, its agent, its
@@ -77,7 +89,7 @@ func openPRsOf(repoPath string, maxAge time.Duration) []*PR {
 	return open
 }
 
-const prFields = "number,title,state,isDraft,headRefName,headRefOid,statusCheckRollup,author,isCrossRepository"
+const prFields = "number,title,state,isDraft,headRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests"
 
 func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 	prMu.Lock()
@@ -95,6 +107,13 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 		Branch string `json:"headRefName"`
 		Head   string `json:"headRefOid"`
 		Cross  bool   `json:"isCrossRepository"`
+		Review string `json:"reviewDecision"`
+		Merge  string `json:"mergeable"`
+		Asked  []struct {
+			Login string `json:"login"`
+			Name  string `json:"name"`
+			Slug  string `json:"slug"`
+		} `json:"reviewRequests"`
 		Author struct {
 			Login string `json:"login"`
 			IsBot bool   `json:"is_bot"`
@@ -132,7 +151,13 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 			continue
 		}
 		pr := &PR{Number: it.Number, Title: it.Title, State: it.State, Head: it.Head, Draft: it.Draft,
-			Branch: it.Branch, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross}
+			Branch: it.Branch, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross,
+			Review: it.Review, Conflicts: it.Merge == "CONFLICTING"}
+		for _, who := range it.Asked {
+			if name := cmp.Or(who.Login, who.Slug, who.Name); name != "" {
+				pr.Reviewers = append(pr.Reviewers, name)
+			}
+		}
 		for _, check := range it.Rollup {
 			switch {
 			case check.Conclusion == "FAILURE" || check.Conclusion == "TIMED_OUT" || check.Conclusion == "CANCELLED" || check.State == "FAILURE" || check.State == "ERROR":
