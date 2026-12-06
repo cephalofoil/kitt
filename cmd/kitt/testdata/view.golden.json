@@ -49,14 +49,14 @@
       "chars": 9
     },
     {
+      "id": "title",
+      "title": "summary",
+      "chars": 0
+    },
+    {
       "id": "pr",
       "title": "pr",
       "chars": 7
-    },
-    {
-      "id": "proof",
-      "title": "proof",
-      "chars": 12
     },
     {
       "id": "status",
@@ -64,9 +64,14 @@
       "chars": 30
     },
     {
-      "id": "title",
-      "title": "summary",
-      "chars": 0
+      "id": "proof",
+      "title": "proof",
+      "chars": 12
+    },
+    {
+      "id": "marks",
+      "title": "runs",
+      "chars": 14
     }
   ],
   "sections": [
@@ -629,6 +634,20 @@
                 ]
               },
               {
+                "id": "issue",
+                "key": "",
+                "label": "issue on GitHub",
+                "detail": "open the ticket in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--issue",
+                  "412",
+                  "--repo",
+                  "shop"
+                ]
+              },
+              {
                 "id": "github",
                 "key": "",
                 "label": "PR on GitHub",
@@ -759,6 +778,20 @@
               "args": [
                 "rm",
                 "shop/412-checkout"
+              ]
+            },
+            {
+              "id": "issue",
+              "key": "",
+              "label": "issue on GitHub",
+              "detail": "open the ticket in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--issue",
+                "412",
+                "--repo",
+                "shop"
               ]
             },
             {
@@ -1004,6 +1037,20 @@
                 ]
               },
               {
+                "id": "issue",
+                "key": "",
+                "label": "issue on GitHub",
+                "detail": "open the ticket in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--issue",
+                  "415",
+                  "--repo",
+                  "shop"
+                ]
+              },
+              {
                 "id": "github",
                 "key": "",
                 "label": "PR on GitHub",
@@ -1135,6 +1182,20 @@
               "args": [
                 "rm",
                 "shop/415-search"
+              ]
+            },
+            {
+              "id": "issue",
+              "key": "",
+              "label": "issue on GitHub",
+              "detail": "open the ticket in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--issue",
+                "415",
+                "--repo",
+                "shop"
               ]
             },
             {
@@ -1374,6 +1435,20 @@
                 ]
               },
               {
+                "id": "issue",
+                "key": "",
+                "label": "issue on GitHub",
+                "detail": "open the ticket in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--issue",
+                  "409",
+                  "--repo",
+                  "shop"
+                ]
+              },
+              {
                 "id": "github",
                 "key": "",
                 "label": "PR on GitHub",
@@ -1508,6 +1583,20 @@
               ]
             },
             {
+              "id": "issue",
+              "key": "",
+              "label": "issue on GitHub",
+              "detail": "open the ticket in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "--issue",
+                "409",
+                "--repo",
+                "shop"
+              ]
+            },
+            {
               "id": "github",
               "key": "",
               "label": "PR on GitHub",
@@ -1545,6 +1634,11 @@
           "chars": 7
         },
         {
+          "id": "title",
+          "title": "title",
+          "chars": 0
+        },
+        {
           "id": "who",
           "title": "by",
           "chars": 14
@@ -1553,11 +1647,6 @@
           "id": "status",
           "title": "status",
           "chars": 30
-        },
-        {
-          "id": "title",
-          "title": "title",
-          "chars": 0
         }
       ],
       "rows": [
@@ -1726,14 +1815,14 @@
           "chars": 9
         },
         {
+          "id": "title",
+          "title": "summary",
+          "chars": 0
+        },
+        {
           "id": "pr",
           "title": "pr",
           "chars": 7
-        },
-        {
-          "id": "proof",
-          "title": "proof",
-          "chars": 12
         },
         {
           "id": "status",
@@ -1741,9 +1830,14 @@
           "chars": 30
         },
         {
-          "id": "title",
-          "title": "summary",
-          "chars": 0
+          "id": "proof",
+          "title": "proof",
+          "chars": 12
+        },
+        {
+          "id": "marks",
+          "title": "runs",
+          "chars": 14
         }
       ],
       "rows": [
@@ -2127,6 +2221,11 @@
           "chars": 22
         },
         {
+          "id": "title",
+          "title": "title",
+          "chars": 0
+        },
+        {
           "id": "role",
           "title": "you",
           "chars": 10
@@ -2135,11 +2234,6 @@
           "id": "status",
           "title": "status",
           "chars": 30
-        },
-        {
-          "id": "title",
-          "title": "title",
-          "chars": 0
         }
       ],
       "rows": [

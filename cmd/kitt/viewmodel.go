@@ -253,24 +253,24 @@ type viewIn struct {
 
 // --- building it ----------------------------------------------------------------
 
-// The lane columns, in the order guss has them: what the row is about first
-// (its icon and ticket), its PR (the number, a link) and proof, then what it
-// waits for, and the summary taking the rest of the line. The lane's name (its
-// branch, mostly) is in its menu: the ticket and summary say more. The apps a
-// lane touched stay a cell (the TUI and the menu use them), not a column.
+// The lane columns: what the row is about first (its icon, its ticket as a
+// link, and the ticket's title, which takes the rest of the line), then its PR
+// (the number, a link), what it waits for, its proof, and last where it runs
+// (the marks: emulator, phone, dev servers, the stack), as the CLI dashboard
+// ends its rows. The lane's name (its branch, mostly) is in its menu.
 var laneColumns = []Column{
-	{"icon", "", 2}, {"ticket", "issue", 9},
-	{"pr", "pr", 7}, {"proof", "proof", 12}, {"status", "status", 30}, {"title", "summary", 0},
+	{"icon", "", 2}, {"ticket", "issue", 9}, {"title", "summary", 0},
+	{"pr", "pr", 7}, {"status", "status", 30}, {"proof", "proof", 12}, {"marks", "runs", 14},
 }
 
 // A repo's open pull requests, and your pull requests across GitHub: their
 // state is in STATUS.
 var prColumns = []Column{
-	{"icon", "", 2}, {"number", "pr", 7}, {"who", "by", 14}, {"status", "status", 30}, {"title", "title", 0},
+	{"icon", "", 2}, {"number", "pr", 7}, {"title", "title", 0}, {"who", "by", 14}, {"status", "status", 30},
 }
 
 var mineColumns = []Column{
-	{"icon", "", 2}, {"ref", "pr", 22}, {"role", "you", 10}, {"status", "status", 30}, {"title", "title", 0},
+	{"icon", "", 2}, {"ref", "pr", 22}, {"title", "title", 0}, {"role", "you", 10}, {"status", "status", 30},
 }
 
 // trackerColumns are the lane columns of a repo whose tickets are on Linear.
@@ -665,6 +665,19 @@ func laneActions(lane laneIn) []Action {
 		on("check", "c", "check", "run the repo's checks for the apps the lane touched", "check", target),
 		on("proof", "p", "proof", "open the lane's last proof", "proof", "open", target),
 		on("remove", "x", "remove", "remove the worktree, its servers and its state", "rm", target),
+	}
+	// The ticket column's number is a link: this is what it runs.
+	if st := row.State; st != nil && (st.URL != "" || st.Issue > 0) && st.Review == 0 {
+		where := "GitHub"
+		if st.Ticket != "" && st.Issue == 0 {
+			where = "Linear"
+		}
+		issue := Action{ID: "issue", Label: "issue on " + where, Detail: "open the ticket in the browser", Enabled: true,
+			Args: []string{"open", "--url", st.URL}}
+		if st.URL == "" {
+			issue.Args = []string{"open", "--issue", fmt.Sprint(st.Issue), "--repo", row.Repo}
+		}
+		list = append(list, issue)
 	}
 	// The PR column's number is a link: this is what it runs.
 	if pr := row.PR; pr != nil {

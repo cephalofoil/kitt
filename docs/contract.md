@@ -31,7 +31,7 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
     "repos": ["shop"]
   },
   "status": { "text": "… up · 412-checkout", "tone": "warn" },   // "… " first: something runs now
-  // A lane section's columns, guss's order: icon ticket pr (the number, a link) proof status title.
+  // A lane section's columns, icon, ticket (a link), title, pr (the number, a link), status, proof, marks (where it runs).
   "columns": [{ "id": "ticket", "title": "issue", "chars": 9 }],
   // Every registered repo, with lanes or without; under each the repo's open PRs
   // no lane holds (folded); last, your pull requests across GitHub.

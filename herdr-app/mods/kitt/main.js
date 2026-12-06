@@ -665,9 +665,8 @@ export default class Kitt extends View {
     const t = p.t;
     const name = sec.title || sec.id;
     const empty = !sec.rows.length;
-    const tile = sec.kind === "mine"
-      ? h_flex().size(20).flex_none().rounded(5).bg(tint(p.color("accent"), "33")).items_center().justify_center().child(Icon("pr", 12).text_color(p.color("accent")))
-      : Tile((name[0] || "?").toUpperCase(), empty ? tint(t[M.tileColor(`repo:${name}`)] || t.accent, "99") : (t[M.tileColor(`repo:${name}`)] || t.accent), t, empty ? 18 : 20);
+    // No letter tile: the name says which repo. Your PRs get the PR icon.
+    const tile = sec.kind === "mine" ? Icon("pr", 14).text_color(t.muted) : div();
     const el = h_flex().id(`sec-${sec.id}`).flex_none().h(empty ? 32 : 38).mt(empty ? 2 : 8).px(6).gap(9).items_center().rounded(7).min_w(0)
       .child(div().w(14).flex_none().when(!empty, (e) => e.child(Icon(closed ? "chevron-right" : "chevron-down", 14).text_color(t.muted))))
       .child(tile)
@@ -745,6 +744,7 @@ export default class Kitt extends View {
   cellEl(id, row, f, p) {
     const t = p.t;
     if (id === "status") return this.statusEl(row, f, p);
+    if (id === "marks") return this.marksEl(row, p);
     const cell = row.cells[id];
     if (!cell || (!cell.text && id !== "mark" && id !== "icon")) return div();
     const color = p.color(cell.tone);
@@ -764,18 +764,21 @@ export default class Kitt extends View {
         const icon = { issue: "issue", linear: "ticket", main: "home", review: "review", pr: "pr", lane: "branch", worktree: "folder" }[cell.state] || "branch";
         return div().id(`ic-${row.id}`).flex_none().tooltip(cell.text || cell.state).child(Icon(icon, 14).text_color(cell.tone === "dim" ? t.muted : color));
       }
-      case "ticket": return Mono(cell.text, cell.state === "pr" ? t.muted : t.foreground, f, TEXT.mono).font_medium();
+      case "ticket": return this.linkCell(row, cell.text, "issue", cell.state === "linear" ? "opens on Linear" : "opens on GitHub", f, p);
       case "name": {
         const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
         return h_flex().gap(7).items_center().min_w(0).child(cell.bold ? m.font_semibold() : m).child(this.marksEl(row, p));
       }
-      case "number": case "ref": return this.prLink(row, cell.text, "", f, p);
+      case "number": case "ref": return this.linkCell(row, cell.text, "github", "opens on GitHub", f, p);
       case "who": return h_flex().gap(5).items_center().min_w(0).child(Icon("person", 12).text_color(t.muted)).child(Text(cell.text, t.muted, TEXT.small));
       case "role": return Text(cell.text, cell.state === "author" ? t.muted : color, TEXT.small);
-      case "title": return Text(cell.text, row.kind === "pr" || row.kind === "mine" ? t.foreground : t.muted, TEXT.row);
+      case "title": return Text(cell.text, row.kind === "worktree" ? t.muted : t.foreground, TEXT.row);
       case "branch": return Mono(cell.text, t.muted, f, TEXT.meta);
       case "apps": return Text(cell.text, color, TEXT.meta);
-      case "pr": return this.prLink(row, cell.text, cell.state, f, p);
+      case "pr": {
+        const tip = { merged: "merged · ", closed: "closed · ", draft: "a draft · " }[cell.state] || "";
+        return this.linkCell(row, cell.text, "github", `${tip}opens on GitHub`, f, p);
+      }
       case "proof": {
         const icon = /pass/.test(cell.state) ? "check" : /fail|missing/.test(cell.state) ? "x" : cell.state === "running" || cell.state === "installing" ? "spinner" : "circle";
         return Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" });
@@ -784,19 +787,18 @@ export default class Kitt extends View {
     }
   }
 
-  // A PR's number: a link that opens it on GitHub (the row's github action).
-  prLink(row, text, state, f, p) {
-    // Plain text like the rest of the row; the hover says it is a link.
+  // A number that is a link (the ticket, the PR): plain text like the rest of
+  // the row, the hover says it is a link; a click runs the row's action.
+  linkCell(row, text, actionId, tip, f, p) {
     const t = p.t;
-    const gh = row.actions.find((a) => a.id === "github");
+    const act = row.actions.find((a) => a.id === actionId);
     const m = Mono(text, t.foreground, f, TEXT.mono);
-    if (!gh) return m;
-    const tip = { merged: "merged", closed: "closed", draft: "a draft" }[state];
-    return div().id(`pr-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
+    if (!act) return m;
+    return div().id(`${actionId}-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
       .hover((st) => st.bg(t.hover))
-      .tooltip(`${tip ? `${tip} · ` : ""}opens on GitHub`)
+      .tooltip(tip || act.label)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { cx.stop_propagation(); this.runAction(cx, row, gh); cx.notify(); })
+      .on_click((_e, cx) => { cx.stop_propagation(); this.runAction(cx, row, act); cx.notify(); })
       .child(m);
   }
 
@@ -819,16 +821,23 @@ export default class Kitt extends View {
       parts.push(div().min_w(0).overflow_hidden().child(Text(s.wait.text, color, TEXT.small).when(s.wait.state === "me", (e) => e.font_medium())));
     }
     if (s.git) parts.push(div().flex_none().px(5).h(18).flex().items_center().rounded(4).bg(tint(t.muted, "26")).child(Mono(s.git.text, p.color(s.git.tone), f, TEXT.meta)));
-    if (row.marks.length) parts.push(this.marksEl(row, p));
     if (!parts.length) return div();
     return h_flex().gap(7).items_center().min_w(0).overflow_hidden().children(parts);
   }
 
+  // Where the lane runs, as the CLI dashboard ends its rows: the emulator,
+  // the phone, its dev servers, the stack it holds, a hosted database.
   marksEl(row, p) {
-    const icons = { emulator: "emulator", phone: "phone", lease: "lock", hosted: "warning" };
-    return h_flex().flex_none().gap(5).items_center().children(row.marks.map((m) => div().id(`mk-${row.id}-${m.id}`).tooltip(m.label)
-      .child(icons[m.id] ? Icon(icons[m.id], 12).text_color(p.color(m.tone)) : Dot(p.color(m.tone), 6))));
+    const icons = { emulator: "emulator", phone: "phone", lease: "lock", hosted: "warning", up: "terminal", partial: "terminal" };
+    const words = { emulator: "emulator", phone: "phone", lease: "stack", hosted: "hosted", up: "up", partial: "part up" };
+    return h_flex().flex_none().gap(10).items_center().children(row.marks.map((m) => {
+      const color = p.color(m.tone);
+      return h_flex().id(`mk-${row.id}-${m.id}`).flex_none().gap(4).items_center().tooltip(m.label)
+        .child(Icon(icons[m.id] || "circle", 12).text_color(color))
+        .child(Text(words[m.id] || m.id, color, TEXT.meta));
+    }));
   }
+
 
   boardFooter(v, widthPx, f, p) {
     const t = p.t;
@@ -1223,7 +1232,7 @@ export default class Kitt extends View {
           .border_1().border_color(on ? t.accent : t.border).when(on, (el) => el.bg(tint(t.accent, "26")))
           .text_size(TEXT.small).text_color(on ? t.foreground : t.muted)
           .on_click((_e, cx) => { this.repo = r; if (this.stage === "backlog") this.loadBacklog(cx); cx.notify(); })
-          .child(Tile((r[0] || "?").toUpperCase(), t[M.tileColor(`repo:${r}`)] || t.accent, t, 16)).child(r);
+          .child(r);
       }));
   }
 
@@ -1631,7 +1640,6 @@ export default class Kitt extends View {
         "which herdr kitt opens lanes in: auto takes the app when it runs");
       case "repos":
         return this.line(i, on, p, "repos", v_flex().gap(4).min_w(0).children(k.repos.length ? k.repos.map((r) => h_flex().gap(8).items_center().min_w(0)
-          .child(Tile((r.name[0] || "?").toUpperCase(), t[M.tileColor(`repo:${r.name}`)] || t.accent, t, 18))
           .child(div().flex_none().text_size(TEXT.row).font_medium().child(r.name))
           .child(div().flex_1().min_w(0).child(Mono(S.tildePath(r.path, home()), t.muted, f, TEXT.meta)))
           .child(Pill(r.source === "repo" ? "kitt.toml" : r.source === "home" ? "kitt's home" : "detected", t.muted, { fixed: true, h: 20, size: TEXT.label })))

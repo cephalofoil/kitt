@@ -418,7 +418,7 @@ export function statusLine({ busy, local, view, now }) {
 
 /** Pixel widths by column id (0: takes what is left). */
 export const COLUMN_PX = {
-  mark: 14, icon: 18, ticket: 76, name: 200, title: 0, apps: 120, pr: 64, proof: 112, status: 300,
+  mark: 14, icon: 18, ticket: 76, name: 200, title: 0, apps: 120, pr: 64, proof: 112, status: 280, marks: 170,
   number: 60, who: 130, ref: 200, role: 84, branch: 240,
 };
 

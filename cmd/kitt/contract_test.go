@@ -143,6 +143,16 @@ func TestViewRowsAndActions(t *testing.T) {
 	if c := blocked.Cells["ticket"]; c.Text != "#412" || c.State != "github" {
 		t.Errorf("a GitHub lane's ticket is its issue: %+v", c)
 	}
+	links := map[string]Action{}
+	for _, a := range blocked.Actions {
+		links[a.ID] = a
+	}
+	if a := links["issue"]; a.Key != "" || len(a.Args) < 2 || a.Args[1] != "--issue" {
+		t.Errorf("the ticket is a link (an issue without a URL by number): %+v", a)
+	}
+	if a := rows["lane:app/eng-12"]; len(a.Actions) == 0 {
+		t.Error("no actions on the Linear lane")
+	}
 	if c := blocked.Cells["title"]; c.Text != "Checkout in one step" {
 		t.Errorf("the summary is the issue's title alone: %+v", c)
 	}
