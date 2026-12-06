@@ -189,8 +189,10 @@ test("logo and QR rows become runs", () => {
 
 test("the wordmark SVGs are the logo's pixel map, ki and tt", () => {
   const icons = path.join(here, "..", "mods", "kitt", "icons");
-  assert.equal(fs.readFileSync(path.join(icons, "logo-ki.svg"), "utf8"), M.logoSVG("w"));
-  assert.equal(fs.readFileSync(path.join(icons, "logo-tt.svg"), "utf8"), M.logoSVG("b"));
+  // A checkout on Windows may hold the files with CRLF.
+  const read = (name) => fs.readFileSync(path.join(icons, name), "utf8").replace(/\r\n/g, "\n");
+  assert.equal(read("logo-ki.svg"), M.logoSVG("w"));
+  assert.equal(read("logo-tt.svg"), M.logoSVG("b"));
   assert.equal(M.LOGO_BLUE, "#3b78ff");
 });
 
