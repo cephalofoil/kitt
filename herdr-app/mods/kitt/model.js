@@ -734,6 +734,23 @@ export function findNode(node, id) {
   return null;
 }
 
+/** The kitt button's width in the layout, as kitt herdr install sets it. */
+export const TOGGLE_WIDTH = 96;
+
+/**
+ * How far the macOS traffic lights reach past the sidebar into the tab row,
+ * in px: 0 unless the sidebar is folded or hidden. The same sum as the tab
+ * bar's (sheet-tabs), so the button left of the tabs clears them as it does.
+ */
+export function lightsPadding(root, w, zoom) {
+  if (!w || w.platform !== "macos" || w.titlebar !== "none" || w.fullscreen) return 0;
+  const lights = root && root.traffic_lights;
+  if (!Array.isArray(lights)) return 0;
+  const sidebar = findNode(root, "sidebar");
+  const width = !sidebar || sidebar.hidden ? 0 : (sidebar.size && sidebar.size.px) || 0;
+  return Math.max(0, Math.ceil((lights[0] + 64) / (zoom || 1) - width));
+}
+
 /** Where the board is: { slot: true, shown } in the layout, or { slot: false }. */
 export function slotState(tree) {
   const board = findNode(tree, "kitt");

@@ -24,7 +24,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import {
   props, home, appHome, exec, layout, checking, readTextFile, watchFolder, notify, openOverlay, closeOverlay,
-  shared, setShared, nextCommand, run, panes, focused, window,
+  shared, setShared, nextCommand, run, panes, focused, window, settings,
 } from "herdr";
 import * as M from "./model.js";
 import * as S from "./settings.js";
@@ -273,10 +273,17 @@ export default class Kitt extends View {
     const stale = !v || M.ageSeconds(v, Date.now()) > M.STALE_AFTER_S;
     const bad = p.color("bad");
     const tip = need ? `kitt · ${M.attentionSummary(v)}` : on ? "back to the terminals (ctrl-shift-j)" : "kitt: your lanes (ctrl-shift-j)";
+    // Left of the tabs: on a Mac with the sidebar folded the traffic lights
+    // reach here, so the button's block grows by what they take.
+    const root = layout();
+    const lights = M.lightsPadding(root, window(), (settings() || {}).zoom);
+    const node = M.findNode(root, "kitt-toggle");
+    const want = M.TOGGLE_WIDTH + lights;
+    if (node && !checking() && !(node.size && node.size.px === want)) run("layout.resize", { id: "kitt-toggle", px: want });
     // Drawn as the tab bar draws its Files and Changes buttons (sheet-tabs): 28 high,
     // centred in the 35 px band the tabs stand in at the bottom of the bar, the
     // selected fill while the board shows.
-    return h_flex().id("root").size_full().items_end().pl(8).pr(2)
+    return h_flex().id("root").size_full().items_end().pl(Math.max(11, lights)).pr(0)
       .child(h_flex().h(TAB_BAND).flex_none().items_center()
         .child(h_flex().id("kitt-button").h(28).px(9).gap(6).flex_none().items_center().rounded(7).cursor_pointer()
           .when(on, (el) => el.bg(t.selected))

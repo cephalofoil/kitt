@@ -301,3 +301,15 @@ test("a press on the tab bar above the board, not on its right end", () => {
   assert.ok(!M.isTabBarPress({ x: 200, y: -200 }, bounds), "far above");
   assert.ok(!M.isTabBarPress(undefined, bounds));
 });
+
+test("the kitt button clears the traffic lights only where they reach the tab row", () => {
+  const mac = { platform: "macos", titlebar: "none", fullscreen: false };
+  const tree = (sidebar) => ({ id: "root", traffic_lights: [16, 18], children: [sidebar] });
+  assert.equal(M.lightsPadding(tree({ id: "sidebar", size: { px: 268 } }), mac, 1), 0, "sidebar open: the lights stay in it");
+  assert.equal(M.lightsPadding(tree({ id: "sidebar", size: { px: 44 } }), mac, 1), 36, "folded to a rail: past the rail");
+  assert.equal(M.lightsPadding(tree({ id: "sidebar", hidden: true, size: { px: 268 } }), mac, 1), 80, "hidden: all of them");
+  assert.equal(M.lightsPadding(tree({ id: "sidebar", hidden: true }), mac, 2), 40, "zoomed: in zoomed px");
+  assert.equal(M.lightsPadding(tree({ id: "sidebar", hidden: true }), { ...mac, fullscreen: true }, 1), 0, "full screen: no lights");
+  assert.equal(M.lightsPadding(tree({ id: "sidebar", hidden: true }), { platform: "linux" }, 1), 0, "no Mac, no lights");
+  assert.equal(M.lightsPadding({ id: "root" }, mac, 1), 0, "a layout without lights");
+});

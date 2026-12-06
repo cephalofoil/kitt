@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -410,7 +409,7 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 	if err := json.Unmarshal(data, &tree); err != nil {
 		return "", "", fail("layouts/%s.json does not parse: %v", name, err)
 	}
-	changed, err := patchLayout(tree, runtime.GOOS)
+	changed, err := patchLayout(tree)
 	if err != nil {
 		return "", "", fail("layouts/%s.json: %v", name, err)
 	}
@@ -445,12 +444,16 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 // patchLayout adds kitt's nodes to a layout tree, once: the button beside the
 // block that shows the tab bar, the dashboard after the block that shows the
 // active tab. It reports whether it changed anything.
-func patchLayout(tree map[string]any, goos string) (bool, error) {
+func patchLayout(tree map[string]any) (bool, error) {
 	changed := false
 	if node := findNodeByID(tree, toggleNodeID); node != nil {
 		// An older install's button: the width this mod draws it in.
 		if size, _ := node["size"].(map[string]any); size == nil || fmt.Sprint(size["px"]) != fmt.Sprint(toggleWidth) {
 			node["size"] = map[string]any{"px": toggleWidth}
+			changed = true
+		}
+		// An older install put it right of the tabs on a Mac: it goes left.
+		if moveToggleLeft(tree) {
 			changed = true
 		}
 	} else {
@@ -464,26 +467,16 @@ func patchLayout(tree map[string]any, goos string) (bool, error) {
 		children := parent["children"].([]any)
 		tabs := children[index].(map[string]any)
 		toggle := map[string]any{"id": toggleNodeID, "type": "block", "content": map[string]any{"mod": modName, "props": map[string]any{"view": "toggle"}}, "size": map[string]any{"px": toggleWidth}}
-		// Where the window's own buttons are drawn by the tab bar on the right
-		// (Windows, Linux) the button goes left of the tabs; on a Mac, where the
-		// traffic lights are left, it goes right.
-		left := goos != "darwin"
+		// Left of the tabs, on every system. On a Mac the traffic lights reach
+		// over it only while the sidebar is folded; the button then makes room
+		// for them itself.
 		if parent["type"] == "row" {
-			at := index + 1
-			if left {
-				at = index
-			}
-			parent["children"] = slices.Insert(children, at, any(toggle))
+			parent["children"] = slices.Insert(children, index, any(toggle))
 		} else {
-			row := map[string]any{"id": tabRowNodeID, "type": "row", "children": []any{}}
+			row := map[string]any{"id": tabRowNodeID, "type": "row", "children": []any{toggle, tabs}}
 			if size, ok := tabs["size"]; ok {
 				row["size"] = size
 				delete(tabs, "size")
-			}
-			if left {
-				row["children"] = []any{toggle, tabs}
-			} else {
-				row["children"] = []any{tabs, toggle}
 			}
 			children[index] = row
 		}
@@ -506,6 +499,25 @@ func patchLayout(tree map[string]any, goos string) (bool, error) {
 		changed = true
 	}
 	return changed, nil
+}
+
+// moveToggleLeft puts the button before the tab bar block it stands beside,
+// when it stands after it. It reports whether it moved it.
+func moveToggleLeft(tree map[string]any) bool {
+	parent, at := findParentOf(tree, func(n map[string]any) bool { return n["id"] == toggleNodeID })
+	if parent == nil {
+		return false
+	}
+	children := parent["children"].([]any)
+	for i := 0; i < at; i++ {
+		if child, _ := children[i].(map[string]any); child != nil && child["id"] != toggleNodeID {
+			toggle := children[at]
+			children = slices.Delete(children, at, at+1)
+			parent["children"] = slices.Insert(children, i, toggle)
+			return true
+		}
+	}
+	return false
 }
 
 // unpatchLayout takes kitt's nodes out of a layout tree again.

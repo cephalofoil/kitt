@@ -44,7 +44,7 @@ func encodeTree(t *testing.T, tree map[string]any) string {
 
 func TestPatchLayout(t *testing.T) {
 	tree := layoutTree(t, shippedMain)
-	changed, err := patchLayout(tree, "windows")
+	changed, err := patchLayout(tree)
 	if err != nil || !changed {
 		t.Fatalf("patch: changed %v, err %v", changed, err)
 	}
@@ -76,7 +76,7 @@ func TestPatchLayout(t *testing.T) {
 	}
 
 	once := encodeTree(t, tree)
-	again, err := patchLayout(tree, "windows")
+	again, err := patchLayout(tree)
 	if err != nil || again || encodeTree(t, tree) != once {
 		t.Errorf("a second patch changes nothing: changed %v, err %v", again, err)
 	}
@@ -89,14 +89,26 @@ func TestPatchLayout(t *testing.T) {
 	}
 }
 
-func TestPatchLayoutMacPutsButtonRight(t *testing.T) {
+// An install from before put the button right of the tabs on a Mac: a new
+// install moves it left, as everywhere.
+func TestPatchLayoutMovesAnOldRightButtonLeft(t *testing.T) {
 	tree := layoutTree(t, shippedMain)
-	if _, err := patchLayout(tree, "darwin"); err != nil {
+	if _, err := patchLayout(tree); err != nil {
 		t.Fatal(err)
 	}
-	kids := findNodeByID(tree, tabRowNodeID)["children"].([]any)
-	if kids[1].(map[string]any)["id"] != toggleNodeID {
-		t.Errorf("on a Mac the button goes right of the tabs: %v", kids)
+	row := findNodeByID(tree, tabRowNodeID)
+	kids := row["children"].([]any)
+	row["children"] = []any{kids[1], kids[0]}
+	changed, err := patchLayout(tree)
+	if err != nil || !changed {
+		t.Fatalf("patch again: changed %v, %v", changed, err)
+	}
+	kids = row["children"].([]any)
+	if kids[0].(map[string]any)["id"] != toggleNodeID || kids[1].(map[string]any)["id"] != "tabs" {
+		t.Errorf("the button goes left of the tabs: %v", kids)
+	}
+	if changed, _ := patchLayout(tree); changed {
+		t.Error("a third patch changed it again")
 	}
 }
 
@@ -104,7 +116,7 @@ func TestPatchLayoutTabsInRow(t *testing.T) {
 	text := strings.Replace(shippedMain, `{ "id": "tabs", "type": "block", "content": { "mod": "sheet-tabs" }, "size": { "px": 46 } },`,
 		`{ "id": "top", "type": "row", "size": { "px": 46 }, "children": [ { "id": "tabs", "type": "block", "content": { "mod": "sheet-tabs" } } ] },`, 1)
 	tree := layoutTree(t, text)
-	if _, err := patchLayout(tree, "linux"); err != nil {
+	if _, err := patchLayout(tree); err != nil {
 		t.Fatal(err)
 	}
 	if findNodeByID(tree, tabRowNodeID) != nil {
@@ -118,19 +130,19 @@ func TestPatchLayoutTabsInRow(t *testing.T) {
 
 func TestPatchLayoutRefusesWithoutTabBar(t *testing.T) {
 	tree := layoutTree(t, `{"type":"row","children":[{"id":"main","type":"block","content":{"tab":"active"}}]}`)
-	if _, err := patchLayout(tree, "windows"); err == nil {
+	if _, err := patchLayout(tree); err == nil {
 		t.Error("a layout without a tab bar is refused, not changed")
 	}
 }
 
 func TestPatchLayoutWidensAnOlderButton(t *testing.T) {
 	tree := layoutTree(t, shippedMain)
-	if _, err := patchLayout(tree, "windows"); err != nil {
+	if _, err := patchLayout(tree); err != nil {
 		t.Fatal(err)
 	}
 	// As an older install wrote it, read back from the file.
 	tree = layoutTree(t, strings.Replace(encodeTree(t, tree), `"px":96`, `"px":74`, 1))
-	changed, err := patchLayout(tree, "windows")
+	changed, err := patchLayout(tree)
 	if err != nil || !changed {
 		t.Fatalf("an older button's width is corrected: changed %v, err %v", changed, err)
 	}
