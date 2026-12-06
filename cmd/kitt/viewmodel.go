@@ -158,6 +158,9 @@ type Mark struct {
 	Glyph string `json:"glyph"`
 	Tone  Tone   `json:"tone"`
 	Label string `json:"label"`
+	// Text is the mark in a word or two, for a UI that writes it out: the
+	// apps whose dev servers run ("api, web"), "emulator", "phone", "stack".
+	Text string `json:"text,omitempty"`
 }
 
 type MarkKey struct {
@@ -253,14 +256,14 @@ type viewIn struct {
 
 // --- building it ----------------------------------------------------------------
 
-// The lane columns: what the row is about first (its icon, its ticket as a
-// link, and the ticket's title, which takes the rest of the line), then its PR
-// (the number, a link), what it waits for, its proof, and last where it runs
-// (the marks: emulator, phone, dev servers, the stack), as the CLI dashboard
-// ends its rows. The lane's name (its branch, mostly) is in its menu.
+// The lane columns: its icon and ticket (a link), its PR (the number, a
+// link), what it waits for, what runs of it (its dev servers by app, the
+// emulator, the phone, the stack: the CLI dashboard's marks), the ticket's
+// title taking the rest of the line, and its proof last. The lane's name (its
+// branch, mostly) is in its menu.
 var laneColumns = []Column{
-	{"icon", "", 2}, {"ticket", "issue", 9}, {"title", "summary", 0},
-	{"pr", "pr", 7}, {"status", "status", 30}, {"proof", "proof", 12}, {"marks", "runs", 14},
+	{"icon", "", 2}, {"ticket", "issue", 9}, {"pr", "pr", 7}, {"status", "status", 30},
+	{"marks", "running", 14}, {"title", "summary", 0}, {"proof", "proof", 12},
 }
 
 // A repo's open pull requests, and your pull requests across GitHub: their
@@ -624,21 +627,21 @@ func laneMarks(row LaneView) []Mark {
 	up, down := own(row.Up), own(row.Down)
 	switch {
 	case len(up) > 0 && len(down) == 0:
-		marks = append(marks, Mark{"up", "▲", toneGood, "dev servers up: " + strings.Join(up, ", ")})
+		marks = append(marks, Mark{ID: "up", Glyph: "▲", Tone: toneGood, Label: "dev servers running: " + strings.Join(up, ", "), Text: strings.Join(up, ", ")})
 	case len(up) > 0:
-		marks = append(marks, Mark{"partial", "▲", toneWarn, "up: " + strings.Join(up, ", ") + " · down: " + strings.Join(down, ", ")})
+		marks = append(marks, Mark{ID: "partial", Glyph: "▲", Tone: toneGood, Label: "dev servers running: " + strings.Join(up, ", ") + " · not running: " + strings.Join(down, ", "), Text: strings.Join(up, ", ")})
 	}
 	if row.InEmulator {
-		marks = append(marks, Mark{"emulator", "▣", toneCyan, "in the emulator"})
+		marks = append(marks, Mark{ID: "emulator", Glyph: "▣", Tone: toneCyan, Label: "the emulator shows this lane", Text: "emulator"})
 	}
 	if row.OnPhone {
-		marks = append(marks, Mark{"phone", "◆", toneMagenta, "on the phone"})
+		marks = append(marks, Mark{ID: "phone", Glyph: "◆", Tone: toneMagenta, Label: "the phone is sent this lane", Text: "phone"})
 	}
 	if row.Lease != nil && row.Lease.Kind == "hard" {
-		marks = append(marks, Mark{"lease", "⚿", toneWarn, "holds the stack: " + row.Lease.Reason})
+		marks = append(marks, Mark{ID: "lease", Glyph: "⚿", Tone: toneWarn, Label: "holds the stack: " + row.Lease.Reason, Text: "stack"})
 	}
 	if row.State != nil && row.State.Hosted != nil {
-		marks = append(marks, Mark{"hosted", "hosted", toneBad, "runs against a hosted database"})
+		marks = append(marks, Mark{ID: "hosted", Glyph: "hosted", Tone: toneBad, Label: "runs against a hosted database", Text: "hosted db"})
 	}
 	return marks
 }

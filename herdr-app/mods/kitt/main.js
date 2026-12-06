@@ -671,16 +671,15 @@ export default class Kitt extends View {
       .child(div().w(14).flex_none().when(!empty, (e) => e.child(Icon(closed ? "chevron-right" : "chevron-down", 14).text_color(t.muted))))
       .child(tile)
       .child(div().flex_none().text_size(TEXT.head).font_semibold().text_color(empty ? t.muted : t.foreground).child(name))
-      .when(Boolean(sec.tracker), (e) => e.child(this.trackerChip(sec.tracker, p)))
-      .children(sec.meta.map((m) => (m.tone === "dim" || m.tone === "fg"
-        ? Text(m.text, t.muted, TEXT.small)
-        : Pill(m.text, p.color(m.tone), { bold: true, fixed: true }))))
+      // What waits for you stays by the name; the counts and the tracker go right.
+      .children(sec.meta.filter((m) => m.tone !== "dim" && m.tone !== "fg").map((m) => Pill(m.text, p.color(m.tone), { bold: true, fixed: true })))
       .when(Boolean(sec.subtitle), (e) => e.child(Text(sec.subtitle, t.muted, TEXT.small)))
       .when(empty && Boolean(sec.empty), (e) => e.child(Text(sec.empty, t.muted, TEXT.small)))
-      .child(div().flex_1());
+      .child(div().flex_1())
+      .children(sec.meta.filter((m) => m.tone === "dim" || m.tone === "fg").map((m) => Text(m.text, t.muted, TEXT.small).flex_none()))
+      .when(Boolean(sec.tracker), (e) => e.child(this.trackerChip(sec.tracker, p)));
     if (empty) return el;
-    return el.child(Text(String(sec.rows.length), t.muted, TEXT.meta))
-      .cursor_pointer().hover((st) => st.bg(t.hover))
+    return el.cursor_pointer().hover((st) => st.bg(t.hover))
       .on_click((e, cx) => { if (e && e.click_count > 1) return; this.toggleFold(sec); cx.notify(); });
   }
 
@@ -829,12 +828,12 @@ export default class Kitt extends View {
   // the phone, its dev servers, the stack it holds, a hosted database.
   marksEl(row, p) {
     const icons = { emulator: "emulator", phone: "phone", lease: "lock", hosted: "warning", up: "terminal", partial: "terminal" };
-    const words = { emulator: "emulator", phone: "phone", lease: "stack", hosted: "hosted", up: "up", partial: "part up" };
+    const words = { emulator: "emulator", phone: "phone", lease: "stack", hosted: "hosted db" };
     return h_flex().flex_none().gap(10).items_center().children(row.marks.map((m) => {
       const color = p.color(m.tone);
       return h_flex().id(`mk-${row.id}-${m.id}`).flex_none().gap(4).items_center().tooltip(m.label)
         .child(Icon(icons[m.id] || "circle", 12).text_color(color))
-        .child(Text(words[m.id] || m.id, color, TEXT.meta));
+        .child(Text(m.text || words[m.id] || m.id, color, TEXT.meta));
     }));
   }
 

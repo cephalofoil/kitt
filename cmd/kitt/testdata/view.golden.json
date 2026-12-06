@@ -49,11 +49,6 @@
       "chars": 9
     },
     {
-      "id": "title",
-      "title": "summary",
-      "chars": 0
-    },
-    {
       "id": "pr",
       "title": "pr",
       "chars": 7
@@ -64,14 +59,19 @@
       "chars": 30
     },
     {
+      "id": "marks",
+      "title": "running",
+      "chars": 14
+    },
+    {
+      "id": "title",
+      "title": "summary",
+      "chars": 0
+    },
+    {
       "id": "proof",
       "title": "proof",
       "chars": 12
-    },
-    {
-      "id": "marks",
-      "title": "runs",
-      "chars": 14
     }
   ],
   "sections": [
@@ -464,13 +464,15 @@
               "id": "up",
               "glyph": "▲",
               "tone": "good",
-              "label": "dev servers up: web, api"
+              "label": "dev servers running: web, api",
+              "text": "web, api"
             },
             {
               "id": "emulator",
               "glyph": "▣",
               "tone": "cyan",
-              "label": "in the emulator"
+              "label": "the emulator shows this lane",
+              "text": "emulator"
             }
           ],
           "menu": {
@@ -872,7 +874,8 @@
               "id": "phone",
               "glyph": "◆",
               "tone": "magenta",
-              "label": "on the phone"
+              "label": "the phone is sent this lane",
+              "text": "phone"
             }
           ],
           "menu": {
@@ -1815,11 +1818,6 @@
           "chars": 9
         },
         {
-          "id": "title",
-          "title": "summary",
-          "chars": 0
-        },
-        {
           "id": "pr",
           "title": "pr",
           "chars": 7
@@ -1830,14 +1828,19 @@
           "chars": 30
         },
         {
+          "id": "marks",
+          "title": "running",
+          "chars": 14
+        },
+        {
+          "id": "title",
+          "title": "summary",
+          "chars": 0
+        },
+        {
           "id": "proof",
           "title": "proof",
           "chars": 12
-        },
-        {
-          "id": "marks",
-          "title": "runs",
-          "chars": 14
         }
       ],
       "rows": [

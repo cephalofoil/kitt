@@ -31,7 +31,7 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
     "repos": ["shop"]
   },
   "status": { "text": "… up · 412-checkout", "tone": "warn" },   // "… " first: something runs now
-  // A lane section's columns, icon, ticket (a link), title, pr (the number, a link), status, proof, marks (where it runs).
+  // A lane section's columns: icon, ticket (a link), pr (the number, a link), status, marks ("running"), title, proof.
   "columns": [{ "id": "ticket", "title": "issue", "chars": 9 }],
   // Every registered repo, with lanes or without; under each the repo's open PRs
   // no lane holds (folded); last, your pull requests across GitHub.
@@ -59,7 +59,7 @@ A row:
   "kind": "lane|main|worktree|pr|mine",
   "attention": true,                        // its status is on you (counted in waiting)
   "cells": { "<column id>": { "text": "...", "tone": "bad", "bold": true, "state": "blocked" } },
-  "marks": [{ "id": "up|partial|emulator|phone|lease|hosted", "glyph": "▲", "tone": "good", "label": "..." }],
+  "marks": [{ "id": "up|partial|emulator|phone|lease|hosted", "glyph": "▲", "tone": "good", "label": "...", "text": "api, web" }],
   "menu": { "title": "412-checkout", "lines": ["..."], "kinds": ["claude", "codex"], "usual": "claude", "actions": [] },
   "actions": [ /* the row's direct keys: the same actions as in its menu */ ]
 }
