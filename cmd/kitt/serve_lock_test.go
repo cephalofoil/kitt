@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -22,4 +23,30 @@ func TestServeLockIsExclusive(t *testing.T) {
 		t.Fatalf("the lock after release: %v", err)
 	}
 	again()
+}
+
+// A kitt serve whose binary was rebuilt leaves, so an old one never writes the
+// old view over the new one's.
+func TestBinaryStampSeesARebuild(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kitt")
+	if err := os.WriteFile(path, []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stamp := stampOf(path)
+	if stamp.changed() {
+		t.Fatal("unchanged binary reported as changed")
+	}
+	_ = os.Remove(path)
+	if stamp.changed() {
+		t.Fatal("a binary gone mid-build reported as changed")
+	}
+	if err := os.WriteFile(path, []byte("newer"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !stamp.changed() {
+		t.Fatal("a rebuilt binary not seen")
+	}
+	if (binaryStamp{}).changed() {
+		t.Fatal("no stamp reported as changed")
+	}
 }

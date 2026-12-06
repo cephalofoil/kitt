@@ -378,6 +378,7 @@ func serve() error {
 	signal.Notify(stop, os.Interrupt)
 	writer := newViewWriter(uiFile("view.json"))
 	lastPoke := pokeStamp()
+	self := ownBinary()
 
 	publish := func(fresh bool) {
 		if fresh {
@@ -395,6 +396,12 @@ func serve() error {
 	}
 	publish(false)
 	for {
+		// kitt was built again: this one runs the old code, which would
+		// write the old view. It leaves; the mod starts the new one.
+		if self.changed() {
+			logf.Printf("kitt changed on disk: leaving, so the new kitt serves")
+			return nil
+		}
 		deadline := time.Now().Add(serveInterval)
 		fresh := false
 		for time.Now().Before(deadline) {
@@ -412,6 +419,40 @@ func serve() error {
 		}
 		publish(fresh)
 	}
+}
+
+// binaryStamp is what kitt's own executable looked like on disk when it
+// started: a rebuild (go build, kitt herdr install after it) changes it.
+type binaryStamp struct {
+	path string
+	mod  time.Time
+	size int64
+}
+
+func ownBinary() binaryStamp {
+	exe, err := os.Executable()
+	if err != nil {
+		return binaryStamp{}
+	}
+	return stampOf(exe)
+}
+
+func stampOf(path string) binaryStamp {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return binaryStamp{}
+	}
+	return binaryStamp{path, fi.ModTime(), fi.Size()}
+}
+
+// changed says whether the file was replaced since. A file gone for a moment
+// (mid-build) is not a change: the next look sees the new one.
+func (b binaryStamp) changed() bool {
+	if b.path == "" {
+		return false
+	}
+	now := stampOf(b.path)
+	return now.path != "" && (!now.mod.Equal(b.mod) || now.size != b.size)
 }
 
 func pokeStamp() string {
