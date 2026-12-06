@@ -113,7 +113,11 @@ func (t tuiBackend) open(lane Lane, focus bool) (string, error) {
 			ID string `json:"workspace_id"`
 		} `json:"workspace"`
 	}
-	args := []string{"worktree", "open", "--cwd", lane.Main, "--path", lane.Path, "--label", lane.Name}
+	args := []string{"worktree", "open", "--cwd", lane.Main, "--path", lane.Path}
+	// The main checkout is the repo's own workspace: unnamed, so herdr calls it after the repo.
+	if !lane.IsMain && norm(lane.Path) != norm(lane.Main) {
+		args = append(args, "--label", lane.Name)
+	}
 	if focus {
 		args = append(args, "--focus")
 	} else {

@@ -205,6 +205,9 @@ func views(withPRs bool) []LaneView {
 		lease, leased := readLease(repo.Name)
 		leased = leased && cfg.Stack.single()
 		open := herdrWorkspaceOf(repo.Path)
+		if hasHerdr() {
+			noteOpen(openChanges(lanes, open, repo.Path))
+		}
 		var prs map[string]*PR
 		if withPRs {
 			prs = prsOf(repo.Path, 45*time.Second)

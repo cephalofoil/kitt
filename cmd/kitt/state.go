@@ -93,6 +93,9 @@ type LaneState struct {
 	Dev map[string]DevStart `json:"dev,omitempty"`
 	// Hosted is set while the lane's apps were started with --hosted against a hosted database.
 	Hosted *HostedState `json:"hosted,omitempty"`
+	// Open is whether the lane had a herdr workspace when kitt last saw it:
+	// what `kitt restore` opens again after herdr closed it with the repo's.
+	Open bool `json:"open,omitempty"`
 }
 
 // DevStart is what an app's dev server was started with: the pane it runs in

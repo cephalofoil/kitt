@@ -81,6 +81,7 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `a` | adopt a worktree kitt did not create (Claude's, herdr's, a hand-made one) |
 | `x` | remove a lane that holds nothing unsaved |
 | `t` | show the worktrees that are not lanes |
+| `w` | open the repo in herdr again as it was: its own workspace, and under it the lanes that were open. herdr closes a repo's lanes with the repo's workspace (closing its last tab is enough); kitt remembers which were open. The same from the shell: `kitt restore [repo]`, `--all` opens every lane |
 
 Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one opens it in a lane of its own (its branch, about the apps it touches), `v` does that with its servers up; `o` shows it on GitHub. The same from the shell: `kitt pr 380`.
 

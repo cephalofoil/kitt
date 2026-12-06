@@ -82,6 +82,7 @@ const usage = `kitt — lanes for parallel work
   kitt adopt [lane|path]         make an existing worktree a lane
   kitt link [lane]               link the env files again
   kitt setup [lane]              install what the lane runs and is not installed yet
+  kitt restore [repo] [--all]    open the repo in herdr again: its workspace, under it the lanes that were open · --all every lane
   kitt rm <lane> [--force]       remove a lane that holds nothing unsaved
   kitt rm --merged [--dry-run]   remove every lane whose PR is merged, tip on the remote and tree clean; says why it keeps the rest
         [--repo r]
@@ -147,7 +148,7 @@ func main() {
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
-		"serve": cmdServe, "view": cmdView, "act": cmdAct, "config": cmdConfig,
+		"serve": cmdServe, "view": cmdView, "act": cmdAct, "config": cmdConfig, "restore": cmdRestore,
 	}
 	command, ok := commands[args[0]]
 	if !ok {

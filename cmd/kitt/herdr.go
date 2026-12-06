@@ -175,7 +175,11 @@ func herdrOpen(lane Lane, focus bool) (string, error) {
 	if !hasHerdr() {
 		return "", fail("herdr is not running")
 	}
-	return herdrNow().open(lane, focus)
+	workspace, err := herdrNow().open(lane, focus)
+	if err == nil && !lane.IsMain && (lane.State == nil || !lane.State.Open) {
+		noteOpen(map[string]bool{lane.key(): true})
+	}
+	return workspace, err
 }
 
 // agentName fits a lane name into what herdr accepts for an agent: [a-z][a-z0-9_-]{0,31}.
