@@ -177,3 +177,22 @@ func TestParseAppMade(t *testing.T) {
 		t.Errorf("error: %q", problem)
 	}
 }
+
+func TestServeEnvironDropsGhosttyClaim(t *testing.T) {
+	got := serveEnviron(
+		[]string{"PATH=/bin", "TERM=xterm-256color", "TERM_PROGRAM=ghostty", "TERM_PROGRAM_VERSION=1.3.2-dev", "COLORTERM=truecolor"},
+		map[string]string{"PORT": "8091", "EXPO_PORT": "8091"},
+	)
+	want := []string{"PATH=/bin", "TERM=xterm-256color", "COLORTERM=truecolor", "EXPO_PORT=8091", "PORT=8091"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("serveEnviron = %v, want %v", got, want)
+	}
+}
+
+func TestServeEnvironKeepsOtherTerminals(t *testing.T) {
+	base := []string{"TERM_PROGRAM=WezTerm", "TERM_PROGRAM_VERSION=2024"}
+	got := serveEnviron(base, nil)
+	if strings.Join(got, "|") != strings.Join(base, "|") {
+		t.Fatalf("serveEnviron = %v, want %v", got, base)
+	}
+}
