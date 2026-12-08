@@ -49,6 +49,42 @@ jobs:
       - name: go vet (darwin)
         run: GOOS=darwin go vet ./...
 
+  # An installed plugin keeps its cached copy until the version in its
+  # plugin.json changes: a plugin changed without a new version never reaches
+  # anyone (lanes stayed at 0.1.0 through #21).
+  plugin-version:
+    name: plugin version
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: a changed plugin has a new version
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          fail=0
+          for src in $(jq -r '.plugins[].source' .claude-plugin/marketplace.json); do
+            dir="${src#./}"
+            manifest="$dir/.claude-plugin/plugin.json"
+            git diff --quiet "$BASE"...HEAD -- "$dir" && continue
+            old="$(git show "$BASE:$manifest" 2>/dev/null | jq -r '.version // empty')"
+            [ -z "$old" ] && continue   # a new plugin, or one without a version before
+            new="$(jq -r '.version // empty' "$manifest")"
+            if [ -z "$new" ]; then
+              echo "::error file=$manifest::$dir has no version; it had $old"
+              fail=1
+            elif [ "$old" = "$new" ]; then
+              echo "::error file=$manifest::$dir changed but its version is still $old: raise it so installs pick the change up"
+              fail=1
+            else
+              echo "$dir: $old -> $new"
+            fi
+          done
+          exit $fail
+
   opencode-pr-watch:
     name: opencode pr-watch
     runs-on: ubuntu-latest
