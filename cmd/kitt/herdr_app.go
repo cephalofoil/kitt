@@ -456,10 +456,7 @@ func cmdRunEnv(args []string) error {
 	// The terminal's title says what runs in it.
 	fmt.Printf("\x1b]0;%s\x07", r.Title)
 	cmd := shell(r.Dir, r.Command)
-	cmd.Env = os.Environ()
-	for key, value := range r.Env {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
+	cmd.Env = serveEnviron(os.Environ(), r.Env)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
@@ -468,4 +465,31 @@ func cmdRunEnv(args []string) error {
 		return err
 	}
 	return nil
+}
+
+// serveEnviron is the environment a dev server runs with: this one without the
+// terminal's claim to be Ghostty, and the server's own on top. herdr's
+// terminals say TERM_PROGRAM=ghostty, and Expo then prints its QR code in
+// sextants (U+1FB00), which the app's font does not draw: the code turns into
+// boxes no phone reads. Without the claim Expo prints half blocks, as it does
+// in any other terminal.
+func serveEnviron(base []string, extra map[string]string) []string {
+	env := make([]string, 0, len(base)+len(extra))
+	ghostty := false
+	for _, kv := range base {
+		if key, value, _ := strings.Cut(kv, "="); strings.EqualFold(key, "TERM_PROGRAM") && strings.EqualFold(value, "ghostty") {
+			ghostty = true
+		}
+	}
+	for _, kv := range base {
+		key, _, _ := strings.Cut(kv, "=")
+		if ghostty && (strings.EqualFold(key, "TERM_PROGRAM") || strings.EqualFold(key, "TERM_PROGRAM_VERSION")) {
+			continue
+		}
+		env = append(env, kv)
+	}
+	for _, key := range sortedKeys(extra) {
+		env = append(env, key+"="+extra[key])
+	}
+	return env
 }
