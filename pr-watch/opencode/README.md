@@ -19,7 +19,7 @@ It comes with kitt, not from a package registry. The kitt binary carries these f
 Options, set where `tui.json` lists it:
 
 ```json
-{ "plugin": [["./kitt/pr-watch/tui.tsx", { "autoRebase": true, "keybinds": { "prwatch.push": "<leader>u" } }]] }
+{ "plugin": [["./kitt/pr-watch/opencode/tui.tsx", { "autoRebase": true, "keybinds": { "prwatch.push": "<leader>u" } }]] }
 ```
 
 - `autoRebase` (default `false`): a branch with an open PR that falls behind is rebased and pushed without a key press, as long as the tree is clean and the rebase has no conflicts.
@@ -44,4 +44,4 @@ Options, set where `tui.json` lists it:
 
 ## Development
 
-The parsing and the types are the Claude Code mod's (`pr-watch/hooks/parse.ts`, `pr-watch/types/`), and `shared/` holds a copy so the binary can carry it. Run `bun run sync` after changing them there; a test fails when the copy drifts. `bun run typecheck` and `bun test` check the plugin. When the files the binary carries change, `embed.go` lists them.
+The steps and the parsing live in `../core/`, the types in `../types/`: the Claude Code mod runs the same ones. `bun run typecheck` and `bun test` check the plugin. Its tests are named `*.spec.tsx`, so `claude plugin test` on the mod's folder leaves them to bun. When the files the binary carries change, `../embed.go` lists them.

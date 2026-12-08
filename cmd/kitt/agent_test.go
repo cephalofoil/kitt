@@ -37,22 +37,59 @@ func TestAgentEnvOpencode(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := env["OPENCODE_CONFIG_DIR"]
-	for _, rel := range []string{"kitt-status.js", "pr-watch/server.ts", "pr-watch/steps.ts", "pr-watch/tui.tsx", "pr-watch/shared/parse.ts", "pr-watch/shared/types.d.ts"} {
+	// The plugin imports the core and the types it shares with the Claude Code mod: they lie beside it.
+	for _, rel := range []string{"kitt-status.js", "pr-watch/opencode/server.ts", "pr-watch/opencode/host.ts", "pr-watch/opencode/tui.tsx", "pr-watch/core/steps.ts", "pr-watch/core/parse.ts", "pr-watch/types/index.d.ts"} {
 		if !exists(filepath.Join(dir, filepath.FromSlash(rel))) {
 			t.Errorf("%s missing", rel)
 		}
 	}
 	var server struct{ Plugin []string }
-	if err := readJSON(filepath.Join(dir, "opencode.json"), &server); err != nil || !slices.Contains(server.Plugin, "./pr-watch/server.ts") || !slices.Contains(server.Plugin, "./kitt-status.js") {
+	if err := readJSON(filepath.Join(dir, "opencode.json"), &server); err != nil || !slices.Contains(server.Plugin, "./pr-watch/opencode/server.ts") || !slices.Contains(server.Plugin, "./kitt-status.js") {
 		t.Fatalf("opencode.json: %+v %v", server, err)
 	}
 	tui, _ := os.ReadFile(filepath.Join(dir, "tui.json"))
-	if !strings.Contains(string(tui), "./pr-watch/tui.tsx") {
+	if !strings.Contains(string(tui), "./pr-watch/opencode/tui.tsx") {
 		t.Fatalf("tui.json: %s", tui)
 	}
 	// Nothing goes into plugins/: opencode would load pr-watch's helpers as plugins.
 	if exists(filepath.Join(dir, "plugins")) {
 		t.Fatal("a plugins/ folder was written")
+	}
+}
+
+// What an older kitt wrote at the top of pr-watch/ goes, and an install takes
+// its old entries out of the lists, so opencode does not load pr-watch twice.
+func TestOpencodeInstallReplacesLegacy(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", home)
+	dir := filepath.Join(home, "opencode")
+	for _, rel := range []string{"kitt/pr-watch/tui.tsx", "kitt/pr-watch/shared/parse.ts"} {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		_ = os.MkdirAll(filepath.Dir(path), 0o755)
+		_ = os.WriteFile(path, []byte("old"), 0o644)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "opencode.json"), []byte(`{"plugin":["mine","`+legacyServer+`","`+opencodeStatus+`"]}`), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "tui.json"), []byte(`{"plugin":[["`+legacyTUI+`",{"autoRebase":false}]]}`), 0o644)
+
+	if err := cmdOpencode([]string{"install"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"kitt/pr-watch/tui.tsx", "kitt/pr-watch/shared"} {
+		if exists(filepath.Join(dir, filepath.FromSlash(rel))) {
+			t.Errorf("%s is still there", rel)
+		}
+	}
+	if !exists(filepath.Join(dir, "kitt", "pr-watch", "opencode", "tui.tsx")) {
+		t.Error("the plugin was not written")
+	}
+	var server, tui struct{ Plugin []any }
+	_ = readJSON(filepath.Join(dir, "opencode.json"), &server)
+	_ = readJSON(filepath.Join(dir, "tui.json"), &tui)
+	if len(server.Plugin) != 3 || server.Plugin[0] != "mine" || isSpec(server.Plugin[1], []string{legacyServer}) || !opencodeListed(filepath.Join(dir, "opencode.json"), opencodeServer) {
+		t.Errorf("opencode.json: %v", server.Plugin)
+	}
+	if len(tui.Plugin) != 1 || !isSpec(tui.Plugin[0], []string{opencodeTUI}) {
+		t.Errorf("tui.json: %v", tui.Plugin)
 	}
 }
 

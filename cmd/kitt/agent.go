@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	prwatch "github.com/cephalofoil/kitt/opencode/pr-watch"
+	prwatch "github.com/cephalofoil/kitt/pr-watch"
 )
 
 // What a lane's agent is. Both herdrs start any of herdr's agent kinds; kitt
@@ -89,13 +89,13 @@ func agentEnv(kind string) (map[string]string, error) {
 	}
 	if err := writeJSONFile(filepath.Join(dir, "opencode.json"), map[string]any{
 		"$schema": "https://opencode.ai/config.json",
-		"plugin":  []string{"./pr-watch/server.ts", "./kitt-status.js"},
+		"plugin":  []string{"./pr-watch/opencode/server.ts", "./kitt-status.js"},
 	}); err != nil {
 		return nil, err
 	}
 	if err := writeJSONFile(filepath.Join(dir, "tui.json"), map[string]any{
 		"$schema": "https://opencode.ai/tui.json",
-		"plugin":  []any{[]any{"./pr-watch/tui.tsx", map[string]any{"autoRebase": false}}},
+		"plugin":  []any{[]any{"./pr-watch/opencode/tui.tsx", map[string]any{"autoRebase": false}}},
 	}); err != nil {
 		return nil, err
 	}
@@ -107,6 +107,13 @@ func agentEnv(kind string) (map[string]string, error) {
 // plugin of its own, pr-watch's helpers included.
 func writeOpencodePlugins(dir, sub string) error {
 	base := filepath.Join(dir, sub)
+	// Before pr-watch shared its core with the Claude Code mod, its plugin lay
+	// at the top of pr-watch/: what an older kitt wrote there goes.
+	for _, old := range legacyPrWatch {
+		if err := os.RemoveAll(filepath.Join(base, "pr-watch", old)); err != nil {
+			return err
+		}
+	}
 	err := fs.WalkDir(prwatch.Files, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -147,10 +154,17 @@ func writeJSONFile(path string, value any) error {
 // config, and listed in its opencode.json and tui.json beside what is there.
 const (
 	opencodeSub    = "kitt"
-	opencodeServer = "./kitt/pr-watch/server.ts"
+	opencodeServer = "./kitt/pr-watch/opencode/server.ts"
 	opencodeStatus = "./kitt/kitt-status.js"
-	opencodeTUI    = "./kitt/pr-watch/tui.tsx"
+	opencodeTUI    = "./kitt/pr-watch/opencode/tui.tsx"
+
+	// Where an older kitt installed pr-watch: install and uninstall take these out.
+	legacyServer = "./kitt/pr-watch/server.ts"
+	legacyTUI    = "./kitt/pr-watch/tui.tsx"
 )
+
+// legacyPrWatch are the files an older kitt wrote into pr-watch/.
+var legacyPrWatch = []string{"server.ts", "steps.ts", "tui.tsx", "shared"}
 
 func opencodeHome() string {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
@@ -186,6 +200,12 @@ func cmdOpencode(args []string) error {
 		if err := writeOpencodePlugins(home, opencodeSub); err != nil {
 			return err
 		}
+		if err := editOpencodeList(filepath.Join(home, "opencode.json"), "", false, legacyServer); err != nil {
+			return err
+		}
+		if err := editOpencodeList(filepath.Join(home, "tui.json"), "", false, legacyTUI); err != nil {
+			return err
+		}
 		if err := editOpencodeList(filepath.Join(home, "opencode.json"), "https://opencode.ai/config.json", true, opencodeServer, opencodeStatus); err != nil {
 			return err
 		}
@@ -195,10 +215,10 @@ func cmdOpencode(args []string) error {
 		fmt.Printf("installed pr-watch and the herdr app's status into %s: a new opencode session has them\n", filepath.Join(home, opencodeSub))
 		return nil
 	case "uninstall":
-		if err := editOpencodeList(filepath.Join(home, "opencode.json"), "", false, opencodeServer, opencodeStatus); err != nil {
+		if err := editOpencodeList(filepath.Join(home, "opencode.json"), "", false, opencodeServer, opencodeStatus, legacyServer); err != nil {
 			return err
 		}
-		if err := editOpencodeList(filepath.Join(home, "tui.json"), "", false, opencodeTUI); err != nil {
+		if err := editOpencodeList(filepath.Join(home, "tui.json"), "", false, opencodeTUI, legacyTUI); err != nil {
 			return err
 		}
 		if err := os.RemoveAll(filepath.Join(home, opencodeSub)); err != nil {

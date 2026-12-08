@@ -590,7 +590,7 @@ The branch name sits at the end of the hint line. `/pr-watch` opens the full vie
 
 ### In opencode
 
-`opencode/pr-watch` brings the band, its keys (`ctrl+x` then `i` commit, `p` push, `o` rebase, `w` the PR) and the tools (`pr_watch_commit`, `pr_watch_push`, `pr_watch_rebase_and_push`) to opencode. It comes with kitt and is not published as a package; see [opencode](#opencode) for how it gets there. Its merge guard is weaker than the mod's: merging is held by opencode's own permission prompt, and that prompt offers "always".
+`pr-watch/opencode` brings the band, its keys (`ctrl+x` then `i` commit, `p` push, `o` rebase, `w` the PR) and the tools (`pr_watch_commit`, `pr_watch_push`, `pr_watch_rebase_and_push`) to opencode. It comes with kitt and is not published as a package; see [opencode](#opencode) for how it gets there. Its merge guard is weaker than the mod's: merging is held by opencode's own permission prompt, and that prompt offers "always".
 
 ## opencode
 
@@ -605,11 +605,22 @@ Nothing goes into the worktree or into opencode's own config, and nothing is dow
 
 For opencode sessions outside lanes, `kitt opencode install` puts both plugins into `~/.config/opencode/kitt/` and adds them to the `plugin` lists of `opencode.json` and `tui.json`. Everything else in those files stays, and the first install keeps a `.kitt-backup` of each. `kitt opencode uninstall` takes them out again, and `kitt opencode` says what is where.
 
-The plugin's parsing and types are shared with the Claude Code mod in `pr-watch/`. `opencode/pr-watch/shared/` holds a copy, so the binary can carry it: `bun run sync` there refreshes it, and a test fails when it drifts.
+pr-watch is one folder for both hosts:
+
+```
+pr-watch/
+  core/        the git and gh steps and the reading of checks, with nothing of a host in them
+  types/       the types both share, and the mod's state
+  hooks/       the Claude Code mod (the marketplace installs all of pr-watch/)
+  opencode/    the same band, keys and tools as an opencode plugin
+  embed.go     what the kitt binary carries for opencode: opencode/, core/ and types/
+```
+
+Both hosts import `core/` and `types/` by relative path, and both installs keep those paths: Claude Code copies the whole folder, and kitt writes the embedded files at the same places. There is no copy to keep in step.
 
 ## Development
 
-CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the CLI, and the typecheck and tests of `opencode/pr-watch`. The Claude Code mod's tests run only through `claude plugin test`, not in CI.
+CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the CLI, and the typecheck and tests of `pr-watch/opencode`. The Claude Code mod's tests run only through `claude plugin test`, not in CI.
 
 ## License
 

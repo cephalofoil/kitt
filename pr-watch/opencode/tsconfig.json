@@ -11,5 +11,5 @@
     "noEmit": true,
     "types": ["bun"]
   },
-  "include": ["*.ts", "*.tsx", "shared/*.ts", "scripts/*.ts", "tests/*.ts", "tests/*.tsx"]
+  "include": ["*.ts", "*.tsx", "tests/*.ts", "tests/*.tsx", "../core/*.ts", "../types/*.d.ts"]
 }

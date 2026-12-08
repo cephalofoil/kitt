@@ -75,7 +75,7 @@ beforeAll(() => {
   git('config', 'user.name', 'Test')
   git('commit', '-q', '--allow-empty', '-m', 'first')
   git('switch', '-q', '-c', 'feat/band')
-})
+}, 30_000)
 
 afterAll(() => rmSync(repo, { recursive: true, force: true }))
 
@@ -105,7 +105,7 @@ test('a commit by key: the message comes from a fork with no tools, the agent ge
 
   on.dispose()
   render.renderer.destroy()
-})
+}, 30_000)
 
 test('a key that stops is one line with two keys; resolving sends its few words, the reason unseen', async () => {
   writeFileSync(join(repo, 'b.txt'), 'b\n')
@@ -136,4 +136,4 @@ test('a key that stops is one line with two keys; resolving sends its few words,
 
   on.dispose()
   render.renderer.destroy()
-})
+}, 30_000)

@@ -1,13 +1,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { PrWatchCheck, PrWatchGit, PrWatchIssue, PrWatchLog, PrWatchSnapshot } from '../types'
-import { countBoxes, duration, headline, issueNumber, overall, parseChecks, parseLog } from './parse'
-import type { Overall } from './parse'
+import { duration, headline, overall } from '../core/parse'
+import type { Overall } from '../core/parse'
+import { type Answer, createState, createSteps, MOST, tail, why } from '../core/steps'
+import type { PrWatchGit, PrWatchSnapshot } from '../types'
 
 const PANE = 'pr-watch'
-const FIELDS =
-  'number,title,body,state,isDraft,headRefOid,headRefName,closingIssuesReferences,statusCheckRollup'
 const TICK_MS = 15_000
 const IDLE_TICKS = 4
 const FETCH_TICKS = 20
@@ -72,8 +71,7 @@ const WRITE = {
     `Where a proof is given, say in the body what it shows. Answer with the title on the first line, an empty line, then the body in ` +
     `Markdown. No quotes, no code fence around the whole.`,
 } as const
-// How much of a diff a model is shown, and how many changed files a commit by key may have.
-const MOST = 200_000
+// How many changed files a commit by key may have.
 const FILES = 1000
 
 // What Claude reads beside a key's few words when the key tried first and the person had it resolved.
@@ -127,15 +125,11 @@ let isPrBusy = false
 let isGitBusy = false
 let ticks = 0
 let last: { key: string; overall: Overall } | null = null
-let issue: (PrWatchIssue & { at: number }) | null = null
-let base: string | null = null
-let tried: { key: string; conflicts: string[] | null } | null = null
 // The main loop's turns under way: git is not moved under a turn that is working.
 const running = new Set<string>()
 let isActing = false
 // Why a key's own steps stopped: it rides along with the few words Claude is then sent.
 let stopped: string | null = null
-const logs = new Map<string, PrWatchLog>()
 
 const keyOf = (pr: PrWatchSnapshot): string => `${pr.number}:${pr.headSha}`
 
@@ -155,67 +149,26 @@ async function text($: EngineInterface, argv: readonly string[]): Promise<string
   return ran === null || ran.exitCode !== 0 ? null : ran.stdout.trim()
 }
 
-// --- The branch: what is uncommitted, unpushed, behind ----------------------
+// --- The steps: the shared ones, run through the engine ----------------------
 
-/** The remote's default branch (`origin/main`), asked once: origin's HEAD, else main, else master. */
-async function findBase($: EngineInterface): Promise<string | null> {
-  if (base !== null) return base
+// What is done to the branch and read of it is in core/steps.ts, shared with the
+// opencode plugin. The steps are made anew for the engine of each call; what
+// they remember between calls is kept here.
+const state = createState()
 
-  const head = await text($, ['git', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
-
-  if (head !== null && head !== '') {
-    base = head
-
-    return base
-  }
-  for (const name of ['origin/main', 'origin/master']) {
-    if ((await text($, ['git', 'rev-parse', '--verify', '--quiet', name])) !== null) {
-      base = name
-
-      return base
-    }
-  }
-
-  return null
-}
-
-async function loadGit($: EngineInterface): Promise<PrWatchGit | null> {
-  const branch = await text($, ['git', 'branch', '--show-current'])
-
-  if (branch === null || branch === '') return null
-
-  const onto = await findBase($)
-  const status = (await run($, ['git', 'status', '--porcelain']))?.stdout.split(/\r?\n/).filter(Boolean) ?? []
-  const untracked = status.filter(line => line.startsWith('??')).length
-  const counts =
-    (onto === null ? null : await text($, ['git', 'rev-list', '--left-right', '--count', `HEAD...${onto}`])) ?? '0 0'
-  const [ahead = 0, behind = 0] = counts.split(/\s+/).map(Number)
-  const unpushed = await text($, ['git', 'rev-list', '--count', '@{upstream}..HEAD'])
-  const baseSha = (onto === null ? null : await text($, ['git', 'rev-parse', onto])) ?? ''
-  const head = (await text($, ['git', 'rev-parse', 'HEAD'])) ?? ''
-  const key = `${head}:${baseSha}`
-
-  if (behind === 0) tried = { key, conflicts: [] }
-  if (onto !== null && behind > 0 && tried?.key !== key) {
-    // Merges the two tips in memory: nothing in the work tree or the index moves.
-    const merged = await run($, ['git', 'merge-tree', '--write-tree', '--name-only', 'HEAD', onto])
-    const names = merged?.stdout.split(/\r?\n\r?\n/)[0]?.split(/\r?\n/).slice(1).filter(Boolean) ?? []
-
-    tried = { key, conflicts: merged === null || merged.exitCode > 1 ? null : merged.exitCode === 0 ? [] : names }
-  }
-
-  return {
-    branch,
-    head,
-    modified: status.length - untracked,
-    untracked,
-    behind,
-    ahead,
-    unpushed: unpushed === null ? null : Number(unpushed),
-    conflicts: tried?.conflicts ?? null,
-    base: onto ?? '',
-    baseSha,
-  }
+function stepsFor($: EngineInterface) {
+  return createSteps(
+    (argv, timeoutMs) => run($, argv, timeoutMs),
+    {
+      tools: TOOL,
+      now: () => $.clock.now(),
+      onChange: async what => {
+        await refreshGit($)
+        if (what === 'all') await refreshPr($)
+      },
+    },
+    state,
+  )
 }
 
 async function refreshGit($: EngineInterface) {
@@ -224,7 +177,7 @@ async function refreshGit($: EngineInterface) {
   isGitBusy = true
 
   try {
-    const now = await loadGit($)
+    const now = await stepsFor($).loadGit()
 
     await update($, gitState, () => now)
 
@@ -235,7 +188,7 @@ async function refreshGit($: EngineInterface) {
       if (pr !== null && pr.state === 'OPEN' && pr.branch === now.branch && autoFor !== key && !isActing && running.size === 0) {
         autoFor = key
         $.ui.toast(`${now.behind} behind ${now.base.replace(/^origin\//, '')}: rebasing (auto-rebase is on)`, { timeoutMs: 8000 })
-        void act($, 'Auto-rebase ran', () => rebaseTool($), rebaseAsk(now.base))
+        void act($, 'Auto-rebase ran', () => stepsFor($).rebase(), rebaseAsk(now.base))
       }
     }
   } catch (error) {
@@ -245,78 +198,7 @@ async function refreshGit($: EngineInterface) {
   }
 }
 
-// --- The pull request: checks, failing log, issue ---------------------------
-
-async function loadIssue($: EngineInterface, number: number, now: number) {
-  if (issue !== null && issue.number === number && now - issue.at < 300_000) return issue
-
-  const ran = await text($, ['gh', 'issue', 'view', String(number), '--json', 'title,body'])
-
-  if (ran === null) return issue?.number === number ? issue : null
-
-  const data = JSON.parse(ran) as { title?: string; body?: string }
-  issue = { number, title: data.title ?? '', ...countBoxes(data.body ?? ''), at: now }
-
-  return issue
-}
-
-async function loadLog($: EngineInterface, check: PrWatchCheck) {
-  if (check.jobId === null) return null
-
-  const kept = logs.get(check.jobId)
-
-  if (kept !== undefined) return kept
-
-  const ran = await run($, ['gh', 'run', 'view', '--job', check.jobId, '--log-failed'], 45_000)
-
-  // gh has no log until the whole run is over: ask again at the next poll.
-  if (ran === null || ran.exitCode !== 0 || ran.stdout.trim() === '') return null
-
-  const log = { jobId: check.jobId, ...parseLog(ran.stdout) }
-  logs.set(check.jobId, log)
-
-  return log
-}
-
-async function loadPr($: EngineInterface): Promise<PrWatchSnapshot | null> {
-  const ran = await text($, ['gh', 'pr', 'view', '--json', FIELDS])
-
-  if (ran === null) return null
-
-  const data = JSON.parse(ran) as {
-    number: number
-    title: string
-    body?: string
-    state: PrWatchSnapshot['state']
-    isDraft?: boolean
-    headRefOid: string
-    headRefName: string
-    closingIssuesReferences?: { number?: number }[]
-    statusCheckRollup?: Parameters<typeof parseChecks>[0]
-  }
-  const now = await $.clock.now()
-  const checks = parseChecks(data.statusCheckRollup ?? [], now)
-  const found = issueNumber(data.closingIssuesReferences, data.title, data.body ?? '')
-  const failed: PrWatchLog[] = []
-
-  for (const check of checks.filter(one => one.state === 'fail')) {
-    const log = await loadLog($, check)
-
-    if (log !== null) failed.push(log)
-  }
-
-  return {
-    number: data.number,
-    title: data.title,
-    state: data.state,
-    isDraft: data.isDraft === true,
-    headSha: data.headRefOid,
-    branch: data.headRefName,
-    issue: found === null ? null : await loadIssue($, found, now),
-    checks,
-    logs: failed,
-  }
-}
+// --- The pull request: its checks, and what a key does about them ------------
 
 function summary(pr: PrWatchSnapshot): string {
   const now = overall(pr)
@@ -333,7 +215,7 @@ async function refreshPr($: EngineInterface) {
   isPrBusy = true
 
   try {
-    const pr = await loadPr($)
+    const pr = await stepsFor($).loadPr()
     const now = pr === null ? null : overall(pr)
     const before = pr !== null && last !== null && last.key === keyOf(pr) ? last.overall : null
 
@@ -352,20 +234,7 @@ async function refreshPr($: EngineInterface) {
 }
 
 async function retry($: EngineInterface, pr: PrWatchSnapshot) {
-  const failed = pr.checks.filter(check => check.state === 'fail')
-  const runs = [...new Set(failed.map(check => check.runId).filter((id): id is string => id !== null))]
-
-  for (const id of runs) {
-    const ran = await run($, ['gh', 'run', 'rerun', id, '--failed'], 30_000)
-
-    $.ui.toast(
-      ran?.exitCode === 0
-        ? `PR #${pr.number}: failed jobs restarted`
-        : `Retry refused: ${(ran?.stderr ?? 'gh did not answer').trim().split('\n')[0]}`,
-      { timeoutMs: 8000 },
-    )
-  }
-  for (const check of failed) if (check.jobId !== null) logs.delete(check.jobId)
+  for (const line of await stepsFor($).retry(pr)) $.ui.toast(line, { timeoutMs: 8000 })
 
   await refreshPr($)
 }
@@ -391,12 +260,6 @@ async function browse($: EngineInterface, pr: PrWatchSnapshot) {
   await run($, ['gh', 'pr', 'view', String(pr.number), '--web'])
 }
 
-const why = (ran: { stderr: string; stdout: string } | null): string =>
-  ((ran?.stderr || ran?.stdout) ?? 'git did not answer').trim().split('\n').filter(Boolean).pop() ?? ''
-
-const tail = (ran: { stderr: string; stdout: string } | null, most: number): string =>
-  `${ran?.stdout ?? ''}\n${ran?.stderr ?? ''}`.split(/\r?\n/).filter(line => line.trim() !== '').slice(-most).join('\n')
-
 /** Tells Claude what a key did to the branch, without starting a turn. */
 async function tell($: EngineInterface, what: string) {
   try {
@@ -409,8 +272,6 @@ async function tell($: EngineInterface, what: string) {
 // --- The tools: fixed steps, an answer Claude reads ---------------------------
 
 /** `isDone` marks a step that went through: a key reads it, Claude never sees it. */
-type Answer = { result: string; isDone?: true } | { deny: string }
-
 const answerOf = (out: Answer): Answer => ('deny' in out ? out : { result: out.result })
 
 /** A step failed: the band says so in one line, with a key to resolve it with Claude and one to cancel. */
@@ -466,155 +327,6 @@ async function act($: EngineInterface, said: string, step: () => Promise<Answer>
   }
 }
 
-/** The default branch is never committed to, pushed or rebased by a tool. */
-async function branchFor($: EngineInterface): Promise<PrWatchGit | { deny: string }> {
-  const git = await loadGit($)
-
-  if (git === null) return { deny: 'This directory is not on a git branch.' }
-  if (`origin/${git.branch}` === git.base) {
-    return { deny: `${git.branch} is the default branch. Create a branch first (git switch -c <type>/<name>), then call the tool again.` }
-  }
-
-  return git
-}
-
-async function commitTool($: EngineInterface, input: { subject?: unknown; body?: unknown; paths?: unknown }): Promise<Answer> {
-  const git = await branchFor($)
-
-  if ('deny' in git) return git
-
-  const subject = typeof input.subject === 'string' ? input.subject.trim() : ''
-  const body = typeof input.body === 'string' ? input.body.trim() : ''
-  const paths = Array.isArray(input.paths) ? input.paths.filter((path): path is string => typeof path === 'string') : []
-
-  if (subject === '') return { deny: 'A commit needs a subject.' }
-
-  const added = await run($, paths.length > 0 ? ['git', 'add', '--', ...paths] : ['git', 'add', '-A'], 60_000)
-
-  if (added?.exitCode !== 0) return { result: `git add failed: ${why(added)}\nNothing was committed.` }
-
-  const staged = await run($, ['git', 'diff', '--cached', '--quiet'])
-
-  if (staged?.exitCode === 0) return { result: 'There is nothing to commit for these paths.' }
-
-  // A repo's commit hooks run here and may take their time.
-  const committed = await run($, ['git', 'commit', '-m', subject, ...(body === '' ? [] : ['-m', body])], 300_000)
-
-  if (committed?.exitCode !== 0) {
-    return { result: `git refused the commit.\nThe changes stay staged. Output:\n${tail(committed, 30)}` }
-  }
-
-  const sha = (await text($, ['git', 'rev-parse', '--short', 'HEAD'])) ?? ''
-  const left = (await run($, ['git', 'status', '--porcelain']))?.stdout.split(/\r?\n/).filter(Boolean).length ?? 0
-
-  await refreshGit($)
-
-  return {
-    result: `Committed ${sha} ${subject}. ${left === 0 ? 'Nothing is left uncommitted.' : `${left} files are still uncommitted.`} Not pushed.`,
-    isDone: true,
-  }
-}
-
-// The remote head Claude was shown when a push was refused: a forced push is
-// leased to exactly that commit, so it cannot overwrite anything newer.
-let shown: { branch: string; sha: string } | null = null
-
-async function pushTool($: EngineInterface, input: { force_with_lease?: unknown }): Promise<Answer> {
-  const git = await branchFor($)
-
-  if ('deny' in git) return git
-
-  const isForced = input.force_with_lease === true
-  const upstream = await text($, ['git', 'rev-parse', '--abbrev-ref', '@{upstream}'])
-  const lease = shown !== null && shown.branch === git.branch ? `--force-with-lease=${git.branch}:${shown.sha}` : '--force-with-lease'
-  const argv = isForced
-    ? ['git', 'push', lease, 'origin', git.branch]
-    : upstream === null
-      ? ['git', 'push', '--set-upstream', 'origin', git.branch]
-      : ['git', 'push']
-  const pushed = await run($, argv, 180_000)
-
-  if (pushed?.exitCode === 0) {
-    shown = null
-    await refreshGit($)
-    await refreshPr($)
-
-    return { result: `Pushed ${git.branch} to origin${isForced ? ' with --force-with-lease' : ''}.`, isDone: true }
-  }
-  if (isForced || !/rejected|non-fast-forward|fetch first|stale info/.test(`${pushed?.stderr}`)) {
-    return { result: `The push failed: ${why(pushed)}` }
-  }
-
-  // Refused: show what the remote holds that the local branch lacks.
-  await run($, ['git', 'fetch', '--quiet', 'origin', git.branch], 30_000)
-
-  const sha = (await text($, ['git', 'rev-parse', `origin/${git.branch}`])) ?? ''
-  const theirs = (await text($, ['git', 'log', '--format=%h %an: %s', '-10', `HEAD..origin/${git.branch}`])) ?? ''
-
-  shown = { branch: git.branch, sha }
-
-  return {
-    result:
-      `The remote branch has commits this one lacks.\norigin/${git.branch} holds:\n${theirs}\n` +
-      `If these are this branch's own commits from before a rebase, call the tool again with force_with_lease: true. ` +
-      `If any is someone else's work, do not force: stop and tell the person.`,
-  }
-}
-
-async function rebaseTool($: EngineInterface): Promise<Answer> {
-  const git = await branchFor($)
-
-  if ('deny' in git) return git
-  if (git.modified + git.untracked > 0) {
-    return { deny: `There are uncommitted changes. Commit them first (${TOOL.commit}), then call this tool again.` }
-  }
-
-  const onto = git.base.replace(/^origin\//, '')
-
-  await run($, ['git', 'fetch', '--quiet', 'origin', onto], 30_000)
-
-  const behind = await text($, ['git', 'rev-list', '--count', `HEAD..${git.base}`])
-
-  const isRebased = behind !== '0'
-
-  const rebased = isRebased ? await run($, ['git', 'rebase', git.base], 180_000) : null
-
-  if (isRebased && rebased?.exitCode !== 0) {
-    const files = (await text($, ['git', 'diff', '--name-only', '--diff-filter=U'])) ?? ''
-
-    // Back to exactly where the branch was: nothing half-done is left behind.
-    await run($, ['git', 'rebase', '--abort'])
-    // Merging the two tips can be clean where replaying commit by commit is not: what the rebase hit is what is known now.
-    tried = { key: `${git.head}:${(await text($, ['git', 'rev-parse', git.base])) ?? ''}`, conflicts: files.split(/\r?\n/).filter(Boolean) }
-    await refreshGit($)
-
-    return {
-      result:
-        `The rebase onto ${git.base} has conflicts.\nIt was undone and the branch is as before.\n` +
-        (files === '' ? `git said: ${why(rebased)}` : `Conflicts in:\n${files}`),
-    }
-  }
-
-  // The branch itself is pushed, to its own remote branch: a first push sets the
-  // upstream, a later one is leased, so it refuses when the remote branch moved
-  // since it was last seen.
-  const upstream = await text($, ['git', 'rev-parse', '--abbrev-ref', '@{upstream}'])
-  const pushed = await run(
-    $,
-    upstream === null ? ['git', 'push', '--set-upstream', 'origin', git.branch] : ['git', 'push', '--force-with-lease'],
-    180_000,
-  )
-  const did = isRebased ? `Rebased ${git.branch} onto ${git.base}` : `${git.branch} was already on top of ${git.base}`
-  const outcome =
-    pushed?.exitCode === 0
-      ? `${did} and pushed it to origin/${git.branch}${isRebased && upstream !== null ? ' with --force-with-lease; its commits have new ids' : ''}. A PR can be opened from it now.`
-      : `The push was refused: ${why(pushed)}\n${did}; only the push is missing.`
-  await refreshGit($)
-  await refreshPr($)
-
-  return pushed?.exitCode === 0 ? { result: outcome, isDone: true } : { result: outcome }
-}
-
 // --- The keys: the same steps without a turn, the text from a fork ------------
 
 /** The repo's own instructions, for a model that has not read the session. */
@@ -655,40 +367,12 @@ async function write($: EngineInterface, what: string, prompt: string): Promise<
   return { head: head.trim(), rest: rest.join('\n').trim() }
 }
 
-/**
- * The uncommitted work as text: every changed file by name and size of change,
- * then the diff, new files whole. A long diff is cut and says so: the list of
- * files stays complete, and the fork knows from the session what was done.
- */
-async function changes($: EngineInterface): Promise<{ shown: string; files: number }> {
-  const status = ((await text($, ['git', 'status', '--porcelain'])) ?? '').split(/\r?\n/).filter(Boolean)
-  const log = (await text($, ['git', 'log', '-8', '--format=%s'])) ?? ''
-  const stat = (await text($, ['git', 'diff', 'HEAD', '--stat'])) ?? ''
-  const diff = (await run($, ['git', 'diff', 'HEAD']))?.stdout ?? ''
-  const fresh = ((await text($, ['git', 'ls-files', '--others', '--exclude-standard'])) ?? '').split(/\r?\n/).filter(Boolean)
-  let all = diff
-
-  for (const path of fresh) {
-    if (all.length > MOST) break
-
-    all = `${all}\n${(await run($, ['git', 'diff', '--no-index', '--', '/dev/null', path]))?.stdout ?? ''}`
-  }
-
-  return {
-    files: status.length,
-    shown:
-      `Last subjects:\n${log}\n\ngit status --porcelain:\n${status.join('\n')}\n\nNew files:\n${fresh.join('\n')}\n\n` +
-      `git diff --stat:\n${stat}\n\nDiff:\n${all.slice(0, MOST)}` +
-      (all.length > MOST ? '\n(The diff is cut here. The lists above name every changed file.)' : ''),
-  }
-}
-
 async function commitKey($: EngineInterface): Promise<Answer> {
-  const git = await branchFor($)
+  const git = await stepsFor($).branchFor()
 
   if ('deny' in git) return { result: git.deny.replace('. ', '.\n') }
 
-  const work = await changes($)
+  const work = await stepsFor($).changes()
 
   // Thousands of files are not a change someone made by hand: a folder that wants ignoring, more likely.
   if (work.files > FILES) {
@@ -697,7 +381,7 @@ async function commitKey($: EngineInterface): Promise<Answer> {
 
   const message = await write($, 'commit message', `${WRITE.commit}\n\n${work.shown}`)
 
-  return 'result' in message ? message : commitTool($, { subject: message.head, body: message.rest })
+  return 'result' in message ? message : stepsFor($).commit({ subject: message.head, body: message.rest })
 }
 
 /** Runs `kitt check`, the band showing the line it last wrote; stopped after ten minutes. */
@@ -739,7 +423,7 @@ function ghSaid(ran: { stderr: string; stdout: string } | null): string {
 }
 
 async function shipKey($: EngineInterface): Promise<Answer> {
-  const git = await branchFor($)
+  const git = await stepsFor($).branchFor()
 
   if ('deny' in git) return { result: git.deny.replace('. ', '.\n') }
 
@@ -762,7 +446,7 @@ async function shipKey($: EngineInterface): Promise<Answer> {
 
   await update($, doing, () => (git.behind > 0 ? 'rebasing and pushing' : 'pushing'))
 
-  const pushed = git.behind > 0 ? await rebaseTool($) : await pushTool($, {})
+  const pushed = git.behind > 0 ? await stepsFor($).rebase() : await stepsFor($).push({})
 
   if ('deny' in pushed) return { result: pushed.deny }
   if (pushed.isDone !== true) return { result: pushed.result }
@@ -876,7 +560,7 @@ export const register: Register = (on, options) => {
       ticks += 1
 
       if (ticks % FETCH_TICKS === 0) {
-        if (base !== null) void run($, ['git', 'fetch', '--quiet', 'origin', base.replace(/^origin\//, '')], 30_000)
+        void stepsFor($).fetchBase()
       }
 
       const isLive = last !== null && (last.overall === 'failed' || last.overall === 'running')
@@ -960,10 +644,10 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => (next.called ? next(e) : { deny: NO_MERGE }))
 
   on('tool.call', { tool: 'mcp__pr-watch__commit' }, async ($, e) =>
-    answerOf(await commitTool($, e as { subject?: unknown; body?: unknown; paths?: unknown })),
+    answerOf(await stepsFor($).commit(e as { subject?: unknown; body?: unknown; paths?: unknown })),
   )
-  on('tool.call', { tool: 'mcp__pr-watch__push' }, async ($, e) => answerOf(await pushTool($, e as { force_with_lease?: unknown })))
-  on('tool.call', { tool: 'mcp__pr-watch__rebase_and_push' }, async $ => answerOf(await rebaseTool($)))
+  on('tool.call', { tool: 'mcp__pr-watch__push' }, async ($, e) => answerOf(await stepsFor($).push(e as { force_with_lease?: unknown })))
+  on('tool.call', { tool: 'mcp__pr-watch__rebase_and_push' }, async $ => answerOf(await stepsFor($).rebase()))
 
   // A key's few words get their instructions here, unseen by the person.
   on('prompt.submit', ($, e, next) => {
@@ -1121,7 +805,7 @@ export const register: Register = (on, options) => {
               label={isOpen ? 'Push' : outgoing > 0 ? 'Push & open PR' : 'Open PR'}
               onPress={() =>
                 isOpen
-                  ? act($, 'The person pressed Push', () => pushTool($, {}), ASK.push)
+                  ? act($, 'The person pressed Push', () => stepsFor($).push({}), ASK.push)
                   : act($, 'The person pressed Push & open PR', () => shipKey($), ASK.ship)
               }
             />
@@ -1166,7 +850,7 @@ export const register: Register = (on, options) => {
               label="Rebase & push"
               onPress={() => {
                 if (dirty === 0 && git.conflicts !== null && files.length === 0) {
-                  return act($, 'The person pressed Rebase & push', () => rebaseTool($), rebaseAsk(git.base))
+                  return act($, 'The person pressed Rebase & push', () => stepsFor($).rebase(), rebaseAsk(git.base))
                 }
                 // Which side wins differs every time: this one is Claude's from the start.
                 if (files.length > 0) $.ui.log(`Rebase & push: conflicts likely in ${files.join(', ')}; Claude rebases by hand`)
