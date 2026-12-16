@@ -61,6 +61,15 @@ func cmdStatus(args []string) error {
 	} else {
 		fmt.Printf("emulator  free\n")
 	}
+	if app := cfg.expo(); app != nil && lane.Managed && lane.hasExpo(cfg) {
+		if dev, err := pickDevice(cfg); err == nil {
+			st := clientStatus(lane, cfg, *app, dev)
+			fmt.Printf("client    %s\n", st.line())
+			if fix := st.fix(lane); fix != "" {
+				fmt.Printf("          %s\n", fix)
+			}
+		}
+	}
 
 	if cfg.DB != nil {
 		fmt.Printf("db        [db] %s: kitt db status\n", cfg.DB.Kind)

@@ -212,7 +212,7 @@ func proofBegin(lane Lane, opts map[string]string) error {
 			}
 		}
 		// A proof begun anew picks its device afresh, even over one left running.
-		message, err := pointOn(lane, func(_ Lane, cfg RepoConfig) (device, error) { return pickDevice(cfg) })
+		message, err := pointOn(lane, func(_ Lane, cfg RepoConfig) (device, error) { return pickDevice(cfg) }, true)
 		if err != nil {
 			_, _ = releaseStack(lane, false)
 			return err

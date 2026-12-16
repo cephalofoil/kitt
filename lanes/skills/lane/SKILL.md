@@ -111,6 +111,7 @@ kitt proof end --pass            # or: --fail --note "what is wrong"
 ```
 
 - Begin only when the code is ready to be looked at; end as soon as you have the shots. Other lanes wait while you hold the emulator.
+- `kitt proof begin` refuses a dev client that is missing or holds other native code than the lane (`kitt client` says which: current, stale, missing, unknown). Then run `kitt client build`: it builds the lane's native code in kitt's own short-path checkout and installs it (minutes the first time, seconds for a build it kept). Never build native code inside the lane (`expo run:android`, `just android`): on Windows the lane's long path breaks the native build, and the lane would carry an `android/` folder.
 - If `kitt proof begin` or `kitt claim` fails after its wait, report "stack held by <lane>" and stop. Do not use `--force`: taking a stack from another agent's test is the person's decision.
 - Look at each shot you take. A proof of a broken screen is a `--fail`, with a note that says what is wrong.
 - For a web app, take the screenshots with the browser tool and add them: `kitt proof add shot.png "empty state"`, with `kitt proof begin --no-emulator`.
