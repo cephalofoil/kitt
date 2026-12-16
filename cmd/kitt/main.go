@@ -38,6 +38,10 @@ const usage = `kitt — lanes for parallel work
   kitt up [lane] [app...] [--hosted]  start the lane's dev servers on its own ports
   kitt down [lane]               stop them
   kitt emu [lane] [--force]      point the emulator at the lane's Metro
+  kitt client [lane] [--json]    whether the dev client on the device holds the lane's native code (its fingerprint):
+                                 current, stale, missing, or unknown when kitt did not build it
+  kitt client build [lane] [--force]  build the lane's dev client in kitt's build checkout (a short path) and install it;
+                                 a kept build of the same native code installs in seconds
   kitt phone [lane] [--host ip] [--hosted]  the lane's Metro for a phone on the Wi-Fi (a second one, told this machine's address,
                                  unless the app has phone = "shared"); prints the code to scan
   kitt phone use [lane]          send the lane to the phone: one address ([device] port, 8080) the dev client keeps, the app reloads
@@ -144,7 +148,7 @@ func main() {
 	}
 	commands := map[string]func([]string) error{
 		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
-		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
+		"emu": cmdEmu, "client": cmdClient, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,

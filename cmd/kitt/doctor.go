@@ -35,6 +35,7 @@ type doctorEnv struct {
 	docker   func() error
 	device   func(cfg RepoConfig) (device, error)
 	runLine  func(dir, line string) error
+	client   func(lane Lane, cfg RepoConfig, app App, dev device) ClientStatus
 }
 
 var doctorEnvNow = doctorEnv{
@@ -42,6 +43,7 @@ var doctorEnvNow = doctorEnv{
 	docker:   func() error { _, err := run("", "docker", "info"); return err },
 	device:   pickDevice,
 	runLine:  runCheckLine,
+	client:   clientStatus,
 }
 
 // laneChecks looks at one lane and changes nothing: no database is started, reset or
@@ -81,8 +83,13 @@ func laneChecks(cfg RepoConfig, lane Lane, env doctorEnv) []DoctorCheck {
 	}
 
 	if lane.hasExpo(cfg) {
-		_, err := env.device(cfg)
+		dev, err := env.device(cfg)
 		add("device", err == nil, "start an emulator or boot a simulator: kitt doctor says which one kitt would use")
+		if err == nil && env.client != nil {
+			st := env.client(lane, cfg, *cfg.expo(), dev)
+			// Unknown is no failure: a client built by hand may well be right.
+			add("dev client", st.State == "current" || st.State == "unknown", st.line()+": "+st.fix(lane))
+		}
 	}
 
 	for _, check := range cfg.Doctor.Check {
