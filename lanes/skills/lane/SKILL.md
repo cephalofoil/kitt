@@ -95,54 +95,22 @@ A lane goes when its PR is merged, its tip is on the remote and its tree is clea
 - Never `--force` past another lane's hold on the stack or the emulator.
 - Never edit a linked env file (it is the main checkout's) or print its secrets.
 
-## Prove a change that is visible in the app
+## Prove a change that is visible in the app: the prover
 
-The emulator is one device for all lanes: an Android emulator through adb, or on a Mac a booted iOS simulator. kitt picks whichever runs (Android first); `KITT_PLATFORM=ios` or `android` chooses.
+The emulator is one device for all lanes, and a proof holds a hard lease on it: other lanes wait until it ends. `kitt focus` and `kitt up` leave only a soft one, which the next lane simply takes over.
 
-Who may use it is a lease. `kitt focus` and `kitt up` leave a soft one: the next lane simply takes over. A proof or a claim holds a hard one: other lanes wait until it is released. `kitt proof begin` takes the hard lease (in the single mode the whole stack: it starts this lane's servers and stops the other lane's), loads this lane's app, and `kitt proof end` gives it back.
+Do not take the shots or draw the proof sheet yourself. The `lanes:prover` agent does it on a cheaper model: it reads every shot, draws the changes onto them and renders the issue's one **sheet**, with a verdict per acceptance criterion. Start it when the code is ready to be looked at and `kitt check` is green, in the foreground (it needs Bash and Read), and give it:
 
-```bash
-kitt proof begin                 # waits for the emulator, loads this lane's bundle, prints the repo's proof guide
-# drive the app; begin prints how for the device it picked:
-#   Android: adb shell input tap / swipe / text, uiautomator dump for coordinates
-#   iOS: axe or idb when installed (tap, type, describe-ui); else deep links: xcrun simctl openurl <udid> <scheme>://<path>
-kitt proof shot "recipe with one section"     # one shot per state worth showing; prints the file, read it to verify
-kitt proof end --pass            # or: --fail --note "what is wrong"
-```
+- the lane's path and the issue's id,
+- each visible acceptance criterion, by name,
+- the journey for `kitt prove`, or the steps through the app,
+- for a change to an existing screen or a bug, the base to prove against: `kitt fork` or a lane at the base, never a bare `git worktree`,
+- for a new version after a fix, what changed since the last proof.
 
-- Begin only when the code is ready to be looked at; end as soon as you have the shots. Other lanes wait while you hold the emulator.
-- If `kitt proof begin` or `kitt claim` fails after its wait, report "stack held by <lane>" and stop. Do not use `--force`: taking a stack from another agent's test is the person's decision.
-- Look at each shot you take. A proof of a broken screen is a `--fail`, with a note that says what is wrong.
-- For a web app, take the screenshots with the browser tool and add them: `kitt proof add shot.png "empty state"`, with `kitt proof begin --no-emulator`.
-- Commits after a proof make it stale. Prove again after the last change.
+It changes no code, commits nothing and posts nothing. It reports a verdict per criterion and the rendered sheet's path.
 
-Say in your report that the proof exists and what it shows; the person opens it from the dashboard.
+- **Fail or partial**: fix what it names, commit, `kitt check`, then start the prover again. It makes the next version of the same sheet (v2, v3, ...).
+- **Stack held by <lane>**: report that and stop. Taking a stack from another agent's test is the person's decision.
+- **Pass**: read the sheet's PNG yourself, then show it to the person: its path and what it shows, per criterion. Post it with `kitt proof sheet post` only after the person says so. That uploads the sheet and posts or edits the issue's one proof comment.
 
-## The proof sheet: show what changed
-
-Loose shots are not a proof anyone reads. An issue's proof is one **sheet**: the shots in panels, the change drawn onto them and numbered, a verdict per acceptance criterion. One comment on the issue carries it and is edited with each new version.
-
-```bash
-kitt prove <journey> --no-post   # or proof begin / shot / end: the shots
-kitt proof sheet init            # the issue's folder: shots copied in as v1-*, proof.json started
-# read every shot, write proof.json, draw the marks
-kitt proof sheet --grid          # the sheet with a pixel grid over each shot: check every mark against it
-kitt proof sheet                 # the sheet itself; read the PNG
-kitt proof sheet post            # the issue's one proof comment, posted or edited
-```
-
-1. **Read every shot** with the Read tool before writing anything. Do not judge from file names, logs or an exit code. For each visible acceptance criterion, name the shot that shows it and what is on screen: real data, the number or state it asks for, nothing cut off, no error state, no spinner left behind. A criterion with no shot is not proven.
-2. **Pick the panels**, in the order the person meets the screens. `compare` for every change to an existing screen and for a bug (the same journey on the base and on the branch: `kitt fork` or a lane at the base, never a bare `git worktree`); `feature` for something new; `sequence` for a flow. Drop shots that show nothing.
-3. **Draw what changed.** Marks are in the shot file's pixels (the Read tool says how it scaled the picture; multiply back). `kitt proof sheet marks <before> <after>` boxes what differs between two shots of one screen: keep, merge or drop its boxes, never paste them unread. Then:
-   - `box` or `circle` around a changed element, `arrow` to point at a small one, `highlight` over a text or row, `path` to underline or trace an odd shape, `note` for a short label on the shot (`"44 pt target"`), `redact` over private data.
-   - Number each mark (`n`) after its line in the panel's `changes` or `notes`, one line per change, written for the person using the app.
-   - `tone: "danger"` for what is wrong on a fail or partial sheet, `"warning"` for what needs a look.
-4. **Check the marks**: render with `--grid`, read it, move any mark that is off its target, then render without the grid and read that too. Every mark on its target, nothing cut off.
-5. **Fill the rest**: `summary` (one or two sentences on what changed for the person), `subject` and `journey` when they matter, `before` for a compare (`"main <sha>"`), `checks` with one row per visible criterion: `proven`, `not proven` (say what the shot shows instead) or `not visible`.
-6. **Post** with `kitt proof sheet post`. It uploads the sheet, posts or edits the one comment, and removes kitt's older proof comments.
-
-**A new version after a fix**: prove again, then `kitt proof sheet init`. proof.json moves to the next version (history gets v1 and a line for this one, `after` and `verdict` are the new proof's) and the new shots arrive as `v2-*`. Write the history line's note (what changed since the last version), point the panels at the new shots (a `compare` of the old shot labelled `"Proof v1"` and the new one labelled `"Proof v2"` shows the fix), update `checks`, render, read, post. The same comment is edited.
-
-A revised sheet keeps the layout and criterion names. Rewrite the cleared summary, results and notes after reading the new shots. Keep historical screenshots in `compare.before`; use imported current shots in `compare.after`, feature and sequence panels. For each visible check, set `evidence` to the exact `src` of a displayed current shot. `post` checks these references before updating the issue.
-
-A sheet from a proof on a hosted database (`init --hosted`) shows real people's data and is never posted. Never run `kitt proof sheet prune` on your own: it deletes proof folders, and that is the person's call (or the repo's, with `[proof] prune`).
+A sheet from a proof on a hosted database (`init --hosted`) shows real people's data and is never posted. Commits after a proof make it stale: prove again after the last change. Never run `kitt proof sheet prune` on your own: it deletes proof folders, and that is the person's call (or the repo's, with `[proof] prune`).
