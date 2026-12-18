@@ -8,7 +8,7 @@ Parallel work on a repo as **lanes**: one worktree per ticket, each with its own
 Three parts:
 
 - `kitt`, a Go CLI: lanes, dev servers, the emulator, checks, proofs, and a dashboard.
-- `lanes`, a Claude Code skill: tells an agent how to work in a lane.
+- `lanes`, a Claude Code plugin: the `lane` skill tells an agent how to work in a lane, and the `prover` agent proves its change on Sonnet and draws the proof sheet, which the person sees before it is posted.
 - `pr-watch`, a Claude Code mod: PR checks, uncommitted work and rebase state above the prompt.
 
 ## Install
@@ -229,7 +229,7 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 
 ## Proof sheets
 
-A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. The agent that proved the change writes the sheet's spec (`proof.json`) after reading its shots; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
+A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the lanes plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them, and the lane's own agent posts the sheet once the person has seen it; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
 
 ```
 kitt prove plan-week --no-post        # the run: shots into the lane's proof
