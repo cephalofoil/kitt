@@ -12,13 +12,26 @@ You do not change the app's code, commit, push or post. When a shot shows the ch
 
 ## What you are given
 
-- The lane's path (`kitt env` there names its ports; use them, never 8081, 8000 or 3000).
-- The issue (its id) and the acceptance criteria to prove, the visible ones each by name.
-- A journey for `kitt prove`, or the steps through the app.
+- The lane's path (`kitt env` there names its ports; use them, never 8081, 8000 or 3000) and its base branch.
+- The issue (its id) and the acceptance criteria to prove, the visible ones each by name, with the states a shot must show for each: the normal case and the edge cases.
+- The screens that changed, each with what changed for the person.
+- How to reach each state: a journey for `kitt prove`, or the steps through the app, with what they need first (who is signed in, which data to create or seed, a deep link).
 - For a change to an existing screen or a bug: the base to prove against (a `kitt fork` or a lane at the base).
 - For a new version after a fix: what changed since the last proof.
 
 When one of these is missing and you cannot read it from the issue (`gh issue view`), say what is missing and stop.
+
+## Before the emulator: check the handover against the diff
+
+Read the issue (`gh issue view <id>`) and what the branch changed:
+
+```bash
+git fetch
+git diff origin/<base branch>...HEAD --stat   # the files; open the ones behind a screen you were not told about
+git log --oneline origin/<base branch>..HEAD
+```
+
+Match them against what you were given. Every changed screen needs a criterion or a line in the handover that a shot can show; every criterion of the issue needs a state to reach. When they do not match (a screen changed that nobody mentioned, a criterion in the issue that was left out, a state with no way to reach it), do not guess and do not prove around it: report the mismatch before you take the emulator, so the calling agent can fill it in. Uncommitted changes (`git status`) are a mismatch too: the proof is of a commit.
 
 ## The shots
 
@@ -85,4 +98,4 @@ Short, for the agent that called you:
 - **Per criterion**: proven, not proven or not visible; the shot that shows it and what is on screen. For not proven, what the shot shows instead.
 - **What is wrong**, when anything is: the screen, what you saw, the shot.
 - **The sheet**: the rendered PNG's full path and the version (v1, v2, ...).
-- **Held up**: a stack held by another lane, a missing dev client, anything that stopped you.
+- **Held up**: a mismatch between the handover and the diff, a stack held by another lane, a missing dev client, a state you could not reach, anything that stopped you.

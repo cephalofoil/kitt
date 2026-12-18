@@ -101,14 +101,16 @@ The emulator is one device for all lanes, and a proof holds a hard lease on it: 
 
 Do not take the shots or draw the proof sheet yourself. The `lanes:prover` agent does it on a cheaper model: it reads every shot, draws the changes onto them and renders the issue's one **sheet**, with a verdict per acceptance criterion. Start it when the code is ready to be looked at and `kitt check` is green, in the foreground (it needs Bash and Read), and give it:
 
-- the lane's path and the issue's id,
-- each visible acceptance criterion, by name,
-- the journey for `kitt prove`, or the steps through the app,
+- the lane's path, the issue's id and the base branch (`origin/<base branch>`, which its diff is against),
+- each visible acceptance criterion, by name, with the states a shot must show for it: the normal case and every edge case you built (empty, error, long text, many items, a second user),
+- the screens you changed, each with one sentence on what changed for the person,
+- how to reach each state: the journey for `kitt prove`, or the steps through the app, with what they need first (signed in as whom, which data to create or seed, a deep link),
 - for a change to an existing screen or a bug, the base to prove against: `kitt fork` or a lane at the base, never a bare `git worktree`,
 - for a new version after a fix, what changed since the last proof.
 
 It changes no code, commits nothing and posts nothing. It reports a verdict per criterion and the rendered sheet's path.
 
+- **Mismatch**: it checks your handover against the diff and the issue before it takes the emulator. When it names a screen, a criterion or a state you left out, add it and start the prover again.
 - **Fail or partial**: fix what it names, commit, `kitt check`, then start the prover again. It makes the next version of the same sheet (v2, v3, ...).
 - **Stack held by <lane>**: report that and stop. Taking a stack from another agent's test is the person's decision.
 - **Pass**: read the sheet's PNG yourself, then show it to the person: its path and what it shows, per criterion. Post it with `kitt proof sheet post` only after the person says so. That uploads the sheet and posts or edits the issue's one proof comment.
