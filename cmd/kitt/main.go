@@ -30,6 +30,8 @@ const usage = `kitt — lanes for parallel work
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
   kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
+  kitt issue [issue|lane] [--repo r] [--json]  one issue from the repo's tracker, GitHub or Linear: title, state, URL, description
+                                 and comments, newest last, kitt's own proof comments marked; no name is this lane's
   kitt tracker [login] [--repo r]  the repo's tracker and where its token comes from; login keeps a Linear API key (read without echo, mode 0600)
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator
         [--blank | --agent | --prompt t | --new-agent]  with a blank agent, one on its issue, one told t, or one more
@@ -146,7 +148,7 @@ func main() {
 		return
 	}
 	commands := map[string]func([]string) error{
-		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
+		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "issue": cmdIssue, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,

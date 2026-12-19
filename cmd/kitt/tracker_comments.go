@@ -1,15 +1,26 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
+	"slices"
 	"strings"
+	"time"
 )
 
 // trackerComment is one comment on an issue. Mine: written by the account kitt posts as.
 type trackerComment struct {
-	ID   string
-	Body string
-	Mine bool
+	ID      string
+	Body    string
+	Mine    bool
+	Author  string
+	Created time.Time
+}
+
+// newestLast puts comments in the order they were written.
+func newestLast(list []trackerComment) []trackerComment {
+	slices.SortStableFunc(list, func(a, b trackerComment) int { return a.Created.Compare(b.Created) })
+	return list
 }
 
 // commentEditor is a tracker whose comments kitt keeps up to date: a proof sheet has
@@ -18,6 +29,7 @@ type commentEditor interface {
 	postComment(issue, body string) (id string, err error)
 	editComment(id, body string) error
 	deleteComment(id string) error
+	// comments are all of an issue's, newest last.
 	comments(issue string) ([]trackerComment, error)
 }
 
@@ -78,31 +90,56 @@ func (l *linearTracker) deleteComment(id string) error {
 }
 
 func (l *linearTracker) comments(issue string) ([]trackerComment, error) {
-	var out struct {
-		Issue *struct {
-			Comments struct {
-				Nodes []struct {
-					ID   string `json:"id"`
-					Body string `json:"body"`
-					User *struct {
-						IsMe bool `json:"isMe"`
-					} `json:"user"`
-				} `json:"nodes"`
-			} `json:"comments"`
-		} `json:"issue"`
-	}
-	if err := l.do(`query($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body user { isMe } } } } }`,
-		map[string]any{"id": issue}, &out); err != nil {
-		return nil, err
-	}
-	if out.Issue == nil {
-		return nil, fail("Linear has no issue %s", issue)
+	type name struct {
+		IsMe        bool   `json:"isMe"`
+		DisplayName string `json:"displayName"`
+		Name        string `json:"name"`
 	}
 	var list []trackerComment
-	for _, n := range out.Issue.Comments.Nodes {
-		list = append(list, trackerComment{ID: n.ID, Body: n.Body, Mine: n.User != nil && n.User.IsMe})
+	var after any // the first page's cursor is null
+	for {
+		var out struct {
+			Issue *struct {
+				Comments struct {
+					Nodes []struct {
+						ID        string    `json:"id"`
+						Body      string    `json:"body"`
+						CreatedAt time.Time `json:"createdAt"`
+						User      *name     `json:"user"`
+						// An integration's comment has no user: a bot, or a person from another tool.
+						BotActor     *name `json:"botActor"`
+						ExternalUser *name `json:"externalUser"`
+					} `json:"nodes"`
+					PageInfo struct {
+						HasNextPage bool   `json:"hasNextPage"`
+						EndCursor   string `json:"endCursor"`
+					} `json:"pageInfo"`
+				} `json:"comments"`
+			} `json:"issue"`
+		}
+		if err := l.do(`query($id: String!, $after: String) { issue(id: $id) { comments(first: 100, after: $after) { `+
+			`nodes { id body createdAt user { isMe displayName } botActor { name } externalUser { displayName } } pageInfo { hasNextPage endCursor } } } }`,
+			map[string]any{"id": issue, "after": after}, &out); err != nil {
+			return nil, err
+		}
+		if out.Issue == nil {
+			return nil, fail("Linear has no issue %s", issue)
+		}
+		for _, n := range out.Issue.Comments.Nodes {
+			c := trackerComment{ID: n.ID, Body: n.Body, Created: n.CreatedAt, Mine: n.User != nil && n.User.IsMe}
+			for _, who := range []*name{n.User, n.ExternalUser, n.BotActor} {
+				if who != nil && c.Author == "" {
+					c.Author = cmp.Or(who.DisplayName, who.Name)
+				}
+			}
+			list = append(list, c)
+		}
+		page := out.Issue.Comments.PageInfo
+		if !page.HasNextPage || page.EndCursor == "" {
+			return newestLast(list), nil
+		}
+		after = page.EndCursor
 	}
-	return list, nil
 }
 
 // --- GitHub ----------------------------------------------------------------------
@@ -175,9 +212,13 @@ func (g ghTracker) comments(issue string) ([]trackerComment, error) {
 	}
 	var it struct {
 		Comments []struct {
-			ID              string `json:"id"`
-			Body            string `json:"body"`
-			ViewerDidAuthor bool   `json:"viewerDidAuthor"`
+			ID              string    `json:"id"`
+			Body            string    `json:"body"`
+			ViewerDidAuthor bool      `json:"viewerDidAuthor"`
+			CreatedAt       time.Time `json:"createdAt"`
+			Author          struct {
+				Login string `json:"login"`
+			} `json:"author"`
 		} `json:"comments"`
 	}
 	if err := json.Unmarshal([]byte(text), &it); err != nil {
@@ -185,7 +226,7 @@ func (g ghTracker) comments(issue string) ([]trackerComment, error) {
 	}
 	var list []trackerComment
 	for _, c := range it.Comments {
-		list = append(list, trackerComment{ID: c.ID, Body: c.Body, Mine: c.ViewerDidAuthor})
+		list = append(list, trackerComment{ID: c.ID, Body: c.Body, Mine: c.ViewerDidAuthor, Author: c.Author.Login, Created: c.CreatedAt})
 	}
-	return list, nil
+	return newestLast(list), nil
 }

@@ -128,6 +128,8 @@ An unknown key, an unknown kind or a Linear tracker without `team` is an error t
 
 **`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` shows the same issues and starts a lane on one.
 
+**`kitt issue ENG-123`** prints one issue from the repo's tracker, GitHub or Linear: title, state, labels, URL, description and the comments, newest last. A comment kitt posted for a proof is marked as one. A lane's name stands for its issue, and no name for the lane you are in; `--json` gives the same as data. The plugin's `prover` agent checks its handover against the issue with it.
+
 **Where links open.** Every link to a ticket or a pull request follows the tracker, in `kitt dash`, the herdr app, pr-watch and the shell:
 
 | | GitHub repo | Linear repo |

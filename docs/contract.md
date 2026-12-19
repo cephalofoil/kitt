@@ -126,6 +126,10 @@ For a UI beside the lane's agent (pr-watch), run in the lane's folder or with it
 
 `kitt open --ticket`, `kitt open --pr <n>` and `kitt proof open` open them, and print what they opened.
 
+## An issue: `kitt issue --json`
+
+`kitt issue [issue|lane] [--repo r] --json` → `{v, id, on (github|linear), title, state, url, labels, description, comments: [{author, created, body, proof}]}`, newest comment last. `proof` marks a comment kitt posted for a proof.
+
 ## Settings: `kitt config`
 
 - `kitt config get [--repo r]` → `{v, ok, kitt: {home, herdr, using, repos, mod}, repo: {name, root, path, source, etag, sections, schema, values, effective, apps, issues, counts, secrets}}`. `schema` lists every key a UI may edit: `{key, type (string|text|int|bool|string[]|int[]|enum), choices, section, label, help, example, default}`; `values` is what the file says, `effective` what kitt uses.
