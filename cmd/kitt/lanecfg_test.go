@@ -9,7 +9,7 @@ import (
 
 // A lane whose kitt.toml has [tracker] while the main checkout's has none: the
 // lane's own file is the one a command that runs for the lane reads.
-const laneOnlyToml = "[tracker]\nkind = \"linear\"\nteam = \"ENG\"\n[[journey]]\nname = \"j\"\nrun = \"true\"\n[ship]\ntitle = \"from the lane's file\"\n"
+var laneOnlyToml = "[tracker]\nkind = \"linear\"\nteam = \"ENG\"\n[[journey]]\nname = \"j\"\nrun = " + tomlLine() + "\n[ship]\ntitle = \"from the lane's file\"\n"
 
 func inDir(t *testing.T, dir string) {
 	t.Helper()

@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -178,19 +177,7 @@ func TestOpenTicketOnGitHubAndWithoutOne(t *testing.T) {
 // fakeGh puts a gh on PATH that writes its arguments down.
 func fakeGh(t *testing.T) func() string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake gh is a shell script")
-	}
-	dir := t.TempDir()
-	log := filepath.Join(dir, "log")
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\necho \"$@\" >> '"+log+"'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return func() string {
-		data, _ := os.ReadFile(log)
-		return strings.TrimSpace(string(data))
-	}
+	return useFakeProgram(t, "gh", fakeProgram{})
 }
 
 func TestPullRequestOpensWhereTheTrackerIs(t *testing.T) {

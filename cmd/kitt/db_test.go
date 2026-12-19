@@ -6,13 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 )
 
 // No test may reach a real database CLI: unless a test installs a fake, asking for a driver is a bug.
 func TestMain(m *testing.M) {
+	runAsProgram()
 	dbDriverFor = func(DBCfg, Lane) dbDriver {
 		panic("a test asked for the real database driver: install a fake with useFake")
 	}
@@ -446,11 +446,8 @@ func TestParseDBEnvSkipsNoise(t *testing.T) {
 }
 
 func TestCommandDriverRunsTheReposLines(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
 	dir := t.TempDir()
-	d := commandDriver{dir: dir, cfg: DBCfg{Kind: dbCommand, Up: "touch up.marker", Down: "rm up.marker", Status: "test -f up.marker", Env: "echo 'DB_URL=postgres://localhost/x'; echo noise"}}
+	d := commandDriver{dir: dir, cfg: DBCfg{Kind: dbCommand, Up: line("write", "up.marker", ""), Down: line("remove", "up.marker"), Status: line("need", "up.marker"), Env: line("print", "DB_URL=postgres://localhost/x", "print", "noise")}}
 	if d.isUp() {
 		t.Fatal("up before up")
 	}

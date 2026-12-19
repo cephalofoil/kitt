@@ -3,9 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -190,20 +187,11 @@ func TestLinearCommentsInOrder(t *testing.T) {
 }
 
 func TestGitHubIssueWithComments(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake gh is a shell script")
-	}
 	dir := t.TempDir()
-	script := `#!/bin/sh
-case "$*" in
-*"--json comments"*) echo '{"comments":[{"id":"a","body":"one","viewerDidAuthor":false,"createdAt":"2026-12-01T00:00:00Z","author":{"login":"ana"}},{"id":"b","body":"**Proof pass**","viewerDidAuthor":true,"createdAt":"2026-12-02T00:00:00Z","author":{"login":"tom"}}]}' ;;
-*) echo '{"number":412,"title":"Checkout","body":"Pay","url":"https://github.com/a/b/issues/412","state":"OPEN","labels":[]}' ;;
-esac
-`
-	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	useFakeProgram(t, "gh", fakeProgram{Replies: []fakeReply{
+		{"--json comments", `{"comments":[{"id":"a","body":"one","viewerDidAuthor":false,"createdAt":"2026-12-01T00:00:00Z","author":{"login":"ana"}},{"id":"b","body":"**Proof pass**","viewerDidAuthor":true,"createdAt":"2026-12-02T00:00:00Z","author":{"login":"tom"}}]}`},
+		{"", `{"number":412,"title":"Checkout","body":"Pay","url":"https://github.com/a/b/issues/412","state":"OPEN","labels":[]}`},
+	}})
 	view, err := readIssue(RepoConfig{Tracker: TrackerCfg{Kind: "github"}}, dir, "412")
 	if err != nil {
 		t.Fatal(err)

@@ -64,10 +64,11 @@ func proofOfLane(lane Lane) *ProofState {
 	return nil
 }
 
-const twoShots = `[[journey]]
+var twoShots = `[[journey]]
 name = "plan-week"
 note = "the week as an athlete sees it"
-run = "printf one > {shots}/b-second.png; printf two > {shots}/a-first.png; printf x > {shots}/notes.txt; echo $WHO is {lane}; echo journey-output"
+run = ` + tomlLine("write", "{shots}/b-second.png", "one", "write", "{shots}/a-first.png", "two", "write", "{shots}/notes.txt", "x",
+	"env", "WHO", "print", "in {lane}", "print", "journey-output") + `
 [journey.env]
 WHO = "athlete-{slot}"
 `
@@ -96,7 +97,7 @@ func TestProveRunsTheJourneyAndCollectsItsShotsInOrder(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(p.Dir, "01-a-first.png")); string(data) != "two" {
 		t.Fatalf("a-first holds %q", data)
 	}
-	for _, line := range []string{"the week as an athlete sees it", "athlete-2 is " + lane.Name, "journey-output"} {
+	for _, line := range []string{"the week as an athlete sees it", "athlete-2", "in " + lane.Name, "journey-output"} {
 		if !strings.Contains(p.Note, line) {
 			t.Errorf("the note lacks %q:\n%s", line, p.Note)
 		}
@@ -118,7 +119,7 @@ func TestProveShotsDirectoryIsFreshAndOutsideTheRepo(t *testing.T) {
 }
 
 func TestProveFailsOnANonZeroExitAndReleasesTheStack(t *testing.T) {
-	lane, _ := proveWorld(t, "[stack]\nmode = \"single\"\n[[journey]]\nname = \"j\"\nrun = \"printf x > {shots}/s.png; echo it broke here; exit 3\"\n")
+	lane, _ := proveWorld(t, "[stack]\nmode = \"single\"\n[[journey]]\nname = \"j\"\nrun = "+tomlLine("write", "{shots}/s.png", "x", "print", "it broke here", "exit", "3")+"\n")
 	var out bytes.Buffer
 	err := proveLane(&out, lane, "j", map[string]string{"no-post": "true"})
 	if err == nil || !strings.Contains(err.Error(), "fail") {
@@ -159,7 +160,7 @@ func TestProveUnknownJourneyNamesTheOnesThereAre(t *testing.T) {
 }
 
 func TestProveKeepDBAndHostedPassThroughToProofBegin(t *testing.T) {
-	toml := "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = \"true\"\n"
+	toml := "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = " + tomlLine() + "\n"
 	for _, keep := range []bool{false, true} {
 		lane, _ := proveWorld(t, toml)
 		f := localFake()
@@ -188,7 +189,7 @@ func TestProveKeepDBAndHostedPassThroughToProofBegin(t *testing.T) {
 }
 
 func TestProveFillsDBValuesButNeverShowsThem(t *testing.T) {
-	lane, _ := proveWorld(t, "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = \"echo {db:DB_URL} > url.txt; echo {db:DB_URL}\"\n")
+	lane, _ := proveWorld(t, "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = "+tomlLine("write", "url.txt", "{db:DB_URL}", "print", "{db:DB_URL}")+"\n")
 	useFake(t, localFake())
 	var out bytes.Buffer
 	if err := proveLane(&out, lane, "j", map[string]string{"no-post": "true"}); err != nil {
@@ -364,13 +365,14 @@ func TestProveGitHubCommentsVerdictAndNoteAndSaysImagesStayLocal(t *testing.T) {
 	}
 }
 
-const nestedShots = `[[journey]]
-name = "plan-week"
-run = "A={shots}/2026-11-29_100000/flow/screenshots; B={shots}/2026-11-29_110000/flow/screenshots; mkdir -p $B $A; printf 3 > $B/step-001-again.png; printf 2 > $A/step-011-mid.png; printf 1 > $A/step-001-early.png; printf x > $A/log.txt; echo {shots} > where.txt"
-`
+func nestedShots(exit string) string {
+	early, late := "{shots}/2026-11-29_100000/flow/screenshots/", "{shots}/2026-11-29_110000/flow/screenshots/"
+	return "[[journey]]\nname = \"plan-week\"\nrun = " + tomlLine("write", late+"step-001-again.png", "3", "write", early+"step-011-mid.png", "2",
+		"write", early+"step-001-early.png", "1", "write", early+"log.txt", "x", "write", "where.txt", "{shots}", "exit", exit) + "\n"
+}
 
 func TestProveCollectsPNGsFromNestedFoldersInPathOrder(t *testing.T) {
-	lane, _ := proveWorld(t, nestedShots)
+	lane, _ := proveWorld(t, nestedShots("0"))
 	if err := proveLane(&bytes.Buffer{}, lane, "plan-week", map[string]string{"no-post": "true"}); err != nil {
 		t.Fatal(err)
 	}
@@ -396,14 +398,14 @@ func TestProveCollectsPNGsFromNestedFoldersInPathOrder(t *testing.T) {
 }
 
 func TestProveKeepsTheShotsDirectoryOfAFailedJourneyAndNamesIt(t *testing.T) {
-	lane, _ := proveWorld(t, strings.Replace(nestedShots, `echo {shots} > where.txt"`, `echo {shots} > where.txt; exit 1"`, 1))
+	lane, _ := proveWorld(t, nestedShots("1"))
 	var out bytes.Buffer
 	err := proveLane(&out, lane, "plan-week", map[string]string{"no-post": "true"})
 	if err == nil {
 		t.Fatal("the journey failed")
 	}
 	where, _ := os.ReadFile(filepath.Join(lane.Path, "where.txt"))
-	dir := strings.TrimSpace(string(where))
+	dir := filepath.FromSlash(strings.TrimSpace(string(where))) // a line gets {shots} with slashes
 	if !exists(filepath.Join(dir, "2026-11-29_100000", "flow", "screenshots", "step-001-early.png")) {
 		t.Fatalf("the failure's files must survive in %s", dir)
 	}
@@ -448,7 +450,7 @@ func TestPostProofSkipsAProofStampedHosted(t *testing.T) {
 
 func TestProveScrubsDBValuesAndTheTrackerKeyFromNoteAndComment(t *testing.T) {
 	t.Setenv("LINEAR_API_KEY", sentinelKey)
-	lane, _ := proveWorld(t, "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = \"echo db {db:DB_URL}; echo key $LINEAR_API_KEY; false\"\nnote = \"shows the week\"\n")
+	lane, _ := proveWorld(t, "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = "+tomlLine("print", "db {db:DB_URL}", "env", "LINEAR_API_KEY", "exit", "1")+"\nnote = \"shows the week\"\n")
 	useFake(t, localFake())
 	setTicket(t, lane, "ENG-1", 0)
 	f := &fakeTracker{}
@@ -463,6 +465,9 @@ func TestProveScrubsDBValuesAndTheTrackerKeyFromNoteAndComment(t *testing.T) {
 		if strings.Contains(text, localDBURL) || strings.Contains(text, "pw@") || strings.Contains(text, sentinelKey) {
 			t.Errorf("%s leaks a database value or the tracker key:\n%s", name, text)
 		}
+	}
+	if !strings.Contains(p.Note, "[LINEAR_API_KEY]") {
+		t.Errorf("the journey printed the tracker key, which shows as its name:\n%s", p.Note)
 	}
 	if !strings.Contains(p.Note, "{db:DB_URL}") {
 		t.Errorf("the database value shows as its key:\n%s", p.Note)
