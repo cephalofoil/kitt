@@ -49,6 +49,26 @@ jobs:
       - name: go vet (darwin)
         run: GOOS=darwin go vet ./...
 
+  go-windows:
+    name: Go (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # The runner has Git's Unix tools (sh, touch, true) on PATH, a person's
+      # PowerShell does not: a line that needs them has to fail here too.
+      - name: go test, without Unix tools on PATH
+        run: |
+          $env:PATH = ($env:PATH -split ';' | Where-Object {
+            $_ -and -not (Test-Path (Join-Path $_ 'sh.exe')) -and -not (Test-Path (Join-Path $_ 'touch.exe'))
+          }) -join ';'
+          git --version
+          go test ./...
+
   # An installed plugin keeps its cached copy until the version in its
   # plugin.json changes: a plugin changed without a new version never reaches
   # anyone (lanes stayed at 0.1.0 through #21).

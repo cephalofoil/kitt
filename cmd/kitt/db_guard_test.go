@@ -141,7 +141,7 @@ func TestResetAndSeedRefuseWhenTheEnvCannotBeRead(t *testing.T) {
 func TestCommandKindWithAFailingEnvLineNeverResets(t *testing.T) {
 	t.Setenv("KITT_HOME", t.TempDir())
 	dir := t.TempDir()
-	db := DBCfg{Kind: dbCommand, Up: "true", Down: "true", Status: "true", Env: "echo boom >&2; exit 1", Reset: "touch reset-ran", Snapshot: new(bool)}
+	db := DBCfg{Kind: dbCommand, Up: line(), Down: line(), Status: line(), Env: line("warn", "boom", "exit", "1"), Reset: line("write", "reset-ran", ""), Snapshot: new(bool)}
 	cfg := dbCfg(db, "")
 	lane := Lane{Repo: "r", Name: "a", Path: dir}
 	d := commandDriver{dir: dir, cfg: db}
@@ -154,7 +154,7 @@ func TestCommandKindWithAFailingEnvLineNeverResets(t *testing.T) {
 func TestCommandKindWithNoAddressKeyNeverResets(t *testing.T) {
 	t.Setenv("KITT_HOME", t.TempDir())
 	dir := t.TempDir()
-	db := DBCfg{Kind: dbCommand, Up: "true", Down: "true", Status: "true", Env: "echo SECRET=x", Reset: "touch reset-ran", Snapshot: new(bool)}
+	db := DBCfg{Kind: dbCommand, Up: line(), Down: line(), Status: line(), Env: line("print", "SECRET=x"), Reset: line("write", "reset-ran", ""), Snapshot: new(bool)}
 	cfg := dbCfg(db, "")
 	d := commandDriver{dir: dir, cfg: db}
 	if _, err := resetDB(cfg, Lane{Repo: "r", Name: "a", Path: dir}, d, nil); err == nil || !strings.Contains(err.Error(), "no address") {

@@ -175,11 +175,8 @@ func TestCommandKindWithoutResetLineDoesNothingDestructive(t *testing.T) {
 }
 
 func TestCommandDriverResetAndDumpLines(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
 	dir := t.TempDir()
-	d := commandDriver{dir: dir, cfg: DBCfg{Kind: dbCommand, Reset: "touch was-reset", Dump: "echo data > {dump}"}}
+	d := commandDriver{dir: dir, cfg: DBCfg{Kind: dbCommand, Reset: line("write", "was-reset", ""), Dump: "echo data > {dump}"}}
 	if !d.canReset() || (commandDriver{}).canReset() {
 		t.Fatal("canReset follows the reset line")
 	}
@@ -365,7 +362,7 @@ func TestFailedResetAbortsTheStartAndStartsNoApp(t *testing.T) {
 // --- proof begin -------------------------------------------------------------------
 
 func TestProofBeginResetsThisLaneUnlessKeepDB(t *testing.T) {
-	lane := guardRepo(t, "[db]\nkind = \"supabase\"\nseed = [\"true\"]\n", "PLAIN=1\n")
+	lane := guardRepo(t, "[db]\nkind = \"supabase\"\nseed = ["+tomlLine()+"]\n", "PLAIN=1\n")
 	f := localFake()
 	useFake(t, f)
 	if err := proofBegin(lane, map[string]string{"no-emulator": "true"}); err != nil {

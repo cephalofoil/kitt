@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -232,17 +231,10 @@ func TestNewTicketOnlyFromTicketNames(t *testing.T) {
 // With herdr up but failing (its worktree create, then the agent's workspace),
 // kitt new makes the lane with git, installs it, and only then reports the agent.
 func TestNewSetsUpLaneWhenAgentFails(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake herdr is a shell script")
-	}
 	w := newLaneWorld(t)
-	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "herdr"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	herdr := useFakeProgram(t, "herdr", fakeProgram{Exit: 1})
 	herdrPicked, herdrUsing = true, tuiBackend{}
-	if err := os.WriteFile(filepath.Join(w.repo, "kitt.toml"), []byte("name = \"r\"\nbase = \"main\"\nsetup = [\"touch installed\"]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(w.repo, "kitt.toml"), []byte("name = \"r\"\nbase = \"main\"\nsetup = ["+tomlLine("write", "installed", "")+"]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	err := cmdNew([]string{"tryout", "--repo", "r", "--agent"})
@@ -251,6 +243,9 @@ func TestNewSetsUpLaneWhenAgentFails(t *testing.T) {
 	}
 	if !exists(filepath.Join(w.lanePath("tryout"), "installed")) {
 		t.Error("the lane was left without its setup")
+	}
+	if herdr() == "" {
+		t.Error("the fake herdr was never asked")
 	}
 }
 

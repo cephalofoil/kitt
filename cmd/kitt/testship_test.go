@@ -55,7 +55,7 @@ func TestTestLayerFromFlags(t *testing.T) {
 }
 
 func TestTestRunsTheLayersLinesFromTheLaneRoot(t *testing.T) {
-	lane, cfg := testLane(t, "[test]\nunit = [\"echo {lane}-{slot} > unit.txt\", \"true\"]\ne2e = [\"echo e2e > e2e.txt\"]\n")
+	lane, cfg := testLane(t, "[test]\nunit = [\"echo {lane}-{slot} > unit.txt\", "+tomlLine()+"]\ne2e = [\"echo e2e > e2e.txt\"]\n")
 	var out bytes.Buffer
 	if err := runTests(&out, lane, cfg, "unit"); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
@@ -73,7 +73,7 @@ func TestTestRunsTheLayersLinesFromTheLaneRoot(t *testing.T) {
 }
 
 func TestTestExitsNonZeroWhenALineFailsAndRunsTheRest(t *testing.T) {
-	lane, cfg := testLane(t, "[test]\nunit = [\"echo boom; false\", \"echo after > after.txt\"]\n")
+	lane, cfg := testLane(t, "[test]\nunit = ["+tomlLine("print", "boom", "exit", "1")+", \"echo after > after.txt\"]\n")
 	var out bytes.Buffer
 	err := runTests(&out, lane, cfg, "unit")
 	if err == nil || !strings.Contains(err.Error(), "1 of 2") {
@@ -100,7 +100,7 @@ func TestTestDBWithoutDBSection(t *testing.T) {
 	}
 }
 
-const testDBToml = "[db]\nkind = \"supabase\"\n[test]\ndb = [\"echo {db:DB_URL} > url.txt\", \"true\"]\n"
+var testDBToml = "[db]\nkind = \"supabase\"\n[test]\ndb = [\"echo {db:DB_URL} > url.txt\", " + tomlLine() + "]\n"
 
 func TestTestDBBringsTheDatabaseUpAndUsesItBeforeTheLines(t *testing.T) {
 	lane, cfg := testLane(t, testDBToml)
