@@ -99,7 +99,7 @@ A lane goes when its PR is merged, its tip is on the remote and its tree is clea
 
 The emulator is one device for all lanes, and a proof holds a hard lease on it: other lanes wait until it ends. `kitt focus` and `kitt up` leave only a soft one, which the next lane simply takes over.
 
-Do not take the shots or draw the proof sheet yourself. The `lanes:prover` agent does it on a cheaper model: it reads every shot, draws the changes onto them and renders the issue's one **sheet**, with a verdict per acceptance criterion. Start it when the code is ready to be looked at and `kitt check` is green, in the foreground (it needs Bash and Read), and give it:
+Do not take the shots or draw the proof sheet yourself. The `kitt:prover` agent does it on a cheaper model: it reads every shot, draws the changes onto them and renders the issue's one **sheet**, with a verdict per acceptance criterion. Start it when the code is ready to be looked at and `kitt check` is green, in the foreground (it needs Bash and Read), and give it:
 
 - the lane's path, the issue's id and the base branch (`origin/<base branch>`, which its diff is against),
 - each visible acceptance criterion, by name, with the states a shot must show for it: the normal case and every edge case you built (empty, error, long text, many items, a second user),

@@ -1,10 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { duration, headline, overall } from '../core/parse'
-import type { Overall } from '../core/parse'
-import { type Answer, createState, createSteps, MOST, tail, why } from '../core/steps'
-import type { PrWatchGit, PrWatchSnapshot } from '../types'
+import { duration, headline, overall } from '../pr-watch/core/parse'
+import type { Overall } from '../pr-watch/core/parse'
+import { type Answer, createState, createSteps, MOST, tail, why } from '../pr-watch/core/steps'
+import type { PrWatchGit, PrWatchSnapshot } from '../pr-watch/types'
 
 const PANE = 'pr-watch'
 const TICK_MS = 15_000
@@ -18,9 +18,9 @@ const FETCH_TICKS = 20
 // so in one line with two keys: resolve it with Claude, or cancel. Only the first
 // gives Claude a turn.
 const TOOL = {
-  commit: 'mcp__pr-watch__commit',
-  push: 'mcp__pr-watch__push',
-  rebase: 'mcp__pr-watch__rebase_and_push',
+  commit: 'mcp__kitt__commit',
+  push: 'mcp__kitt__push',
+  rebase: 'mcp__kitt__rebase_and_push',
 } as const
 
 // What a key sends is a few words the person reads in the transcript. How to do
@@ -93,13 +93,13 @@ function howFor(asked: string): string | null {
   return null
 }
 
-const snapshot = atom({ plugin: 'pr-watch', key: 'snapshot' } as const, null)
-const gitState = atom({ plugin: 'pr-watch', key: 'git' } as const, null)
-const hiddenPr = atom({ plugin: 'pr-watch', key: 'hiddenPr' } as const, null)
-const hiddenRebase = atom({ plugin: 'pr-watch', key: 'hiddenRebase' } as const, null)
-const isLoaded = atom({ plugin: 'pr-watch', key: 'isLoaded' } as const, false)
-const doing = atom({ plugin: 'pr-watch', key: 'doing' } as const, null)
-const halted = atom({ plugin: 'pr-watch', key: 'halted' } as const, null)
+const snapshot = atom({ plugin: 'kitt', key: 'snapshot' } as const, null)
+const gitState = atom({ plugin: 'kitt', key: 'git' } as const, null)
+const hiddenPr = atom({ plugin: 'kitt', key: 'hiddenPr' } as const, null)
+const hiddenRebase = atom({ plugin: 'kitt', key: 'hiddenRebase' } as const, null)
+const isLoaded = atom({ plugin: 'kitt', key: 'isLoaded' } as const, false)
+const doing = atom({ plugin: 'kitt', key: 'doing' } as const, null)
+const halted = atom({ plugin: 'kitt', key: 'halted' } as const, null)
 
 const GLYPH = { pass: '✓', fail: '✗', running: '●', queued: '○', skipped: '–' } as const
 const COLOR = { pass: 'green', fail: 'red', running: 'yellow', queued: 'gray', skipped: 'gray' } as const
@@ -643,11 +643,11 @@ export const register: Register = (on, options) => {
     return answer === 'Merge' ? next(e) : { deny: NO_MERGE }
   }).catch(($, e, next) => (next.called ? next(e) : { deny: NO_MERGE }))
 
-  on('tool.call', { tool: 'mcp__pr-watch__commit' }, async ($, e) =>
+  on('tool.call', { tool: 'mcp__kitt__commit' }, async ($, e) =>
     answerOf(await stepsFor($).commit(e as { subject?: unknown; body?: unknown; paths?: unknown })),
   )
-  on('tool.call', { tool: 'mcp__pr-watch__push' }, async ($, e) => answerOf(await stepsFor($).push(e as { force_with_lease?: unknown })))
-  on('tool.call', { tool: 'mcp__pr-watch__rebase_and_push' }, async $ => answerOf(await stepsFor($).rebase()))
+  on('tool.call', { tool: 'mcp__kitt__push' }, async ($, e) => answerOf(await stepsFor($).push(e as { force_with_lease?: unknown })))
+  on('tool.call', { tool: 'mcp__kitt__rebase_and_push' }, async $ => answerOf(await stepsFor($).rebase()))
 
   // A key's few words get their instructions here, unseen by the person.
   on('prompt.submit', ($, e, next) => {

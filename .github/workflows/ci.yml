@@ -12,7 +12,7 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-# The Claude Code mod in pr-watch/ has no job: it has no package.json, its
+# The Claude Code plugin in plugin/ has no job: it has no package.json, its
 # tsconfig extends .claude-plugin/types/tsconfig.json, which is gitignored and
 # not in the repo, and its tests import `claude-code/testing`, which only
 # `claude plugin test` provides. A plain `bun test` there fails.
@@ -90,7 +90,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: pr-watch/opencode
+        working-directory: plugin/pr-watch/opencode
     steps:
       - uses: actions/checkout@v4
 

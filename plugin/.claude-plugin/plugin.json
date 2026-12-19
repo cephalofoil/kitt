@@ -1,0 +1,17 @@
+{
+  "name": "kitt",
+  "version": "0.1.0",
+  "description": "The agent side of kitt: the lane skill (ports, checks, proof), the prover agent that proves a change on the shared emulator, and pr-watch above the prompt (the branch PR with its checks, uncommitted work with a commit-and-push key, and how far the branch is behind with a rebase key).",
+  "types": "./pr-watch/types/index.d.ts",
+  "author": {
+    "name": "cephalofoil"
+  },
+  "userConfig": {
+    "autoRebase": {
+      "type": "boolean",
+      "title": "Auto-rebase",
+      "description": "Rebase and push a branch with an open PR by itself when it falls behind and the rebase is clean",
+      "default": false
+    }
+  }
+}

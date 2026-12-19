@@ -1,21 +1,16 @@
 {
-  "name": "kitt",
+  "name": "wikon",
   "owner": {
     "name": "cephalofoil"
   },
   "plugins": [
     {
-      "name": "pr-watch",
-      "source": "./pr-watch",
-      "description": "PR checks, uncommitted work and rebase state above the prompt"
-    },
-    {
-      "name": "lanes",
-      "source": "./lanes",
-      "description": "The agent side of kitt lanes: ports, checks, proof"
+      "name": "kitt",
+      "source": "./plugin",
+      "description": "Parallel dev work with kitt: the lane skill, the prover agent and pr-watch above the prompt"
     }
   ],
   "metadata": {
-    "description": "Mods and skills for parallel dev work with kitt"
+    "description": "The kitt experience for Claude Code, in one plugin"
   }
 }

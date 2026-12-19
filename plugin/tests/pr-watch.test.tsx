@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { countBoxes, headline, parseChecks, parseLog } from '../core/parse'
+import { countBoxes, headline, parseChecks, parseLog } from '../pr-watch/core/parse'
 
 const RUN = 'https://github.com/o/r/actions/runs/11/job/'
 const ROLLUP = [
@@ -116,7 +116,7 @@ test('with nothing to decide, Push and Rebase run git themselves and send no pro
   await $.tool.call({ tool: 'Bash', command: 'git status' } as never)
 
   const band = await $.ui.mount({
-    plugin: 'pr-watch',
+    plugin: 'kitt',
     surface: 'terminal',
     component: 'AbovePrompt',
     props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120 } as never,
@@ -156,7 +156,7 @@ test('a rebase that conflicts where the check saw none is remembered: the band n
   await $.tool.call({ tool: 'Bash', command: 'git status' } as never)
 
   const band = await $.ui.mount({
-    plugin: 'pr-watch',
+    plugin: 'kitt',
     surface: 'terminal',
     component: 'AbovePrompt',
     props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120 } as never,
@@ -205,7 +205,7 @@ test('Push & open PR runs the checks, pushes and opens the PR a fork wrote', asy
   await $.tool.call({ tool: 'Bash', command: 'git status' } as never)
 
   const band = await $.ui.mount({
-    plugin: 'pr-watch',
+    plugin: 'kitt',
     surface: 'terminal',
     component: 'AbovePrompt',
     props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120 } as never,
@@ -263,7 +263,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await $.tool.call({ tool: 'Bash', command: 'git commit -m x' } as never)
 
     const band = await $.ui.mount({
-      plugin: 'pr-watch',
+      plugin: 'kitt',
       surface,
       component: 'AbovePrompt',
       props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120 } as never,
@@ -302,7 +302,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
     // The pane keeps the reason whole, with the same two keys.
     const stop = await $.ui.mount({
-      plugin: 'pr-watch',
+      plugin: 'kitt',
       surface,
       component: 'Pane',
       requestId: 'pr-watch',
@@ -335,7 +335,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await band.unmount()
 
     const pane = await $.ui.mount({
-      plugin: 'pr-watch',
+      plugin: 'kitt',
       surface,
       component: 'Pane',
       requestId: 'pr-watch',

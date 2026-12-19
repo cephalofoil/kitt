@@ -6,7 +6,7 @@ pr-watch for [opencode](https://opencode.ai). Above the prompt it shows:
 - uncommitted work;
 - how far the branch is behind the default branch.
 
-Keys commit, push and rebase, and the model gets the same steps as tools. It is the opencode side of kitt's Claude Code mod in `pr-watch/`, and it needs `git` and `gh`.
+Keys commit, push and rebase, and the model gets the same steps as tools. It is the opencode side of the pr-watch band in kitt's Claude Code plugin (`plugin/`), and it needs `git` and `gh`.
 
 ## How it gets to opencode
 
@@ -44,4 +44,4 @@ Options, set where `tui.json` lists it:
 
 ## Development
 
-The steps and the parsing live in `../core/`, the types in `../types/`: the Claude Code mod runs the same ones. `bun run typecheck` and `bun test` check the plugin. Its tests are named `*.spec.tsx`, so `claude plugin test` on the mod's folder leaves them to bun. When the files the binary carries change, `../embed.go` lists them.
+The steps and the parsing live in `../core/`, the types in `../types/`: the Claude Code mod runs the same ones. `bun run typecheck` and `bun test` check the plugin. Its tests are named `*.spec.tsx`, so `claude plugin test` on the plugin's folder leaves them to bun. When the files the binary carries change, `../embed.go` lists them.
