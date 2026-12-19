@@ -5,11 +5,13 @@
 
 Parallel work on a repo as **lanes**: one worktree per ticket, each with its own ports, its own agent in [herdr](https://herdr.dev), and a proof that the change works in the app.
 
-Three parts:
+Two parts:
 
 - `kitt`, a Go CLI: lanes, dev servers, the emulator, checks, proofs, and a dashboard.
-- `lanes`, a Claude Code plugin: the `lane` skill tells an agent how to work in a lane, and the `prover` agent proves its change on Sonnet and draws the proof sheet, which the person sees before it is posted.
-- `pr-watch`, a Claude Code mod: PR checks, uncommitted work and rebase state above the prompt.
+- `kitt`, a Claude Code plugin from the `wikon` marketplace, everything kitt brings to the agent in one install:
+  - the `lane` skill tells an agent how to work in a lane;
+  - the `prover` agent proves its change on Sonnet and draws the proof sheet, which the person sees before it is posted;
+  - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
 
 ## Install
 
@@ -17,9 +19,10 @@ Three parts:
 go build -o ~/.local/bin/kitt ./cmd/kitt     # any directory on PATH; on Windows see below
 
 /plugin marketplace add cephalofoil/kitt
-/plugin install pr-watch@kitt
-/plugin install lanes@kitt
+/plugin install kitt@wikon
 ```
+
+Coming from the separate `pr-watch@kitt` and `lanes@kitt`: remove both and the old marketplace first (`/plugin marketplace remove kitt`), then add it again as above. The skill is now `kitt:lane`, the agent `kitt:prover`, and pr-watch's tools are `mcp__kitt__*`.
 
 `kitt doctor` says what is missing (git, gh, herdr or herdr-app and hc, adb or the iOS simulator, symlinks), which herdr kitt uses and which device.
 
@@ -229,7 +232,7 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 
 ## Proof sheets
 
-A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the lanes plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them, and the lane's own agent posts the sheet once the person has seen it; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
+A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the kitt plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them, and the lane's own agent posts the sheet once the person has seen it; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
 
 ```
 kitt prove plan-week --no-post        # the run: shots into the lane's proof
@@ -579,19 +582,19 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 **Merging is yours.** No key and no tool merges. When Claude runs `gh pr merge` anyway, the call is held and you are asked; anything but "Merge" refuses it.
 
-**Auto-rebase** is an option of the plugin, off by default (`/plugin`, pr-watch, configure). On, a branch with an open PR that falls behind is rebased and pushed without a key press, as long as the tree is clean and the rebase has no conflicts.
+**Auto-rebase** is an option of the plugin, off by default (`/plugin`, kitt, configure). On, a branch with an open PR that falls behind is rebased and pushed without a key press, as long as the tree is clean and the rebase has no conflicts.
 
 The tools, as Claude sees them:
 
-- `mcp__pr-watch__commit` `{ subject, body?, paths? }`: stages and commits. Refuses on the default branch. Never pushes.
-- `mcp__pr-watch__push` `{ force_with_lease? }`: pushes. A refused push answers with the commits the remote holds; forcing then overwrites exactly those.
-- `mcp__pr-watch__rebase_and_push`: rebases onto the default branch and pushes with lease. A conflicting rebase is undone and answered with the files.
+- `mcp__kitt__commit` `{ subject, body?, paths? }`: stages and commits. Refuses on the default branch. Never pushes.
+- `mcp__kitt__push` `{ force_with_lease? }`: pushes. A refused push answers with the commits the remote holds; forcing then overwrites exactly those.
+- `mcp__kitt__rebase_and_push`: rebases onto the default branch and pushes with lease. A conflicting rebase is undone and answered with the files.
 
 The branch name sits at the end of the hint line. `/pr-watch` opens the full view of the PR. Keys work once the band has focus (click it, or ctrl+x tab).
 
 ### In opencode
 
-`pr-watch/opencode` brings the band, its keys (`ctrl+x` then `i` commit, `p` push, `o` rebase, `w` the PR) and the tools (`pr_watch_commit`, `pr_watch_push`, `pr_watch_rebase_and_push`) to opencode. It comes with kitt and is not published as a package; see [opencode](#opencode) for how it gets there. Its merge guard is weaker than the mod's: merging is held by opencode's own permission prompt, and that prompt offers "always".
+`plugin/pr-watch/opencode` brings the band, its keys (`ctrl+x` then `i` commit, `p` push, `o` rebase, `w` the PR) and the tools (`pr_watch_commit`, `pr_watch_push`, `pr_watch_rebase_and_push`) to opencode. It comes with kitt and is not published as a package; see [opencode](#opencode) for how it gets there. Its merge guard is weaker than the mod's: merging is held by opencode's own permission prompt, and that prompt offers "always".
 
 ## opencode
 
@@ -606,22 +609,27 @@ Nothing goes into the worktree or into opencode's own config, and nothing is dow
 
 For opencode sessions outside lanes, `kitt opencode install` puts both plugins into `~/.config/opencode/kitt/` and adds them to the `plugin` lists of `opencode.json` and `tui.json`. Everything else in those files stays, and the first install keeps a `.kitt-backup` of each. `kitt opencode uninstall` takes them out again, and `kitt opencode` says what is where.
 
-pr-watch is one folder for both hosts:
+The Claude Code plugin is one folder, `plugin/`, and the marketplace installs all of it. pr-watch's code sits in it for both hosts:
 
 ```
-pr-watch/
-  core/        the git and gh steps and the reading of checks, with nothing of a host in them
-  types/       the types both share, and the mod's state
-  hooks/       the Claude Code mod (the marketplace installs all of pr-watch/)
-  opencode/    the same band, keys and tools as an opencode plugin
-  embed.go     what the kitt binary carries for opencode: opencode/, core/ and types/
+plugin/
+  .claude-plugin/  the manifest: the plugin kitt, its option autoRebase
+  skills/lane/     the lane skill (kitt:lane)
+  agents/          the prover agent (kitt:prover)
+  hooks/           the Claude Code mod: pr-watch's band, keys and tools
+  tests/           the mod's tests, for `claude plugin test plugin`
+  pr-watch/
+    core/          the git and gh steps and the reading of checks, with nothing of a host in them
+    types/         the types both share, and the mod's state
+    opencode/      the same band, keys and tools as an opencode plugin
+    embed.go       what the kitt binary carries for opencode: opencode/, core/ and types/
 ```
 
-Both hosts import `core/` and `types/` by relative path, and both installs keep those paths: Claude Code copies the whole folder, and kitt writes the embedded files at the same places. There is no copy to keep in step.
+Both hosts import `core/` and `types/` by relative path, and both installs keep those paths: Claude Code copies the whole plugin folder, and kitt writes the embedded files at the same places beside each other. There is no copy to keep in step.
 
 ## Development
 
-CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the CLI, and the typecheck and tests of `pr-watch/opencode`. The Claude Code mod's tests run only through `claude plugin test`, not in CI.
+CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the CLI, and the typecheck and tests of `plugin/pr-watch/opencode`. The Claude Code plugin's tests run only through `claude plugin test plugin`, not in CI. A change to `plugin/` needs a new `version` in its `plugin.json`, or installs never pick it up; CI checks that.
 
 ## License
 

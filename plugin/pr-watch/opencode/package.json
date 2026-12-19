@@ -8,7 +8,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cephalofoil/kitt.git",
-    "directory": "pr-watch/opencode"
+    "directory": "plugin/pr-watch/opencode"
   },
   "exports": {
     "./server": "./server.ts",

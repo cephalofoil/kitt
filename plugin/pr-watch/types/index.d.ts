@@ -43,7 +43,7 @@ export type PrWatchGit = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'pr-watch': {
+    kitt: {
       snapshot: PrWatchSnapshot | null
       git: PrWatchGit | null
       hiddenPr: string | null
