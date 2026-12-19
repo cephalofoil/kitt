@@ -394,3 +394,28 @@ func TestBlockingLease(t *testing.T) {
 		t.Fatal("the parallel mode blocks")
 	}
 }
+
+// A Linear ticket has no number: the list names it by its id, whole, as the
+// preview beside it does.
+func TestBacklogListNamesATicketByItsID(t *testing.T) {
+	issues := []Issue{{Ticket: "SLM-128", Title: "First"}, {Ticket: "LONGKEY-1234", Title: "Second"}, {Number: 412, Title: "Third"}}
+	d := dash{loaded: true, width: 140, height: 30, backlog: backlog{open: true, repo: "r", issues: issues, loaded: true}}
+	var rows []string
+	for _, line := range strings.Split(ansi.Strip(d.backlogView(140)), "\n") {
+		if list, _, beside := strings.Cut(line, "│"); beside {
+			rows = append(rows, list)
+		}
+	}
+	if len(rows) < len(issues) {
+		t.Fatalf("%d rows: %q", len(rows), rows)
+	}
+	at := strings.Index(rows[1], "Second")
+	for i, want := range []string{"SLM-128 ", "LONGKEY-1234 ", "#412 "} {
+		if !strings.Contains(rows[i], want) || strings.Contains(rows[i], "#0") {
+			t.Errorf("row %d lacks %q: %q", i, want, rows[i])
+		}
+		if title := issues[i].Title; len([]rune(rows[i][:max(0, strings.Index(rows[i], title))])) != len([]rune(rows[1][:max(0, at)])) {
+			t.Errorf("the titles are not in one column: %q", rows)
+		}
+	}
+}

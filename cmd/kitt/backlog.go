@@ -538,7 +538,7 @@ func (d dash) backlogView(width int) string {
 	titleW := max(10, listW-(2+numW+ageW+laneW+labelW+3))
 	for i := first; i < len(shown) && i < first+listH; i++ {
 		issue := shown[i]
-		pointer, number := "  ", cut(fmt.Sprintf("#%d", issue.Number), 7)
+		pointer, number := "  ", cut(issue.label(), numW)
 		title := cut(issue.Title, titleW)
 		if i == b.cursor {
 			pointer, number, title = accent.Render("▸ "), bold.Render(number), bold.Render(title)
