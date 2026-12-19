@@ -51,6 +51,21 @@ test("keys: a row's key runs its action, the board's keys the board's", () => {
   assert.equal(M.boardKey("Q", row, v), null);
 });
 
+test("a cell that is a link runs the action kitt named on it, where the repo's tracker is", () => {
+  const v = M.parseView(golden).view;
+  const github = M.findRow(v, "lane:shop/412-checkout"), linear = M.findRow(v, "lane:app/eng-14-logout");
+  assert.equal(M.cellAction(github, github.cells.pr).label, "PR on GitHub");
+  assert.equal(M.cellAction(github, github.cells.ticket).label, "issue on GitHub");
+  assert.equal(M.cellAction(linear, linear.cells.pr).label, "PR in Linear");
+  assert.equal(M.cellAction(linear, linear.cells.ticket).label, "ticket in Linear");
+  assert.equal(M.cellAction(linear, linear.cells.proof).label, "proof sheet");
+  assert.equal(M.cellAction(linear, linear.cells.title), null, "plain text is no link");
+  assert.equal(M.cellAction(linear, { text: "x", action: "gone" }), null);
+  assert.equal(M.boardKey("l", linear, v).action.id, "issue");
+  assert.equal(M.boardKey("L", linear, v).action.id, "linear-pr");
+  assert.equal(M.boardKey("L", github, v).action.id, "github");
+});
+
 test("keyName: chords are not keys; shift-tab and shifted letters are", () => {
   assert.equal(M.keyName({ key: "j", modifiers: {} }), "j");
   assert.equal(M.keyName({ key: "j", modifiers: { control: true } }), null);

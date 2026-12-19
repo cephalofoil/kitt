@@ -394,10 +394,10 @@ func (d dash) backlogKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return d, nil
 			}
 			picked := shown[b.cursor]
-			d.busy = "browser → issue " + picked.label()
+			d.busy = "opening issue " + picked.label()
 			return d, func() tea.Msg {
 				if picked.Ticket != "" {
-					if err := openFile(picked.URL); err != nil {
+					if err := openLink(picked.URL); err != nil {
 						return doneMsg(err.Error())
 					}
 				} else if _, err := run(repo.Path, "gh", "issue", "view", picked.arg(), "--web"); err != nil {
@@ -607,7 +607,7 @@ func (d dash) backlogView(width int) string {
 		out.WriteString("\n")
 	}
 
-	keys := [][2]string{{"enter", "start a lane"}, {"space", "read on"}, {"/", "filter"}, {"o", "browser"}, {"r", "reload"}, {"tab", "next repo"}, {"esc", "back"}}
+	keys := [][2]string{{"enter", "start a lane"}, {"space", "read on"}, {"/", "filter"}, {"o", "open"}, {"r", "reload"}, {"tab", "next repo"}, {"esc", "back"}}
 	var legend []string
 	for _, key := range keys {
 		legend = append(legend, accent.Render(key[0])+" "+dim.Render(key[1]))

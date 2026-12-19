@@ -1,5 +1,5 @@
 import { countBoxes, issueNumber, parseChecks, parseLog } from './parse'
-import type { PrWatchCheck, PrWatchGit, PrWatchIssue, PrWatchLog, PrWatchSnapshot } from '../types'
+import type { PrWatchCheck, PrWatchGit, PrWatchIssue, PrWatchLane, PrWatchLog, PrWatchSnapshot } from '../types'
 
 // The fixed steps of pr-watch, with nothing of a host in them. The Claude Code
 // mod and the opencode plugin both run them, as tools the model calls and for
@@ -28,6 +28,10 @@ export const why = (ran: { stderr: string; stdout: string } | null): string =>
 
 export const tail = (ran: { stderr: string; stdout: string } | null, most: number): string =>
   `${ran?.stdout ?? ''}\n${ran?.stderr ?? ''}`.split(/\r?\n/).filter(line => line.trim() !== '').slice(-most).join('\n')
+
+/** What the key that opens the PR is called: kitt says where the repo's tracker is. */
+export const openLabel = (lane: PrWatchLane | null): string =>
+  lane === null ? 'Open in browser' : lane.tracker === 'linear' ? 'Open in Linear' : 'Open on GitHub'
 
 /** What the steps remember between calls: kept apart from them, so a host may make the steps anew for each call. */
 export function createState() {
@@ -386,7 +390,43 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     }
   }
 
-  return { text, loadGit, loadPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
+  // --- The lane: what kitt knows to open --------------------------------------
+
+  /** The lane as kitt sees it; null in a repo kitt does not know, without kitt, or with one too old to say. */
+  async function loadLane(): Promise<PrWatchLane | null> {
+    const said = await text(['kitt', 'status', '--json'])
+
+    if (said === null || !said.startsWith('{')) return null
+
+    try {
+      const lane = JSON.parse(said) as PrWatchLane & { v?: number }
+
+      return lane.v === 1 ? { tracker: lane.tracker, ticket: lane.ticket, proof: lane.proof } : null
+    } catch {
+      return null
+    }
+  }
+
+  /** The last line a kitt command wrote: what it opened, or why not. */
+  const line = (ran: Ran | null): string => why(ran).replace(/^kitt: /, '')
+
+  /** Opens the lane's ticket or proof; kitt decides what and where. Answers with kitt's own line. */
+  async function open(what: 'ticket' | 'proof'): Promise<string> {
+    return line(await run(what === 'ticket' ? ['kitt', 'open', '--ticket'] : ['kitt', 'proof', 'open'], 30_000))
+  }
+
+  /** Opens the PR where the repo's tracker is, which kitt knows; in a repo without kitt, on GitHub. */
+  async function openPr(number: number): Promise<string> {
+    const ran = await run(['kitt', 'open', '--pr', String(number)], 30_000)
+
+    if (ran?.exitCode === 0) return line(ran)
+
+    const gh = await run(['gh', 'pr', 'view', String(number), '--web'])
+
+    return gh?.exitCode === 0 ? `opened PR #${number} on GitHub` : why(gh)
+  }
+
+  return { text, loadGit, loadPr, loadLane, open, openPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
 }
 
 export type Steps = ReturnType<typeof createSteps>

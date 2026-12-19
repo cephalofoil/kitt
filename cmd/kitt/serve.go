@@ -114,8 +114,9 @@ func gather(withPRs bool) viewIn {
 			cfg = loadRepoConfig(lane.Main, lane.Path)
 			configs[lane.Main+"\x00"+lane.Path] = cfg
 		}
-		item := laneIn{View: lane, Usual: laneUsualKind(lane, cfg)}
+		item := laneIn{View: lane, Usual: laneUsualKind(lane, cfg), Team: cfg.Tracker.linearTeam()}
 		if lane.Managed {
+			item.Sheet = laneSheet(lane.Lane, item.Team)
 			hasLane[lane.Repo+"\x00"+lane.Branch] = true
 			item.Blocked = blockingLease(lane.Repo, lane.key())
 			item.Openings, item.Chosen = laneOpenings(lane, cfg, item.Blocked)

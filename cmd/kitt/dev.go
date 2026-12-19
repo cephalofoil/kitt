@@ -381,16 +381,29 @@ func recordDev(lane Lane, app string, start DevStart) {
 	})
 }
 
-// cmdOpen opens a lane's web app in the browser.
+// cmdOpen opens a lane's web app in the browser, its ticket, or a pull request.
 func cmdOpen(args []string) error {
-	rest, opts := flags(args)
-	// A lane's ticket: its page as the tracker gave it, or a GitHub issue by number.
+	rest, opts := flags(args, "ticket", "github")
+	say := func(said string, err error) error {
+		if err != nil {
+			return err
+		}
+		fmt.Println(said)
+		return nil
+	}
+	if opts["ticket"] != "" {
+		lane, err := findLane(strings.Join(rest, ""))
+		if err != nil {
+			return err
+		}
+		return say(openTicket(lane))
+	}
+	// A page by its address, or a GitHub issue by its number.
 	if url := opts["url"]; url != "" {
 		if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
 			return fail("kitt open --url takes a web address, not %q", url)
 		}
-		fmt.Println("opened " + url)
-		return openFile(url)
+		return say("opened "+url, openLink(url))
 	}
 	if number := opts["issue"]; number != "" {
 		repo, err := findRepo(opts["repo"])
@@ -403,7 +416,7 @@ func cmdOpen(args []string) error {
 		fmt.Println("opened issue #" + number)
 		return nil
 	}
-	// A pull request opens on GitHub: the UIs never call gh themselves.
+	// A pull request opens where the repo's tracker is: the UIs never call gh themselves.
 	if number := opts["pr"]; number != "" {
 		// A repo kitt does not know (one of your pull requests elsewhere): by its GitHub name.
 		if slug := opts["gh"]; slug != "" {
@@ -417,11 +430,7 @@ func cmdOpen(args []string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := run(repo.Path, "gh", "pr", "view", number, "--web"); err != nil {
-			return err
-		}
-		fmt.Println("opened PR #" + number)
-		return nil
+		return say(openPullRequest(repo, number, opts["github"] != ""))
 	}
 	laneArg := ""
 	if len(rest) > 0 {

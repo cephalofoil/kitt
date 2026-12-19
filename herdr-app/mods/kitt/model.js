@@ -90,6 +90,12 @@ export function findRow(view, id) {
   return allRows(view).find((r) => r.id === id) || null;
 }
 
+/** The action a click on a cell runs: the one kitt named on it, null when it is no link. */
+export function cellAction(row, cell) {
+  const id = str(cell && cell.action);
+  return (id && row.actions.find((a) => a.id === id && a.enabled)) || null;
+}
+
 /** Seconds since generated_at (Infinity when it has none). */
 export function ageSeconds(view, now) {
   const at = Date.parse(view && view.generated_at);

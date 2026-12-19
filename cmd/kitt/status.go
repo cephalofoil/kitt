@@ -1,6 +1,8 @@
 package main
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -13,12 +15,15 @@ import (
 // cmdStatus is `kitt env`, `kitt who` and the lane's database target in one
 // answer, for the lane named or the one the directory is in (the main checkout too).
 func cmdStatus(args []string) error {
-	rest, _ := flags(args)
+	rest, opts := flags(args, "json")
 	lane, err := findLane(strings.Join(rest, ""))
 	if err != nil {
 		return err
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
+	if opts["json"] != "" {
+		return json.NewEncoder(os.Stdout).Encode(laneStatusOf(lane, cfg))
+	}
 
 	kind := "lane"
 	switch {
@@ -73,6 +78,63 @@ func cmdStatus(args []string) error {
 		fmt.Printf("database  %s\n", t)
 	}
 	return nil
+}
+
+// laneStatusJSON is `kitt status --json`: what a lane has to open, for a UI beside
+// the agent (docs/contract.md). Null is "none".
+type laneStatusJSON struct {
+	V    int    `json:"v"`
+	Repo string `json:"repo"`
+	Lane string `json:"lane"`
+	// Tracker is where the repo's pull requests (and its tickets) open: github or linear.
+	Tracker string            `json:"tracker"`
+	Ticket  *ticketStatusJSON `json:"ticket"`
+	Proof   *proofStatusJSON  `json:"proof"`
+}
+
+type ticketStatusJSON struct {
+	ID string `json:"id"`
+	On string `json:"on"`
+}
+
+type proofStatusJSON struct {
+	// Status is the last run's: pass, fail, running, or "" when the lane has only a sheet.
+	Status string `json:"status"`
+	// Stale: the code changed since the run.
+	Stale bool `json:"stale"`
+	Shots int  `json:"shots"`
+	// Sheet is the version of the ticket's newest drawn proof sheet, 0 without
+	// one; SheetOld says a proof ran after it was drawn.
+	Sheet    int  `json:"sheet"`
+	SheetOld bool `json:"sheet_old"`
+}
+
+func laneStatusOf(lane Lane, cfg RepoConfig) laneStatusJSON {
+	out := laneStatusJSON{V: viewVersion, Repo: lane.Repo, Lane: lane.Name, Tracker: cmp.Or(cfg.Tracker.Kind, "github")}
+	if !lane.Managed {
+		return out
+	}
+	team := cfg.Tracker.linearTeam()
+	if t := ticketOf(lane.State, lane.Branch, team); t != nil {
+		out.Ticket = &ticketStatusJSON{ID: t.ID, On: t.On}
+	}
+	var proof *ProofState
+	if lane.State != nil {
+		proof = lane.State.Proof
+	}
+	sheet := laneSheet(lane, team)
+	if proof == nil && sheet == nil {
+		return out
+	}
+	out.Proof = &proofStatusJSON{SheetOld: sheet.olderThan(proof)}
+	if sheet != nil {
+		out.Proof.Sheet = sheet.Version
+	}
+	if proof != nil {
+		out.Proof.Status, out.Proof.Shots = proof.Status, proof.Shots
+		out.Proof.Stale = proof.Status != "running" && treeOf(lane.Path) != proof.Tree
+	}
+	return out
 }
 
 // dbKey picks the variables that name a database by their name: a database

@@ -149,6 +149,8 @@ type Cell struct {
 	Tone  Tone   `json:"tone"`
 	Bold  bool   `json:"bold,omitempty"`
 	State string `json:"state,omitempty"`
+	// Action is the row's action a click on the cell runs, for a cell that is a link.
+	Action string `json:"action,omitempty"`
 }
 
 // Mark is one of a row's markers: up (its dev servers answer), partial (some of
@@ -232,6 +234,10 @@ type laneIn struct {
 	Blocked  *Lease
 	// Ticket is the ticket's status in its tracker, nil when unknown.
 	Ticket *ticketState
+	// Team is the Linear team's key in a Linear repo, Sheet the newest drawn
+	// proof sheet of the lane's ticket.
+	Team  string
+	Sheet *drawnSheet
 }
 
 type viewIn struct {
@@ -365,7 +371,7 @@ func buildView(in viewIn) View {
 	}
 	prsOf := map[string][]Row{}
 	for _, pr := range in.PRs {
-		prsOf[pr.Repo] = append(prsOf[pr.Repo], prRowOf(pr, in.Me))
+		prsOf[pr.Repo] = append(prsOf[pr.Repo], prRowOf(pr, in.Me, in.Trackers[pr.Repo]))
 	}
 	for _, id := range order {
 		sec := sections[id]
@@ -404,7 +410,7 @@ func buildView(in viewIn) View {
 		sec := Section{ID: "mine", Kind: "mine", Title: "your pull requests", Columns: mineColumns, Rows: []Row{}}
 		count := map[string]int{}
 		for _, m := range in.Mine {
-			row := mineRowOf(m, in.Me)
+			row := mineRowOf(m, in.Me, in.Trackers[m.Repo])
 			count[m.Why]++
 			if row.Attention {
 				v.Header.Waiting++
@@ -449,7 +455,8 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	if row.IsMain {
 		r.Kind = "main"
 	}
-	r.Cells["icon"] = laneIcon(row)
+	ticket := ticketOf(row.State, row.Branch, lane.Team)
+	r.Cells["icon"] = laneIcon(row, ticket)
 	if !row.Managed {
 		r.Kind = "worktree"
 		r.Cells["mark"] = Cell{Text: "·", Tone: toneDim, State: "none"}
@@ -463,7 +470,7 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 		return r
 	}
 	r.Cells["mark"] = agentMark(row.Agent)
-	r.Cells["ticket"] = ticketCell(row, tracker)
+	r.Cells["ticket"] = ticketCell(row, ticket)
 	r.Cells["state"] = ticketStateCell(lane.Ticket)
 	r.Cells["name"] = Cell{Text: row.Name, Tone: toneFg, Bold: true}
 	r.Cells["title"] = Cell{Text: laneSummary(row), Tone: toneDim}
@@ -471,18 +478,49 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	r.Cells["agent"] = agentWord(row.Agent)
 	r.Cells["git"] = gitWord(row)
 	r.Cells["pr"] = prWord(lanePR(row))
-	r.Cells["proof"] = proofWord(row)
+	r.Cells["proof"] = proofWord(row, lane.Sheet)
 	r.Cells["status"] = laneStatus(row)
 	r.Attention = r.Cells["status"].State == "me"
 	r.Marks = laneMarks(row)
-	r.Actions = laneActions(lane)
+	r.Actions = laneActions(lane, ticket, tracker)
+	linkCells(r, map[string]string{"ticket": "issue", "pr": prActionID(tracker), "proof": "proof"})
 	r.Menu = laneMenu(lane, kinds, r.Actions)
 	return r
 }
 
+// linkCells says which action a click on a cell runs, for the cells that name
+// something to open (their number is a link) and have the action on the row.
+func linkCells(r Row, links map[string]string) {
+	for id, action := range links {
+		cell, ok := r.Cells[id]
+		if !ok {
+			continue
+		}
+		switch id {
+		case "ticket":
+			// Without a ticket the cell is the pull request, or only the lane's name.
+			if cell.State == "pr" {
+				action = links["pr"]
+			} else if cell.State == "lane" {
+				continue
+			}
+		case "proof":
+			// The same column says what an install or the checks came to.
+			if !slices.Contains([]string{"pass", "fail", "stale", "sheet"}, cell.State) {
+				continue
+			}
+		}
+		if !slices.ContainsFunc(r.Actions, func(a Action) bool { return a.ID == action && a.Enabled }) {
+			continue
+		}
+		cell.Action = action
+		r.Cells[id] = cell
+	}
+}
+
 // laneIcon is the row's kind as an icon (State) with its name (Text): the
 // tracker its ticket is on, the main checkout, a review lane, a pull request's.
-func laneIcon(row LaneView) Cell {
+func laneIcon(row LaneView, ticket *laneTicket) Cell {
 	st := row.State
 	switch {
 	case !row.Managed:
@@ -491,11 +529,11 @@ func laneIcon(row LaneView) Cell {
 		return Cell{Text: "the main checkout", Tone: toneCyan, State: "main"}
 	case st != nil && st.ReviewLane:
 		return Cell{Text: "the review lane older kitts kept: x removes it, kitt review gives a PR a lane of its own now", Tone: toneAccent, State: "review"}
-	case st != nil && st.Review > 0:
+	case st != nil && st.Review > 0 && ticket == nil:
 		return Cell{Text: "a pull request's lane, without a ticket", Tone: toneAccent, State: "pr"}
-	case st != nil && st.Ticket != "" && st.Issue == 0:
+	case ticket != nil && ticket.On == "linear":
 		return Cell{Text: "a Linear ticket", Tone: toneMagenta, State: "linear"}
-	case st != nil && st.Issue > 0:
+	case ticket != nil:
 		return Cell{Text: "a GitHub issue", Tone: toneGood, State: "issue"}
 	case row.PR != nil:
 		return Cell{Text: "a pull request without an issue", Tone: toneDim, State: "pr"}
@@ -504,14 +542,9 @@ func laneIcon(row LaneView) Cell {
 }
 
 // ticketCell is the issue (#412) or Linear ticket (ENG-123) the lane is for.
-func ticketCell(row LaneView, tracker string) Cell {
-	st := row.State
-	switch {
-	case st == nil:
-	case st.Ticket != "" && st.Issue == 0:
-		return Cell{Text: st.Ticket, Tone: toneFg, State: "linear"}
-	case st.Issue > 0:
-		return Cell{Text: fmt.Sprintf("#%d", st.Issue), Tone: toneFg, State: "github"}
+func ticketCell(row LaneView, ticket *laneTicket) Cell {
+	if ticket != nil {
+		return Cell{Text: ticket.ID, Tone: toneFg, State: ticket.On}
 	}
 	// No ticket: its pull request (a link to it), else the lane's name (the
 	// main checkout, work under a name), cut short.
@@ -622,7 +655,7 @@ func prWord(pr *PR) Cell {
 	return cell
 }
 
-func proofWord(row LaneView) Cell {
+func proofWord(row LaneView, sheet *drawnSheet) Cell {
 	switch row.Install {
 	case "installing":
 		return Cell{Text: "installing…", Tone: toneWarn, State: "installing"}
@@ -649,6 +682,10 @@ func proofWord(row LaneView) Cell {
 			cell.State += "-stale"
 		}
 		return cell
+	}
+	// No run on record, but the ticket has a sheet: it outlived the lane it was made in.
+	if sheet != nil {
+		return Cell{Text: fmt.Sprintf("sheet v%d", sheet.Version), Tone: toneDim, State: "sheet"}
 	}
 	return Cell{Text: "", Tone: toneDim, State: "none"}
 }
@@ -681,7 +718,7 @@ func laneMarks(row LaneView) []Mark {
 }
 
 // laneActions are a lane's keys, as the TUI dashboard has them.
-func laneActions(lane laneIn) []Action {
+func laneActions(lane laneIn, ticket *laneTicket, tracker string) []Action {
 	row := lane.View
 	target := row.Repo + "/" + row.Name
 	on := func(id, key, label, detail string, args ...string) Action {
@@ -704,29 +741,33 @@ func laneActions(lane laneIn) []Action {
 		on("remove", "x", "remove", "remove the worktree, its servers and its state", "rm", target),
 		on("restore", "w", "reopen in herdr", "open the repo's workspace again, and under it the lanes that were open", "restore", row.Repo),
 	}
-	// The ticket column's number is a link: this is what it runs.
-	if st := row.State; st != nil && (st.URL != "" || st.Issue > 0) && st.Review == 0 {
-		where := "GitHub"
-		if st.Ticket != "" && st.Issue == 0 {
-			where = "Linear"
-		}
-		issue := Action{ID: "issue", Label: "issue on " + where, Detail: "open the ticket in the browser", Enabled: true,
-			Args: []string{"open", "--url", st.URL}}
-		if st.URL == "" {
-			issue.Args = []string{"open", "--issue", fmt.Sprint(st.Issue), "--repo", row.Repo}
-		}
-		list = append(list, issue)
+	// With a sheet, proof opens the sheet: the run's own page stays one step away.
+	if lane.Sheet != nil && row.State != nil && row.State.Proof != nil {
+		list = append(list, on("proof-run", "", "proof run", "open the page of the lane's last run, not the sheet", "proof", "open", target, "--run"))
 	}
-	// The PR column's number is a link: this is what it runs.
+	// The ticket and the PR open where the repo's tracker is; their numbers in the row are links to it.
+	if ticket != nil {
+		switch {
+		case ticket.On == "github":
+			list = append(list, on("issue", "l", "issue on GitHub", "open "+ticket.ID+" on GitHub", "open", "--ticket", target))
+		case ticket.URL != "" || tracker == "linear":
+			list = append(list, on("issue", "l", "ticket in Linear", "open "+ticket.ID+" in Linear", "open", "--ticket", target))
+		}
+	}
 	if pr := lanePR(row); pr != nil {
-		list = append(list, on("github", "", "PR on GitHub", fmt.Sprintf("open #%d in the browser", pr.Number),
-			"open", "--pr", fmt.Sprint(pr.Number), "--repo", row.Repo))
+		list = append(list, prLinks(pr, row.Repo, tracker, "L", "PR ")...)
 	}
 	for i := range list {
 		a := &list[i]
 		switch a.ID {
 		case "proof":
-			if row.State == nil || row.State.Proof == nil {
+			switch {
+			case lane.Sheet != nil:
+				a.Label, a.Detail = "proof sheet", fmt.Sprintf("open the ticket's proof sheet, v%d", lane.Sheet.Version)
+				if row.State != nil && lane.Sheet.olderThan(row.State.Proof) {
+					a.Detail += ", drawn before the last run"
+				}
+			case row.State == nil || row.State.Proof == nil:
 				*a = off(*a, row.Name+" has no proof yet")
 			}
 		case "remove":
@@ -824,7 +865,7 @@ func laneLines(row LaneView) []string {
 	return lines
 }
 
-func prRowOf(pr prRow, me string) Row {
+func prRowOf(pr prRow, me, tracker string) Row {
 	number := fmt.Sprint(pr.PR.Number)
 	r := Row{ID: "pr:" + pr.Repo + "#" + number, Kind: "pr", Cells: map[string]Cell{}, Marks: []Mark{}}
 	r.Cells["mark"] = Cell{Text: "◦", Tone: toneDim, State: "pr"}
@@ -836,7 +877,8 @@ func prRowOf(pr prRow, me string) Row {
 	r.Cells["pr"] = prWord(pr.PR)
 	r.Cells["status"] = prStatus(pr.PR, me, me != "" && pr.PR.Author == me)
 	r.Attention = r.Cells["status"].State == "me"
-	r.Actions = prActions(pr.PR, pr.Repo, "")
+	r.Actions = prActions(pr.PR, pr.Repo, "", tracker)
+	linkCells(r, map[string]string{"number": prActionID(tracker), "pr": prActionID(tracker)})
 	lines := []string{pr.PR.Title, pr.PR.Branch + " · " + prText(LaneView{PR: pr.PR})}
 	if pr.PR.Author != "" {
 		lines[1] += " · by " + pr.PR.Author
@@ -847,7 +889,7 @@ func prRowOf(pr prRow, me string) Row {
 
 // mineRowOf is one of your pull requests: where it is open, why it is yours,
 // and what it waits for.
-func mineRowOf(m minePR, me string) Row {
+func mineRowOf(m minePR, me, tracker string) Row {
 	pr := m.PR
 	number := fmt.Sprint(pr.Number)
 	// Where it is open: the repo's kitt name, else its GitHub name (your own
@@ -875,7 +917,8 @@ func mineRowOf(m minePR, me string) Row {
 	r.Cells["pr"] = prWord(pr)
 	r.Cells["status"] = prStatus(pr, me, m.Why != "review")
 	r.Attention = r.Cells["status"].State == "me"
-	r.Actions = prActions(pr, m.Repo, pr.Repo)
+	r.Actions = prActions(pr, m.Repo, pr.Repo, tracker)
+	linkCells(r, map[string]string{"ref": prActionID(tracker), "pr": prActionID(tracker)})
 	lines := []string{pr.Title, pr.Repo + " · " + pr.Branch}
 	if m.Why == "review" && pr.Author != "" {
 		lines[1] += " · by " + pr.Author
@@ -889,19 +932,43 @@ func mineRowOf(m minePR, me string) Row {
 
 // prActions are what a PR row offers: a lane of it, a review lane, its page.
 // A PR of a repo kitt does not know only opens on GitHub.
-func prActions(pr *PR, repo, slug string) []Action {
+func prActions(pr *PR, repo, slug, tracker string) []Action {
 	number := fmt.Sprint(pr.Number)
-	github := Action{ID: "github", Key: "o", Label: "on GitHub", Detail: "open the pull request in the browser", Enabled: true,
-		Args: []string{"open", "--pr", number, "--repo", repo}}
 	if repo == "" {
-		github.Args = []string{"open", "--pr", number, "--gh", slug}
-		return []Action{github}
+		return []Action{{ID: "github", Key: "o", Label: "on GitHub", Detail: "open #" + number + " on GitHub", Enabled: true,
+			Args: []string{"open", "--pr", number, "--gh", slug}}}
 	}
-	return []Action{
+	return append([]Action{
 		{ID: "checkout", Key: "enter", Label: "open it in a lane", Detail: "its branch in a lane of its own, about the apps it touches; its lane when it has one", Enabled: true,
 			Args: []string{"pr", number, "--repo", repo, "--focus"}},
 		{ID: "review", Key: "v", Label: "try it out", Detail: "its lane, with its servers up and the phone's code", Enabled: true,
 			Args: []string{"review", number, "--repo", repo, "--focus"}},
+	}, prLinks(pr, repo, tracker, "o", "")...)
+}
+
+// prActionID is the action that opens a pull request where the repo's tracker
+// is: what a click on its number runs.
+func prActionID(tracker string) string {
+	if tracker == "linear" {
+		return "linear-pr"
+	}
+	return "github"
+}
+
+// prLinks are the ways to a pull request's page: where the repo's tracker is,
+// on key, and in a Linear repo GitHub's page as the second one. what goes
+// before the place in the label.
+func prLinks(pr *PR, repo, tracker, key, what string) []Action {
+	number := fmt.Sprint(pr.Number)
+	github := Action{ID: "github", Key: key, Label: what + "on GitHub", Detail: "open #" + number + " on GitHub", Enabled: true,
+		Args: []string{"open", "--pr", number, "--repo", repo}}
+	if tracker != "linear" {
+		return []Action{github}
+	}
+	github.Key, github.Args = "", append(github.Args, "--github")
+	return []Action{
+		{ID: "linear-pr", Key: key, Label: what + "in Linear", Detail: "open #" + number + " on its Linear review page", Enabled: true,
+			Args: []string{"open", "--pr", number, "--repo", repo}},
 		github,
 	}
 }
@@ -929,7 +996,7 @@ func whyNoRepos(in viewIn) string {
 func viewLegend() []LegendKey {
 	return []LegendKey{
 		{"enter", "open"}, {"e", "emulator"}, {"h", "phone"}, {"o", "browser"}, {"g", "agent"}, {"i", "install"}, {"u", "up"},
-		{"d", "down"}, {"c", "check"}, {"p", "proof"}, {"x", "remove"}, {"n", "new"}, {"b", "backlog"}, {"t", "all"}, {"w", "reopen"}, {"r", "refresh"}, {",", "settings"},
+		{"d", "down"}, {"c", "check"}, {"p", "proof"}, {"l", "ticket"}, {"L", "PR"}, {"x", "remove"}, {"n", "new"}, {"b", "backlog"}, {"t", "all"}, {"w", "reopen"}, {"r", "refresh"}, {",", "settings"},
 	}
 }
 

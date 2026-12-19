@@ -4,7 +4,7 @@
   "ready": true,
   "refreshing": false,
   "header": {
-    "lanes": 5,
+    "lanes": 6,
     "needs_me": 1,
     "waiting": 3,
     "prs_without_lane": 3,
@@ -469,7 +469,8 @@
             "pr": {
               "text": "#77",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "proof": {
               "text": "",
@@ -489,7 +490,8 @@
             "ticket": {
               "text": "#412",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "issue"
             },
             "title": {
               "text": "Checkout in one step",
@@ -685,23 +687,21 @@
               },
               {
                 "id": "issue",
-                "key": "",
+                "key": "l",
                 "label": "issue on GitHub",
-                "detail": "open the ticket in the browser",
+                "detail": "open #412 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
-                  "--issue",
-                  "412",
-                  "--repo",
-                  "shop"
+                  "--ticket",
+                  "shop/412-checkout"
                 ]
               },
               {
                 "id": "github",
-                "key": "",
+                "key": "L",
                 "label": "PR on GitHub",
-                "detail": "open #77 in the browser",
+                "detail": "open #77 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -843,23 +843,21 @@
             },
             {
               "id": "issue",
-              "key": "",
+              "key": "l",
               "label": "issue on GitHub",
-              "detail": "open the ticket in the browser",
+              "detail": "open #412 on GitHub",
               "enabled": true,
               "args": [
                 "open",
-                "--issue",
-                "412",
-                "--repo",
-                "shop"
+                "--ticket",
+                "shop/412-checkout"
               ]
             },
             {
               "id": "github",
-              "key": "",
+              "key": "L",
               "label": "PR on GitHub",
-              "detail": "open #77 in the browser",
+              "detail": "open #77 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -907,7 +905,8 @@
             "pr": {
               "text": "#78",
               "tone": "fg",
-              "state": "draft"
+              "state": "draft",
+              "action": "github"
             },
             "proof": {
               "text": "",
@@ -926,7 +925,8 @@
             "ticket": {
               "text": "#415",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "issue"
             },
             "title": {
               "text": "Search as you type",
@@ -1116,23 +1116,21 @@
               },
               {
                 "id": "issue",
-                "key": "",
+                "key": "l",
                 "label": "issue on GitHub",
-                "detail": "open the ticket in the browser",
+                "detail": "open #415 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
-                  "--issue",
-                  "415",
-                  "--repo",
-                  "shop"
+                  "--ticket",
+                  "shop/415-search"
                 ]
               },
               {
                 "id": "github",
-                "key": "",
+                "key": "L",
                 "label": "PR on GitHub",
-                "detail": "open #78 in the browser",
+                "detail": "open #78 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -1275,23 +1273,21 @@
             },
             {
               "id": "issue",
-              "key": "",
+              "key": "l",
               "label": "issue on GitHub",
-              "detail": "open the ticket in the browser",
+              "detail": "open #415 on GitHub",
               "enabled": true,
               "args": [
                 "open",
-                "--issue",
-                "415",
-                "--repo",
-                "shop"
+                "--ticket",
+                "shop/415-search"
               ]
             },
             {
               "id": "github",
-              "key": "",
+              "key": "L",
               "label": "PR on GitHub",
-              "detail": "open #78 in the browser",
+              "detail": "open #78 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -1339,7 +1335,8 @@
             "pr": {
               "text": "#70",
               "tone": "fg",
-              "state": "merged"
+              "state": "merged",
+              "action": "github"
             },
             "proof": {
               "text": "",
@@ -1359,7 +1356,8 @@
             "ticket": {
               "text": "#409",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "issue"
             },
             "title": {
               "text": "A cart that remembers",
@@ -1541,23 +1539,21 @@
               },
               {
                 "id": "issue",
-                "key": "",
+                "key": "l",
                 "label": "issue on GitHub",
-                "detail": "open the ticket in the browser",
+                "detail": "open #409 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
-                  "--issue",
-                  "409",
-                  "--repo",
-                  "shop"
+                  "--ticket",
+                  "shop/409-cart"
                 ]
               },
               {
                 "id": "github",
-                "key": "",
+                "key": "L",
                 "label": "PR on GitHub",
-                "detail": "open #70 in the browser",
+                "detail": "open #70 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -1700,23 +1696,21 @@
             },
             {
               "id": "issue",
-              "key": "",
+              "key": "l",
               "label": "issue on GitHub",
-              "detail": "open the ticket in the browser",
+              "detail": "open #409 on GitHub",
               "enabled": true,
               "args": [
                 "open",
-                "--issue",
-                "409",
-                "--repo",
-                "shop"
+                "--ticket",
+                "shop/409-cart"
               ]
             },
             {
               "id": "github",
-              "key": "",
+              "key": "L",
               "label": "PR on GitHub",
-              "detail": "open #70 in the browser",
+              "detail": "open #70 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -1788,12 +1782,14 @@
             "number": {
               "text": "#80",
               "tone": "fg",
-              "bold": true
+              "bold": true,
+              "action": "github"
             },
             "pr": {
               "text": "#80",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "status": {
               "text": "your review is asked",
@@ -1852,7 +1848,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #80 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -1897,7 +1893,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #80 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -1918,7 +1914,7 @@
       "subtitle": "",
       "meta": [
         {
-          "text": "1 lane",
+          "text": "2 lanes",
           "tone": "dim"
         }
       ],
@@ -2022,7 +2018,8 @@
             "ticket": {
               "text": "ENG-12",
               "tone": "fg",
-              "state": "linear"
+              "state": "linear",
+              "action": "issue"
             },
             "title": {
               "text": "Login with a passkey",
@@ -2201,6 +2198,18 @@
                   "restore",
                   "app"
                 ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-12 in Linear",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--ticket",
+                  "app/eng-12"
+                ]
               }
             ]
           },
@@ -2332,6 +2341,496 @@
                 "restore",
                 "app"
               ]
+            },
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-12 in Linear",
+              "enabled": true,
+              "args": [
+                "open",
+                "--ticket",
+                "app/eng-12"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "lane:app/eng-14-logout",
+          "kind": "lane",
+          "attention": false,
+          "cells": {
+            "agent": {
+              "text": "–",
+              "tone": "dim",
+              "state": "none"
+            },
+            "apps": {
+              "text": "",
+              "tone": "cyan"
+            },
+            "git": {
+              "text": "",
+              "tone": "warn"
+            },
+            "icon": {
+              "text": "a Linear ticket",
+              "tone": "magenta",
+              "state": "linear"
+            },
+            "mark": {
+              "text": "·",
+              "tone": "dim",
+              "state": "none"
+            },
+            "name": {
+              "text": "eng-14-logout",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "#21",
+              "tone": "fg",
+              "state": "open",
+              "action": "linear-pr"
+            },
+            "proof": {
+              "text": "proof ✓",
+              "tone": "good",
+              "state": "pass",
+              "action": "proof"
+            },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "status": {
+              "text": "waiting for ana",
+              "tone": "dim",
+              "state": "wait"
+            },
+            "ticket": {
+              "text": "ENG-14",
+              "tone": "fg",
+              "state": "linear",
+              "action": "issue"
+            },
+            "title": {
+              "text": "Logout",
+              "tone": "dim"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "eng-14-logout",
+            "lines": [
+              "Logout",
+              "tom/eng-14-logout · #21 ✓ · proof ✓"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "emulator",
+                "key": "e",
+                "label": "emulator",
+                "detail": "point the emulator at the lane's Metro",
+                "enabled": true,
+                "args": [
+                  "emu",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "phone",
+                "key": "h",
+                "label": "to phone",
+                "detail": "send the lane to the phone on the Wi-Fi",
+                "enabled": true,
+                "args": [
+                  "phone",
+                  "use",
+                  "app/eng-14-logout",
+                  "--link"
+                ]
+              },
+              {
+                "id": "browser",
+                "key": "o",
+                "label": "browser",
+                "detail": "open the lane's web app in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "agent",
+                "key": "g",
+                "label": "agent",
+                "detail": "start the lane's agent (on its issue, if it has one)",
+                "enabled": true,
+                "args": [
+                  "agent",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "install",
+                "key": "i",
+                "label": "install",
+                "detail": "install what the lane runs",
+                "enabled": true,
+                "args": [
+                  "setup",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "up",
+                "key": "u",
+                "label": "up",
+                "detail": "start the lane's dev servers on its ports",
+                "enabled": true,
+                "args": [
+                  "up",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "down",
+                "key": "d",
+                "label": "down",
+                "detail": "stop the lane's dev servers",
+                "enabled": false,
+                "why": "no dev server of eng-14-logout answers",
+                "args": [
+                  "down",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "check",
+                "key": "c",
+                "label": "check",
+                "detail": "run the repo's checks for the apps the lane touched",
+                "enabled": true,
+                "args": [
+                  "check",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "proof",
+                "key": "p",
+                "label": "proof sheet",
+                "detail": "open the ticket's proof sheet, v2, drawn before the last run",
+                "enabled": true,
+                "args": [
+                  "proof",
+                  "open",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "remove",
+                "key": "x",
+                "label": "remove",
+                "detail": "remove the worktree, its servers and its state",
+                "enabled": true,
+                "confirm": "remove eng-14-logout?",
+                "danger": true,
+                "args": [
+                  "rm",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "restore",
+                "key": "w",
+                "label": "reopen in herdr",
+                "detail": "open the repo's workspace again, and under it the lanes that were open",
+                "enabled": true,
+                "args": [
+                  "restore",
+                  "app"
+                ]
+              },
+              {
+                "id": "proof-run",
+                "key": "",
+                "label": "proof run",
+                "detail": "open the page of the lane's last run, not the sheet",
+                "enabled": true,
+                "args": [
+                  "proof",
+                  "open",
+                  "app/eng-14-logout",
+                  "--run"
+                ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-14 in Linear",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--ticket",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "linear-pr",
+                "key": "L",
+                "label": "PR in Linear",
+                "detail": "open #21 on its Linear review page",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "21",
+                  "--repo",
+                  "app"
+                ]
+              },
+              {
+                "id": "github",
+                "key": "",
+                "label": "PR on GitHub",
+                "detail": "open #21 on GitHub",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "21",
+                  "--repo",
+                  "app",
+                  "--github"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "emulator",
+              "key": "e",
+              "label": "emulator",
+              "detail": "point the emulator at the lane's Metro",
+              "enabled": true,
+              "args": [
+                "emu",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "phone",
+              "key": "h",
+              "label": "to phone",
+              "detail": "send the lane to the phone on the Wi-Fi",
+              "enabled": true,
+              "args": [
+                "phone",
+                "use",
+                "app/eng-14-logout",
+                "--link"
+              ]
+            },
+            {
+              "id": "browser",
+              "key": "o",
+              "label": "browser",
+              "detail": "open the lane's web app in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "agent",
+              "key": "g",
+              "label": "agent",
+              "detail": "start the lane's agent (on its issue, if it has one)",
+              "enabled": true,
+              "args": [
+                "agent",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "install",
+              "key": "i",
+              "label": "install",
+              "detail": "install what the lane runs",
+              "enabled": true,
+              "args": [
+                "setup",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "up",
+              "key": "u",
+              "label": "up",
+              "detail": "start the lane's dev servers on its ports",
+              "enabled": true,
+              "args": [
+                "up",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "down",
+              "key": "d",
+              "label": "down",
+              "detail": "stop the lane's dev servers",
+              "enabled": false,
+              "why": "no dev server of eng-14-logout answers",
+              "args": [
+                "down",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "check",
+              "key": "c",
+              "label": "check",
+              "detail": "run the repo's checks for the apps the lane touched",
+              "enabled": true,
+              "args": [
+                "check",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "proof",
+              "key": "p",
+              "label": "proof sheet",
+              "detail": "open the ticket's proof sheet, v2, drawn before the last run",
+              "enabled": true,
+              "args": [
+                "proof",
+                "open",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "remove",
+              "key": "x",
+              "label": "remove",
+              "detail": "remove the worktree, its servers and its state",
+              "enabled": true,
+              "confirm": "remove eng-14-logout?",
+              "danger": true,
+              "args": [
+                "rm",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "restore",
+              "key": "w",
+              "label": "reopen in herdr",
+              "detail": "open the repo's workspace again, and under it the lanes that were open",
+              "enabled": true,
+              "args": [
+                "restore",
+                "app"
+              ]
+            },
+            {
+              "id": "proof-run",
+              "key": "",
+              "label": "proof run",
+              "detail": "open the page of the lane's last run, not the sheet",
+              "enabled": true,
+              "args": [
+                "proof",
+                "open",
+                "app/eng-14-logout",
+                "--run"
+              ]
+            },
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-14 in Linear",
+              "enabled": true,
+              "args": [
+                "open",
+                "--ticket",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "linear-pr",
+              "key": "L",
+              "label": "PR in Linear",
+              "detail": "open #21 on its Linear review page",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "21",
+                "--repo",
+                "app"
+              ]
+            },
+            {
+              "id": "github",
+              "key": "",
+              "label": "PR on GitHub",
+              "detail": "open #21 on GitHub",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "21",
+                "--repo",
+                "app",
+                "--github"
+              ]
             }
           ]
         }
@@ -2407,12 +2906,14 @@
             "pr": {
               "text": "#81",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "ref": {
               "text": "shop#81",
               "tone": "fg",
-              "state": "kitt"
+              "state": "kitt",
+              "action": "github"
             },
             "role": {
               "text": "yours",
@@ -2476,7 +2977,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #81 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -2521,7 +3022,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #81 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -2551,12 +3052,14 @@
             "pr": {
               "text": "#5",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "ref": {
               "text": "someone/tool#5",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "github"
             },
             "role": {
               "text": "yours",
@@ -2593,7 +3096,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #5 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -2610,7 +3113,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #5 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -2640,12 +3143,14 @@
             "pr": {
               "text": "#9",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "ref": {
               "text": "acme/site#9",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "github"
             },
             "role": {
               "text": "review",
@@ -2682,7 +3187,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #9 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -2699,7 +3204,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #9 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -2754,6 +3259,14 @@
     {
       "key": "p",
       "label": "proof"
+    },
+    {
+      "key": "l",
+      "label": "ticket"
+    },
+    {
+      "key": "L",
+      "label": "PR"
     },
     {
       "key": "x",
