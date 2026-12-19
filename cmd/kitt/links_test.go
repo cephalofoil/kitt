@@ -369,3 +369,36 @@ func TestRowLinksFollowTheTracker(t *testing.T) {
 		}
 	}
 }
+
+func TestSendToLinearAgainOnceItHasStarted(t *testing.T) {
+	const link = "linear://acme/issue/ENG-12"
+	type look struct {
+		running bool
+		titles  []string
+	}
+	for name, c := range map[string]struct {
+		looks []look
+		sent  int
+	}{
+		"it runs already":            {[]look{{true, []string{"ENG-1 Old"}}}, 1},
+		"it runs without a window":   {[]look{{true, nil}}, 1},
+		"it starts":                  {[]look{{false, nil}, {true, nil}, {true, []string{"Linear"}}, {true, []string{"", "ENG-1 Old"}}}, 2},
+		"it never gets to show more": {[]look{{false, nil}, {true, []string{"Linear"}}}, 1},
+	} {
+		sent, n := 0, 0
+		err := sendToLinear(link, func(got string) error {
+			if got != link {
+				t.Errorf("%s: sent %q", name, got)
+			}
+			sent++
+			return nil
+		}, func() (bool, []string) {
+			l := c.looks[min(n, len(c.looks)-1)]
+			n++
+			return l.running, l.titles
+		}, 500*time.Millisecond)
+		if err != nil || sent != c.sent {
+			t.Errorf("%s: sent %d times, want %d (%v)", name, sent, c.sent, err)
+		}
+	}
+}

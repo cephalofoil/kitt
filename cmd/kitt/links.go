@@ -73,6 +73,7 @@ func openLinearApp(link string) bool {
 		if _, err := runTimeout("", 5*time.Second, "reg", "query", `HKCR\linear\shell\open\command`); err != nil {
 			return false
 		}
+		return sendToLinear(link, openFile, func() (bool, []string) { return appWindows("Linear.exe") }, 15*time.Second) == nil
 	default:
 		app, err := runTimeout("", 5*time.Second, "xdg-mime", "query", "default", "x-scheme-handler/linear")
 		if err != nil || strings.TrimSpace(app) == "" {
@@ -80,6 +81,26 @@ func openLinearApp(link string) bool {
 		}
 	}
 	return openFile(link) == nil
+}
+
+// sendToLinear hands the app a link. An app that has to start first often drops
+// it and shows the page it was closed on, so the link goes again once a window
+// names a page. windows says whether the app runs and what its windows are called.
+func sendToLinear(link string, send func(string) error, windows func() (bool, []string), limit time.Duration) error {
+	running, _ := windows()
+	if err := send(link); err != nil || running {
+		return err
+	}
+	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		_, titles := windows()
+		for _, title := range titles {
+			// "Linear" is the window before it has loaded anything.
+			if title != "" && title != "Linear" {
+				return send(link)
+			}
+		}
+	}
+	return nil
 }
 
 func isLinearPage(page string) bool {
