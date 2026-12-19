@@ -301,7 +301,7 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return d, nil
 	}
-	// An open pull request: enter checks it out as a lane, o shows it on GitHub.
+	// An open pull request: enter checks it out as a lane, o shows its page.
 	if at := d.cursor - len(rows); row == nil && at >= 0 && at < len(d.prs) {
 		pr := d.prs[at]
 		number := fmt.Sprint(pr.PR.Number)
@@ -309,20 +309,8 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "enter":
 			return start("checking out PR #"+number, "pr", number, "--repo", pr.Repo)
 		case "o":
-			repoPath := ""
-			for _, repo := range loadGlobal().Repos {
-				if repo.Name == pr.Repo {
-					repoPath = repo.Path
-				}
-			}
-			d.busy = "browser → PR #" + number
-			return d, func() tea.Msg {
-				if _, err := run(repoPath, "gh", "pr", "view", number, "--web"); err != nil {
-					return doneMsg(err.Error())
-				}
-				return doneMsg("opened PR #" + number)
-			}
-		case "e", "g", "h", "i", "u", "d", "c", "p", "a", "x":
+			return start("opening PR #"+number, "open", "--pr", number, "--repo", pr.Repo)
+		case "e", "g", "h", "i", "u", "d", "c", "p", "l", "L", "a", "x":
 			return say("PR #" + number + " has no lane yet: enter checks it out")
 		}
 		return d, nil
@@ -384,10 +372,15 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return start("adopting "+row.Name, "adopt", row.Path)
 	case "p":
-		if row.State == nil || row.State.Proof == nil {
-			return say(row.Name + " has no proof yet")
-		}
 		return start("opening proof", "proof", "open", target)
+	case "l":
+		return start("opening the ticket of "+row.Name, "open", "--ticket", target)
+	case "L":
+		pr := lanePR(*row)
+		if pr == nil {
+			return say(row.Name + " has no pull request yet")
+		}
+		return start(fmt.Sprintf("opening PR #%d", pr.Number), "open", "--pr", fmt.Sprint(pr.Number), "--repo", row.Repo)
 	case "x":
 		if row.IsMain {
 			return say("the main checkout is not removed")
@@ -916,7 +909,7 @@ func (d dash) phoneWindow(width, height int) string {
 func legend(width int) string {
 	keys := [][2]string{
 		{"enter", "open lane"}, {"e", "emulator"}, {"h", "to phone"}, {"o", "browser"}, {"g", "agent"}, {"i", "install"}, {"u", "up"}, {"d", "down"}, {"c", "check"},
-		{"p", "proof"}, {"n", "new"}, {"b", "backlog"}, {"a", "adopt"}, {"x", "remove"}, {"t", "all worktrees"}, {"w", "reopen in herdr"}, {"q", "quit"},
+		{"p", "proof"}, {"l", "ticket"}, {"L", "PR"}, {"n", "new"}, {"b", "backlog"}, {"a", "adopt"}, {"x", "remove"}, {"t", "all worktrees"}, {"w", "reopen in herdr"}, {"q", "quit"},
 	}
 	var b strings.Builder
 	line := 2

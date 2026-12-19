@@ -776,8 +776,7 @@ export default class Kitt extends View {
         // No ticket: the lane's name, cut short by kitt.
         if (cell.state === "lane") return div().id(`tk-${row.id}`).min_w(0).tooltip(`lane ${row.cells.name ? row.cells.name.text : ""}`).child(Mono(cell.text, t.foreground, f, TEXT.mono));
         // No ticket, a pull request: "PR #514", a link to it.
-        if (cell.state === "pr") return this.linkCell(row, cell.text, "github", "no ticket · the pull request opens on GitHub", f, p);
-        return this.linkCell(row, cell.text, "issue", cell.state === "linear" ? "opens on Linear" : "opens on GitHub", f, p);
+        return this.linkCell(row, cell, cell.state === "pr" ? "no ticket · " : "", f, p);
       case "state": {
         // The ticket's status in its tracker, coloured by what it means.
         const c = { progress: p.color("warn"), review: p.color("accent"), done: p.color("good") }[cell.state] || t.muted;
@@ -788,7 +787,7 @@ export default class Kitt extends View {
         const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
         return h_flex().gap(7).items_center().min_w(0).child(cell.bold ? m.font_semibold() : m).child(this.marksEl(row, p));
       }
-      case "number": case "ref": return this.linkCell(row, cell.text, "github", "opens on GitHub", f, p);
+      case "number": case "ref": return this.linkCell(row, cell, "", f, p);
       case "who": return h_flex().gap(5).items_center().min_w(0).child(Icon("person", 12).text_color(t.muted)).child(Text(cell.text, t.muted, TEXT.small));
       case "role": return Text(cell.text, cell.state === "author" ? t.muted : color, TEXT.small);
       case "title": return Text(cell.text, row.kind === "worktree" ? t.muted : t.foreground, TEXT.row);
@@ -796,26 +795,30 @@ export default class Kitt extends View {
       case "apps": return Text(cell.text, color, TEXT.meta);
       case "pr": {
         const tip = { merged: "merged · ", closed: "closed · ", draft: "a draft · " }[cell.state] || "";
-        return this.linkCell(row, cell.text, "github", `${tip}opens on GitHub`, f, p);
+        return this.linkCell(row, cell, tip, f, p);
       }
       case "proof": {
         const icon = /pass/.test(cell.state) ? "check" : /fail|missing/.test(cell.state) ? "x" : cell.state === "running" || cell.state === "installing" ? "spinner" : "circle";
-        return Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" });
+        return this.linkEl(row, cell, "", Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" }), p);
       }
       default: return Text(cell.text, color, TEXT.meta);
     }
   }
 
-  // A number that is a link (the ticket, the PR): plain text like the rest of
-  // the row, the hover says it is a link; a click runs the row's action.
-  linkCell(row, text, actionId, tip, f, p) {
+  // A number that is a link (the ticket, the PR): plain text like the rest of the row.
+  linkCell(row, cell, before, f, p) {
+    return this.linkEl(row, cell, before, Mono(cell.text, p.t.foreground, f, TEXT.mono), p);
+  }
+
+  // A cell that opens something: kitt names the row's action a click runs
+  // (cell.action), and so where it opens; the hover says it.
+  linkEl(row, cell, before, m, p) {
     const t = p.t;
-    const act = row.actions.find((a) => a.id === actionId);
-    const m = Mono(text, t.foreground, f, TEXT.mono);
+    const act = M.cellAction(row, cell);
     if (!act) return m;
-    return div().id(`${actionId}-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
+    return div().id(`${act.id}-${cell.text}-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
       .hover((st) => st.bg(t.hover))
-      .tooltip(tip || act.label)
+      .tooltip(`${before}${act.detail || act.label}`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.runAction(cx, row, act); cx.notify(); })
       .child(m);

@@ -58,14 +58,16 @@ A row:
   "id": "lane:shop/412-checkout",          // lane:<repo>/<name> | worktree:<repo>/<name> | pr:<repo>#<n> | mine:<owner/name>#<n>
   "kind": "lane|main|worktree|pr|mine",
   "attention": true,                        // its status is on you (counted in waiting)
-  "cells": { "<column id>": { "text": "...", "tone": "bad", "bold": true, "state": "blocked" } },
+  "cells": { "<column id>": { "text": "...", "tone": "bad", "bold": true, "state": "blocked", "action": "issue" } },
   "marks": [{ "id": "up|partial|emulator|phone|lease|hosted", "glyph": "▲", "tone": "good", "label": "...", "text": "api, web" }],
   "menu": { "title": "412-checkout", "lines": ["..."], "kinds": ["claude", "codex"], "usual": "claude", "actions": [] },
   "actions": [ /* the row's direct keys: the same actions as in its menu */ ]
 }
 ```
 
-Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|lane (no ticket: the lane's name); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
+A cell with an `action` is a link: a click runs the row's action of that id (the ticket, the pull request, the proof). kitt picks it by the repo's tracker, so a UI never works out where a link goes; the action's `detail` or `label` says it.
+
+Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|lane (no ticket: the lane's name); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|sheet (a proof sheet and no run)|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
 
 The status column is the agent (`agent`), what the row waits for (`status`) and the git counts (`git`), drawn together. kitt decides the order: an agent that asks or is done, a merged or closed PR, conflicts, failing checks, requested changes, a failed proof, then draft, running checks, approval, reviewers, and before a PR: commits, changes, not started.
 
@@ -84,6 +86,8 @@ An action:
 }
 ```
 
+The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, else the last run's page), `proof-run` (the run's page, when there is a sheet too), `browser` (the web app).
+
 Tones: `fg dim muted accent good warn bad cyan magenta`. A UI maps them to its theme.
 
 ## Acting: `kitt act`
@@ -101,6 +105,30 @@ prints one JSON line `{"v":1, "ok", "message", "tone", "data"}` and exits 1 when
   - `{kind: "force", reason}` when `remove` refuses (unsaved work); the same action with `--force` removes it anyway;
   - `{kind: "phone", lane, link, address, connected, notes, qr}` after `phone`: `qr` is the code as rows of `0`/`1`.
   - `restore` (key `w`, on every lane row) reopens the row's repo in herdr: its own workspace, and under it the lanes that were open. No data.
+
+## A lane: `kitt status --json`
+
+For a UI beside the lane's agent (pr-watch), run in the lane's folder or with its name. It reads only this machine, so it can be asked often; it exits 1 outside a registered repo.
+
+```jsonc
+{
+  "v": 1, "repo": "app", "lane": "eng-14-logout",
+  "tracker": "github|linear",               // where the repo's pull requests open
+  "ticket": { "id": "ENG-14", "on": "github|linear" },   // or null
+  "proof": {                                // or null: neither a run nor a sheet
+    "status": "pass|fail|running",          // the last run's; "" when there is only a sheet
+    "stale": false,                         // the code changed since the run
+    "shots": 3,
+    "sheet": 2, "sheet_old": true           // the newest proof sheet's version (0: none); a proof ran after it was drawn
+  }
+}
+```
+
+`kitt open --ticket`, `kitt open --pr <n>` and `kitt proof open` open them, and print what they opened.
+
+## An issue: `kitt issue --json`
+
+`kitt issue [issue|lane] [--repo r] --json` → `{v, id, on (github|linear), title, state, url, labels, description, comments: [{author, created, body, proof}]}`, newest comment last. `proof` marks a comment kitt posted for a proof.
 
 ## Settings: `kitt config`
 

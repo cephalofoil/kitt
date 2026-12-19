@@ -52,3 +52,6 @@ func holdLock(path string) (func(), error) {
 	}
 	return func() { _ = f.Close() }, nil
 }
+
+// appWindows is for Windows only (openLinearApp); elsewhere nothing asks.
+func appWindows(string) (running bool, titles []string) { return true, nil }

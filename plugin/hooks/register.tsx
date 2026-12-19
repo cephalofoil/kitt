@@ -3,8 +3,8 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { duration, headline, overall } from '../pr-watch/core/parse'
 import type { Overall } from '../pr-watch/core/parse'
-import { type Answer, createState, createSteps, MOST, tail, why } from '../pr-watch/core/steps'
-import type { PrWatchGit, PrWatchSnapshot } from '../pr-watch/types'
+import { type Answer, createState, createSteps, MOST, openLabel, tail, why } from '../pr-watch/core/steps'
+import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../pr-watch/types'
 
 const PANE = 'pr-watch'
 const TICK_MS = 15_000
@@ -95,6 +95,7 @@ function howFor(asked: string): string | null {
 
 const snapshot = atom({ plugin: 'kitt', key: 'snapshot' } as const, null)
 const gitState = atom({ plugin: 'kitt', key: 'git' } as const, null)
+const laneState = atom({ plugin: 'kitt', key: 'lane' } as const, null)
 const hiddenPr = atom({ plugin: 'kitt', key: 'hiddenPr' } as const, null)
 const hiddenRebase = atom({ plugin: 'kitt', key: 'hiddenRebase' } as const, null)
 const isLoaded = atom({ plugin: 'kitt', key: 'isLoaded' } as const, false)
@@ -123,6 +124,7 @@ let autoFor = ''
 
 let isPrBusy = false
 let isGitBusy = false
+let isLaneBusy = false
 let ticks = 0
 let last: { key: string; overall: Overall } | null = null
 // The main loop's turns under way: git is not moved under a turn that is working.
@@ -233,6 +235,22 @@ async function refreshPr($: EngineInterface) {
   }
 }
 
+async function refreshLane($: EngineInterface) {
+  if (isLaneBusy) return
+
+  isLaneBusy = true
+
+  try {
+    const lane = await stepsFor($).loadLane()
+
+    await update($, laneState, () => lane)
+  } catch (error) {
+    $.ui.log(`pr-watch: ${error instanceof Error ? error.message : String(error)}`)
+  } finally {
+    isLaneBusy = false
+  }
+}
+
 async function retry($: EngineInterface, pr: PrWatchSnapshot) {
   for (const line of await stepsFor($).retry(pr)) $.ui.toast(line, { timeoutMs: 8000 })
 
@@ -257,7 +275,50 @@ async function hand($: EngineInterface, pr: PrWatchSnapshot) {
 }
 
 async function browse($: EngineInterface, pr: PrWatchSnapshot) {
-  await run($, ['gh', 'pr', 'view', String(pr.number), '--web'])
+  $.ui.toast(await stepsFor($).openPr(pr.number), { timeoutMs: 8000 })
+}
+
+async function open($: EngineInterface, what: 'ticket' | 'proof') {
+  $.ui.toast(await stepsFor($).open(what), { timeoutMs: 8000 })
+}
+
+/** The lane's proof in two or three words, as kitt's dashboard has them, and their colour. */
+function proofWords(proof: NonNullable<PrWatchLane['proof']>): { text: string; color?: string } {
+  if (proof.status === 'running') return { text: 'proof running', color: 'yellow' }
+  if (proof.status === 'fail') return { text: 'proof ✗', color: 'red' }
+  if (proof.status === 'pass') return proof.stale ? { text: 'proof stale', color: 'yellow' } : { text: 'proof ✓', color: 'green' }
+
+  return { text: 'proof sheet' }
+}
+
+/** The lane's own line, in the band and in the pane: its ticket and its proof, each with the key that opens it. */
+function laneLine($: EngineInterface, { Box, Button, Text }: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane) {
+  const { ticket, proof } = lane
+  const words = proof === null ? null : proofWords(proof)
+  const sheet = proof === null || proof.sheet === 0 ? '' : `sheet v${proof.sheet}${proof.sheet_old ? ', older than the last run' : ''}`
+
+  return (
+    <Box columnGap={1} flexWrap="wrap">
+      {ticket !== null && <Text bold>◆ {ticket.id}</Text>}
+      {ticket !== null && words !== null && <Text dimColor>·</Text>}
+      {words !== null && <Text bold={words.color !== undefined} color={words.color}>{words.text}</Text>}
+      {sheet !== '' && <Text dimColor>· {sheet}</Text>}
+      <Text> </Text>
+      {proof !== null && (
+        <Button key="proof" plain hotkey="v" label={proof.sheet > 0 ? 'Open proof sheet' : 'Open proof'} onPress={() => open($, 'proof')} />
+      )}
+      {ticket !== null && (
+        <Button
+          key="ticket"
+          plain
+          dimColor
+          hotkey="t"
+          label={ticket.on === 'linear' ? 'Ticket in Linear' : 'Issue on GitHub'}
+          onPress={() => open($, 'ticket')}
+        />
+      )}
+    </Box>
+  )
 }
 
 /** Tells Claude what a key did to the branch, without starting a turn. */
@@ -555,6 +616,7 @@ export const register: Register = (on, options) => {
     }
     void refreshGit($)
     void refreshPr($)
+    void refreshLane($)
 
     $.clock.every(TICK_MS, () => {
       ticks += 1
@@ -567,17 +629,18 @@ export const register: Register = (on, options) => {
 
       void refreshGit($)
       if (isLive || ticks % IDLE_TICKS === 0) void refreshPr($)
+      if (ticks % IDLE_TICKS === 0) void refreshLane($)
     })
 
     return next(e)
   })
 
   on('command.run', { command: 'pr-watch' }, async $ => {
-    await refreshPr($)
+    await Promise.all([refreshPr($), refreshLane($)])
 
     const pr = await read($, snapshot)
 
-    await $.ui.open({ id: PANE, title: pr === null ? 'PR' : `PR #${pr.number}`, rows: pr === null ? 4 : 20 })
+    await $.ui.open({ id: PANE, title: pr === null ? 'PR' : `PR #${pr.number}`, rows: pr === null ? 5 : 20 })
 
     return { text: pr === null ? 'pr-watch: this branch has no pull request.' : summary(pr) }
   })
@@ -597,6 +660,7 @@ export const register: Register = (on, options) => {
 
     void refreshGit($)
     if (/\bgh (pr|run) |\bgit (push|checkout|switch)\b/.test(command)) void refreshPr($)
+    if (/\bkitt\b/.test(command)) void refreshLane($)
 
     return ran
   })
@@ -611,6 +675,7 @@ export const register: Register = (on, options) => {
     running.delete(e.turnId)
     void refreshGit($)
     void refreshPr($)
+    void refreshLane($)
 
     return next(e)
   })
@@ -689,11 +754,16 @@ export const register: Register = (on, options) => {
     const busy = await read($, doing)
     const halt = await read($, halted)
 
-    if (!hasPr && !isDone && dirty === 0 && !hasPush && !hasRebase && busy === null && halt === null) return next(e)
+    const lane = await read($, laneState)
+    // A proof is something to look at by itself; a ticket alone only joins a band that shows anyway.
+    const hasProof = lane !== null && lane.proof !== null
+
+    if (!hasPr && !isDone && dirty === 0 && !hasPush && !hasRebase && !hasProof && busy === null && halt === null) return next(e)
 
     const below = await next(e)
 
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Text } = ui
     const width = Math.max(30, e.props.bodyColumns)
     const failed = hasPr ? pr.checks.filter(check => check.state === 'fail') : []
     const skipped = hasPr ? pr.checks.filter(check => check.state === 'skipped').length : 0
@@ -716,6 +786,7 @@ export const register: Register = (on, options) => {
             </Box>
           </Box>
         )}
+        {lane !== null && (lane.ticket !== null || lane.proof !== null) && laneLine($, ui, lane)}
         {hasPr && (
           <Box flexDirection="column">
             <Box columnGap={1}>
@@ -767,7 +838,7 @@ export const register: Register = (on, options) => {
             <Box columnGap={2} marginLeft={2}>
               {failed.length > 0 && <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />}
               {failed.length > 0 && <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />}
-              <Button key="web" plain dimColor hotkey="3" label="Open in browser" onPress={() => browse($, pr)} />
+              <Button key="web" plain dimColor hotkey="3" label={openLabel(lane)} onPress={() => browse($, pr)} />
               <Button key="hide-pr" plain dimColor hotkey="x" label="Hide" onPress={() => update($, hiddenPr, () => keyOf(pr))} />
             </Box>
           </Box>
@@ -870,8 +941,11 @@ export const register: Register = (on, options) => {
   // --- The full view, opened with /pr-watch --------------------------------
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Text } = ui
     const pr = await read($, snapshot)
+    const lane = await read($, laneState)
+    const own = lane !== null && (lane.ticket !== null || lane.proof !== null) && laneLine($, ui, lane)
     const git = await read($, gitState)
     const halt = await read($, halted)
     // A key that stopped: its reason whole, every line wrapped, none cut.
@@ -897,6 +971,7 @@ export const register: Register = (on, options) => {
           <Text dimColor>
             {(await read($, isLoaded)) ? 'This branch has no pull request.' : 'Looking for the pull request…'}
           </Text>
+          {own}
         </Box>
       )
     }
@@ -939,6 +1014,7 @@ export const register: Register = (on, options) => {
             </Text>
           )}
         </Box>
+        {own}
         <Text> </Text>
         {pr.checks.length === 0 && <Text dimColor>  No checks reported yet.</Text>}
         {shown.map(check => {
@@ -979,7 +1055,7 @@ export const register: Register = (on, options) => {
         <Box columnGap={2} flexWrap="wrap">
           {failed.length > 0 && <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />}
           {failed.length > 0 && <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />}
-          <Button key="web" plain hotkey="3" label="Open in browser" onPress={() => browse($, pr)} />
+          <Button key="web" plain hotkey="3" label={openLabel(lane)} onPress={() => browse($, pr)} />
           <Button key="refresh" plain hotkey="r" label="Refresh" onPress={() => refreshPr($)} />
         </Box>
       </Box>

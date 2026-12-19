@@ -41,11 +41,29 @@ export type PrWatchGit = {
   baseSha: string
 }
 
+/** What `kitt status --json` says of the lane (docs/contract.md): where its PR opens, its ticket, its proof. */
+export type PrWatchLane = {
+  tracker: 'github' | 'linear'
+  ticket: { id: string; on: 'github' | 'linear' } | null
+  proof: {
+    /** The last run's: empty when the ticket has only a sheet. */
+    status: 'pass' | 'fail' | 'running' | ''
+    stale: boolean
+    shots: number
+    /** The version of the ticket's newest proof sheet; 0 without one. */
+    sheet: number
+    /** A proof ran after the sheet was drawn. */
+    sheet_old: boolean
+  } | null
+}
+
 declare module 'claude-code' {
   interface PluginState {
     kitt: {
       snapshot: PrWatchSnapshot | null
       git: PrWatchGit | null
+      /** The kitt lane; null outside one, or without kitt. */
+      lane: PrWatchLane | null
       hiddenPr: string | null
       hiddenRebase: string | null
       isLoaded: boolean

@@ -58,6 +58,7 @@ kitt new 338                  # lane for issue 338: worktree, branch, env links,
 kitt new 412 --apps web       # a lane about the website: starts the web app, leaves the emulator alone
 kitt new settings-proto --prompt "/wayfinder settings across several screens"
 kitt new tryout --blank --up  # no ticket: a lane, a blank agent to talk to, its dev servers running
+kitt issue 338                # read an issue from the repo's tracker, GitHub or Linear; in a lane, kitt issue reads its own
 ```
 
 The agent opens as soon as the worktree is there; the install runs after it, and a prompt waits for the install.
@@ -78,7 +79,8 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `i` | install what the lane runs, when a lane shows `no install` (installs run one lane at a time) |
 | `u` / `d` | start / stop the lane's dev servers |
 | `c` | run the repo's checks for the apps the lane touched |
-| `p` | open the lane's proof |
+| `l` / `L` | open the lane's issue or ticket / its pull request, where the repo's [tracker](#trackers) is |
+| `p` | open the lane's proof: the newest proof sheet of its ticket, else the last run's page |
 | `n` | new lane: an issue number or a name, then a dialog for how it opens: a blank Claude, a blank Claude with the dev servers, or Claude prompted (with the issue, or what you type) with the dev servers |
 | `b` | the backlog: the repo's open issues, the one under the cursor to read beside them (`space` reads on, `/` filters by words, a label or a number, `tab` goes to the next repo). `enter` on one makes its lane, after the same dialog: a blank Claude, or Claude put on the issue through to a pull request. An issue that has a lane already is gone into |
 | `a` | adopt a worktree kitt did not create (Claude's, herdr's, a hand-made one) |
@@ -86,9 +88,9 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `t` | show the worktrees that are not lanes |
 | `w` | open the repo in herdr again as it was: its own workspace, and under it the lanes that were open. herdr closes a repo's lanes with the repo's workspace (closing its last tab is enough); kitt remembers which were open. The same from the shell: `kitt restore [repo]`, `--all` opens every lane. The herdr app keeps the lanes when the repo's space closes; the dashboard then opens the repo's space again by itself, and they sit under it again |
 
-Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one opens it in a lane of its own (its branch, about the apps it touches), `v` does that with its servers up; `o` shows it on GitHub. The same from the shell: `kitt pr 380`.
+Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one opens it in a lane of its own (its branch, about the apps it touches), `v` does that with its servers up; `o` opens it on GitHub, or in Linear when the repo's tracker is Linear. The same from the shell: `kitt pr 380`.
 
-Every key is also a command: `kitt focus`, `kitt agent`, `kitt backlog`, `kitt emu`, `kitt phone`, `kitt up`, `kitt check`, `kitt proof open`, `kitt adopt`, `kitt rm`. See `kitt help`.
+Every key is also a command: `kitt focus`, `kitt agent`, `kitt backlog`, `kitt issue`, `kitt emu`, `kitt phone`, `kitt up`, `kitt check`, `kitt open`, `kitt proof open`, `kitt adopt`, `kitt rm`. See `kitt help`.
 
 ### The header
 
@@ -126,6 +128,17 @@ An unknown key, an unknown kind or a Linear tracker without `team` is an error t
 **`kitt new ENG-123`** looks the issue up, makes the lane on its Linear branch name (`--branch` wins), names the lane by the ticket, starts the agent on a brief built from the issue's title, URL and description, and moves the issue to `started`. A move Linear refuses is a warning; the lane stays. With `--no-agent` it still uses the branch name and moves the state. `[agent] prompt` is the brief's template: `{ticket}` (also `{issue}`), `{title}`, `{url}` and `{description}` are filled. The brief is kept on the lane, so `kitt agent` can hand it over again.
 
 **`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` shows the same issues and starts a lane on one.
+
+**`kitt issue ENG-123`** prints one issue from the repo's tracker, GitHub or Linear: title, state, labels, URL, description and the comments, newest last. A comment kitt posted for a proof is marked as one. A lane's name stands for its issue, and no name for the lane you are in; `--json` gives the same as data. The plugin's `prover` agent checks its handover against the issue with it.
+
+**Where links open.** Every link to a ticket or a pull request follows the tracker, in `kitt dash`, the herdr app, pr-watch and the shell:
+
+| | GitHub repo | Linear repo |
+|---|---|---|
+| `kitt open --ticket [lane]` | the issue on GitHub | the ticket in Linear |
+| `kitt open --pr 380` | the pull request on GitHub | its review page in Linear; `--github` opens it on GitHub |
+
+Linear's links open in its desktop app when the machine has it, else in the browser. Opening a pull request needs no API key; a ticket does only when kitt has not kept its address. A lane made from a pull request has no ticket of its own: in a Linear repo kitt reads it from the branch name (`tom/eng-12-login` is ENG-12), to show, read and open it. Nothing is posted to a ticket found that way.
 
 `kitt-linear` (below) is Linear's own button: it hands the issue to `kitt new` with Linear's branch name and prompt, and needs no token. The tracker is kitt asking Linear itself, from the terminal or the dashboard, and moving the issue as well.
 
@@ -507,7 +520,7 @@ Before the first destructive reset in a repo, kitt dumps the data (no schema) to
 kitt proof begin             # takes the emulator (and the stack, in single mode), loads the lane's app, prints the repo's guide
 kitt proof shot "one section, no header"
 kitt proof end --pass        # or --fail --note "..."
-kitt proof open              # the page: verdict, note, shots in order
+kitt proof open              # the ticket's newest proof sheet, else the run's page: verdict, note, shots in order (--run: always the page)
 ```
 
 Proofs are kept under kitt's own folder (`%APPDATA%\kitt\proofs`), outside the repo. A proof goes stale when the lane gets a new commit.
@@ -573,7 +586,8 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 | Shown | Key | What happens |
 |---|---|---|
-| the open PR: status, issue, one chip per check, the failing step and log lines | `1` `2` `3` `x` | retry failed jobs · hand the log to Claude · open in browser · hide |
+| the open PR: status, issue, one chip per check, the failing step and log lines | `1` `2` `3` `x` | retry failed jobs · hand the log to Claude · open it where the repo's tracker is, GitHub or Linear · hide |
+| the kitt lane's ticket and proof, whenever there is a proof or a proof sheet | `v` `t` | opens the proof (the newest sheet, else the last run's page) · opens the ticket |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |
 | commits not pushed, PR open | `p` | pushes (done by the mod; Claude is told); a refused push goes to Claude, who reads what the remote holds |
@@ -590,7 +604,7 @@ The tools, as Claude sees them:
 - `mcp__kitt__push` `{ force_with_lease? }`: pushes. A refused push answers with the commits the remote holds; forcing then overwrites exactly those.
 - `mcp__kitt__rebase_and_push`: rebases onto the default branch and pushes with lease. A conflicting rebase is undone and answered with the files.
 
-The branch name sits at the end of the hint line. `/pr-watch` opens the full view of the PR. Keys work once the band has focus (click it, or ctrl+x tab).
+The branch name sits at the end of the hint line. `/pr-watch` opens the full view of the PR, with the lane's ticket and proof. Keys work once the band has focus (click it, or ctrl+x tab).
 
 ### In opencode
 

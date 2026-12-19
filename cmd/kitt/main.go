@@ -30,6 +30,8 @@ const usage = `kitt — lanes for parallel work
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
   kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
+  kitt issue [issue|lane] [--repo r] [--json]  one issue from the repo's tracker, GitHub or Linear: title, state, URL, description
+                                 and comments, newest last, kitt's own proof comments marked; no name is this lane's
   kitt tracker [login] [--repo r]  the repo's tracker and where its token comes from; login keeps a Linear API key (read without echo, mode 0600)
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator
         [--blank | --agent | --prompt t | --new-agent]  with a blank agent, one on its issue, one told t, or one more
@@ -48,9 +50,12 @@ const usage = `kitt — lanes for parallel work
   kitt release [lane] [--down]   hand the stack back; --down also stops the servers
   kitt who [--json]              which lane holds each repo's stack, and the emulator
   kitt open [lane] [app]         open the lane's web app in the browser
-  kitt open --pr <n> [--repo r]  open a pull request on GitHub
+  kitt open --pr <n> [--repo r] [--github]  open a pull request where the repo's tracker is: GitHub, or Linear's review page
+                                 (in Linear's desktop app when there is one); --github always opens it on GitHub
+  kitt open --ticket [lane]      open the lane's issue on GitHub or its ticket in Linear
   kitt env [lane]                the lane's ports
-  kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
+  kitt status [lane] [--json]    the lane's ports, who holds the stack, and the database its env files point at;
+                                 --json: its tracker, ticket and proof (docs/contract.md)
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
         [--app a]                  one app's checks only; exits 1 when any check fails
   kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
@@ -70,7 +75,7 @@ const usage = `kitt — lanes for parallel work
   kitt proof shot <label>        a screenshot into the proof
   kitt proof add <file> [label]  any other image into the proof
   kitt proof end --pass|--fail   release the emulator and the stack, write the proof page
-  kitt proof open [lane]         look at a lane's proof
+  kitt proof open [lane] [--run]  look at a lane's proof: its ticket's newest proof sheet, else the last run's page (--run: always that)
   kitt proof sheet init [lane]   the issue's proof sheet from the lane's last proof: shots copied in, proof.json started
                                  (or moved to its next version); --issue names it when the lane has no ticket
   kitt proof sheet [spec|issue]  draw the sheet: panels (compare, feature, sequence), marks drawn onto the shots, the
@@ -143,7 +148,7 @@ func main() {
 		return
 	}
 	commands := map[string]func([]string) error{
-		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
+		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "issue": cmdIssue, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,

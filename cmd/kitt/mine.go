@@ -157,9 +157,12 @@ var (
 	slugByID = map[string]string{}
 )
 
-// repoSlug is the GitHub repo (owner/name) of a checkout, read from its origin
-// remote: no network.
-func repoSlug(path string) string {
+// repoSlug is the GitHub repo (owner/name, lower case) of a checkout, for
+// comparing; remoteSlug as the remote writes it, for an address.
+func repoSlug(path string) string { return strings.ToLower(remoteSlug(path)) }
+
+// remoteSlug reads the origin remote: no network.
+func remoteSlug(path string) string {
 	slugMu.Lock()
 	defer slugMu.Unlock()
 	if s, ok := slugByID[path]; ok {
@@ -168,16 +171,18 @@ func repoSlug(path string) string {
 	out, err := runTimeout(path, 5*time.Second, "git", "remote", "get-url", "origin")
 	slug := ""
 	if err == nil {
-		slug = slugOf(strings.TrimSpace(out))
+		slug = slugIn(strings.TrimSpace(out))
 	}
 	slugByID[path] = slug
 	return slug
 }
 
-func slugOf(remote string) string {
+func slugOf(remote string) string { return strings.ToLower(slugIn(remote)) }
+
+func slugIn(remote string) string {
 	m := slugRe.FindStringSubmatch(remote)
 	if m == nil {
 		return ""
 	}
-	return strings.ToLower(m[1] + "/" + m[2])
+	return m[1] + "/" + m[2]
 }

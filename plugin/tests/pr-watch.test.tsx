@@ -347,3 +347,142 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await pane.unmount()
   })
 }
+
+// --- The lane: what kitt knows to open ---------------------------------------
+
+type Lane = { tracker: string; ticket: { id: string; on: string } | null; proof: Record<string, unknown> | null }
+
+const LINEAR: Lane = {
+  tracker: 'linear',
+  ticket: { id: 'ENG-12', on: 'linear' },
+  proof: { status: 'pass', stale: false, shots: 3, sheet: 2, sheet_old: true },
+}
+const GITHUB: Lane = {
+  tracker: 'github',
+  ticket: { id: '#412', on: 'github' },
+  proof: { status: 'fail', stale: false, shots: 3, sheet: 0, sheet_old: false },
+}
+
+/** Mounts the band in a world where kitt says `lane`; null is a repo kitt does not know. */
+async function laneBand($: any, on: any, lane: Lane | null, base: typeof world = world) {
+  const ran: string[] = []
+  const toasts: string[] = []
+
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    const line = e.argv.join(' ')
+    const value = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+
+    ran.push(line)
+    if (e.argv[0] !== 'kitt') return { value: { ...value, ...base(e.argv) } }
+    if (lane === null) return { value: { ...value, exitCode: 1, stderr: 'kitt: this directory is not in a registered repo' } }
+    if (line === 'kitt status --json') return { value: { ...value, stdout: JSON.stringify({ v: 1, repo: 'r', lane: 'one', ...lane }) } }
+
+    return { value: { ...value, stdout: `opened by ${line}\n` } }
+  })
+  on('ui.toast', (_: unknown, e: { text?: string; message?: string }) => {
+    toasts.push(JSON.stringify(e))
+
+    return { value: undefined } as never
+  })
+  on('ui.open', () => ({ value: { isPlaced: true as const } }))
+  on('ui.log', () => ({ value: undefined }) as never)
+  on('clock.now', () => ({ value: Date.parse('2026-10-03T20:05:00Z') }) as never)
+  on('ui.render', () => h('Box', {}) as never)
+  on('tool.call', () => ({ result: '' }) as never)
+
+  await $.command.run({ command: 'pr-watch' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'git status' } as never)
+
+  const band = await $.ui.mount({
+    plugin: 'kitt',
+    surface: 'terminal',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120 } as never,
+  })
+
+  return { band, ran, toasts }
+}
+
+test('a Linear lane: the band has its ticket and proof sheet, and every key opens through kitt', async ($, on) => {
+  const { band, ran, toasts } = await laneBand($, on, LINEAR)
+
+  expect(await band.find({ type: 'Text', text: /ENG-12/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /proof ✓/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /sheet v2, older than the last run/ })).toBeDefined()
+  expect((await band.find({ type: 'Button', key: 'proof' }))?.props).toMatchObject({ hotkey: 'v', label: 'Open proof sheet' })
+  expect((await band.find({ type: 'Button', key: 'ticket' }))?.props).toMatchObject({ hotkey: 't', label: 'Ticket in Linear' })
+  expect((await band.find({ type: 'Button', key: 'web' }))?.props).toMatchObject({ hotkey: '3', label: 'Open in Linear' })
+
+  await band.press({ key: 'proof' })
+  await band.press({ key: 'ticket' })
+  await band.press({ key: 'web' })
+  expect(ran).toContain('kitt proof open')
+  expect(ran).toContain('kitt open --ticket')
+  expect(ran).toContain('kitt open --pr 375')
+  expect(ran).not.toContain('gh pr view 375 --web')
+  expect(toasts.join('\n')).toContain('opened by kitt proof open')
+  await band.unmount()
+})
+
+test('a GitHub lane: the same keys, named after GitHub; without a sheet the run is what opens', async ($, on) => {
+  const { band } = await laneBand($, on, GITHUB)
+
+  expect(await band.find({ type: 'Text', text: /#412/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /proof ✗/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /sheet v/ })).toBeUndefined()
+  expect((await band.find({ type: 'Button', key: 'proof' }))?.props).toMatchObject({ label: 'Open proof' })
+  expect((await band.find({ type: 'Button', key: 'ticket' }))?.props).toMatchObject({ label: 'Issue on GitHub' })
+  expect((await band.find({ type: 'Button', key: 'web' }))?.props).toMatchObject({ label: 'Open on GitHub' })
+  await band.unmount()
+})
+
+test('without kitt there is no lane line, and the PR opens through gh', async ($, on) => {
+  const { band, ran } = await laneBand($, on, null)
+
+  expect(await band.find({ type: 'Button', key: 'proof' })).toBeUndefined()
+  expect(await band.find({ type: 'Button', key: 'ticket' })).toBeUndefined()
+  expect((await band.find({ type: 'Button', key: 'web' }))?.props).toMatchObject({ label: 'Open in browser' })
+
+  await band.press({ key: 'web' })
+  expect(ran).toContain('gh pr view 375 --web')
+  await band.unmount()
+})
+
+// Nothing uncommitted, unpushed or behind, and no PR.
+const quiet = (argv: readonly string[]): { exitCode: number; stdout: string } => {
+  const line = argv.join(' ')
+
+  if (line.startsWith('gh pr view')) return { exitCode: 1, stdout: '' }
+  if (line.startsWith('git rev-list --left-right')) return { exitCode: 0, stdout: '0\t0\n' }
+  if (line.startsWith('git rev-list --count')) return { exitCode: 0, stdout: '0\n' }
+  if (line.startsWith('git rev-parse')) return { exitCode: 0, stdout: 'd0d\n' }
+
+  return clean(argv)
+}
+
+test('a proof alone is enough for the band to show; a ticket alone is not', async ($, on) => {
+  const { band } = await laneBand($, on, LINEAR, quiet)
+
+  expect(await band.find({ type: 'Button', key: 'proof' })).toBeDefined()
+  expect(await band.find({ type: 'Button', key: 'web' })).toBeUndefined()
+  await band.unmount()
+})
+
+test('a ticket alone leaves the band away, and /pr-watch still has it', async ($, on) => {
+  const { band } = await laneBand($, on, { ...LINEAR, proof: null }, quiet)
+
+  expect(await band.find({ type: 'Button', key: 'ticket' })).toBeUndefined()
+  await band.unmount()
+
+  const pane = await $.ui.mount({
+    plugin: 'kitt',
+    surface: 'terminal',
+    component: 'Pane',
+    requestId: 'pr-watch',
+    props: { title: 'pr-watch', isFocused: true, bodyColumns: 80, placement: 'inline' } as never,
+  })
+
+  expect(await pane.find({ type: 'Text', text: /ENG-12/ })).toBeDefined()
+  expect(await pane.find({ type: 'Button', key: 'ticket' })).toBeDefined()
+  await pane.unmount()
+})

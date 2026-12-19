@@ -5,8 +5,8 @@ import type { TuiPlugin, TuiPluginModule } from '@opencode-ai/plugin/tui'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 
 import { duration, headline, overall } from '../core/parse'
-import { type Answer, createSteps, MOST, tail, why } from '../core/steps'
-import type { PrWatchGit, PrWatchSnapshot } from '../types'
+import { type Answer, createSteps, MOST, openLabel, tail, why } from '../core/steps'
+import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../types'
 import { runIn, stream, TOOL } from './host'
 
 // The TUI half of pr-watch: the band above the prompt, its keys, and the full
@@ -128,6 +128,8 @@ const tui: TuiPlugin = async (api, options) => {
 
   const [pr, setPr] = createSignal<PrWatchSnapshot | null>(null)
   const [git, setGit] = createSignal<PrWatchGit | null>(null)
+  // The kitt lane, for where its PR opens; null without kitt.
+  const [lane, setLane] = createSignal<PrWatchLane | null>(null)
   const [isLoaded, setLoaded] = createSignal(false)
   const [hiddenPr, setHiddenPr] = createSignal<string | null>(null)
   const [hiddenRebase, setHiddenRebase] = createSignal<string | null>(null)
@@ -220,10 +222,11 @@ const tui: TuiPlugin = async (api, options) => {
     isPrBusy = true
 
     try {
-      const now = await steps.loadPr()
+      const [now, its] = await Promise.all([steps.loadPr(), steps.loadLane()])
       const state = now === null ? null : overall(now)
       const before = now !== null && last !== null && last.key === keyOf(now) ? last.overall : null
 
+      setLane(its)
       setPr(now)
       setLoaded(true)
       last = now === null || state === null ? null : { key: keyOf(now), overall: state }
@@ -449,7 +452,7 @@ const tui: TuiPlugin = async (api, options) => {
   const browse = () => {
     const now = pr()
 
-    if (now !== null) void run(['gh', 'pr', 'view', String(now.number), '--web'])
+    if (now !== null) void steps.openPr(now.number).then(line => toast(line))
   }
 
   /** Leaves a merged branch for the default one, brought up to the remote's tip. */
@@ -596,7 +599,7 @@ const tui: TuiPlugin = async (api, options) => {
         <Key label="Retry failed" run={retry} />
         <Key label="Hand log to the agent" run={hand} />
       </Show>
-      <Key label="Open in browser" dim run={browse} />
+      <Key label={openLabel(lane())} dim run={browse} />
       <Show when={props.hasHide}>
         <Key label="Hide" dim run={() => setHiddenPr(keyOf(pr() as PrWatchSnapshot))} />
       </Show>
@@ -912,7 +915,7 @@ const tui: TuiPlugin = async (api, options) => {
     { name: 'prwatch.cancel', title: 'Cancel the failed key', enabled: () => halted() !== null, run: () => setHalted(null) },
     { name: 'prwatch.retry', title: 'Retry failed jobs', enabled: () => view().failed.length > 0, run: retry },
     { name: 'prwatch.hand', title: 'Hand the failing log to the agent', enabled: () => view().failed.length > 0, run: hand },
-    { name: 'prwatch.web', title: 'Open the PR in the browser', enabled: () => pr() !== null, run: browse },
+    { name: 'prwatch.web', title: 'Open the PR where the repo\'s tracker is', enabled: () => pr() !== null, run: browse },
     { name: 'prwatch.switch', title: 'Switch to the default branch', enabled: () => view().isDone && view().dirty === 0, run: switchToBase },
   ]
 
