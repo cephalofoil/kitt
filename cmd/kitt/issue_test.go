@@ -106,6 +106,64 @@ func TestReadIssue(t *testing.T) {
 	}
 }
 
+// `kitt issue` in a Linear repo, against what Linear answers.
+func TestIssueFromLinear(t *testing.T) {
+	lane := linkLane(t, linearToml, LaneState{Ticket: "ENG-123"})
+	inDir(t, lane.Path)
+	t.Setenv("LINEAR_API_KEY", sentinelKey)
+	replies := []string{
+		`{"data":{"issue":{"id":"uuid-1","identifier":"ENG-123","title":"Fix login","description":"It fails.\n\nOn slow networks.","branchName":"user/eng-123-fix-login","url":"https://linear.app/x/issue/ENG-123","updatedAt":"2026-11-29T10:00:00.000Z","state":{"name":"In Review"},"labels":{"nodes":[{"name":"bug"}]}}}}`,
+		`{"data":{"issue":{"comments":{"nodes":[` +
+			`{"id":"c-2","body":"**Proof sheet v1: pass**\n\nLogin works.","createdAt":"2026-12-02T10:00:00.000Z","user":{"isMe":true,"displayName":"tom"},"botActor":null,"externalUser":null},` +
+			`{"id":"c-1","body":"Only on 3G.","createdAt":"2026-12-01T10:00:00.000Z","user":{"isMe":false,"displayName":"ana"},"botActor":null,"externalUser":null}],` +
+			`"pageInfo":{"hasNextPage":false,"endCursor":"c-1"}}}}}`,
+	}
+
+	// No argument: the lane's ticket.
+	calls, auth := linearServer(t, replies...)
+	var err error
+	text := captureStdout(t, func() { err = cmdIssue(nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for _, want := range []string{"ENG-123  Fix login", "In Review", "https://linear.app/x/issue/ENG-123", "On slow networks.", "ana", "Only on 3G.", "a proof kitt posted", "Login works."} {
+		at := strings.Index(text, want)
+		if at <= last {
+			t.Errorf("%q is missing or out of order in:\n%s", want, text)
+		}
+		last = at
+	}
+	if len(*calls) != 2 || (*calls)[0].Variables["id"] != "ENG-123" || (*auth)[0] != sentinelKey || strings.Contains(text, sentinelKey) {
+		t.Errorf("calls %+v", *calls)
+	}
+
+	linearServer(t, replies...)
+	text = captureStdout(t, func() { err = cmdIssue([]string{"eng-123", "--json"}) })
+	var view issueView
+	if err != nil || json.Unmarshal([]byte(text), &view) != nil || view.ID != "ENG-123" || view.Title != "Fix login" || view.State != "In Review" ||
+		len(view.Comments) != 2 || view.Comments[0].Proof || !view.Comments[1].Proof {
+		t.Errorf("--json: %v %s", err, text)
+	}
+
+	// Linear refuses: its answer is an error, without the key.
+	linearServer(t, `{"errors":[{"message":"bad key `+sentinelKey+`"}]}`)
+	if err := cmdIssue([]string{"ENG-123"}); err == nil || strings.Contains(err.Error(), sentinelKey) {
+		t.Errorf("a refused key: %v", err)
+	}
+}
+
+func TestIssueWithoutALinearKey(t *testing.T) {
+	linkLane(t, linearToml, LaneState{Ticket: "ENG-123"})
+	t.Setenv("LINEAR_API_KEY", "")
+	calls, _ := linearServer(t)
+	var err error
+	text := captureStdout(t, func() { err = cmdIssue([]string{"ENG-123", "--repo", "r"}) })
+	if err == nil || !strings.Contains(err.Error(), "kitt tracker login") || text != "" || len(*calls) != 0 {
+		t.Errorf("no key: %v, printed %q, %d calls", err, text, len(*calls))
+	}
+}
+
 func TestLinearCommentsInOrder(t *testing.T) {
 	calls, _ := linearServer(t,
 		`{"data":{"issue":{"comments":{"nodes":[`+

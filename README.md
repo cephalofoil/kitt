@@ -58,6 +58,7 @@ kitt new 338                  # lane for issue 338: worktree, branch, env links,
 kitt new 412 --apps web       # a lane about the website: starts the web app, leaves the emulator alone
 kitt new settings-proto --prompt "/wayfinder settings across several screens"
 kitt new tryout --blank --up  # no ticket: a lane, a blank agent to talk to, its dev servers running
+kitt issue 338                # read an issue from the repo's tracker, GitHub or Linear; in a lane, kitt issue reads its own
 ```
 
 The agent opens as soon as the worktree is there; the install runs after it, and a prompt waits for the install.
@@ -89,7 +90,7 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 
 Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one opens it in a lane of its own (its branch, about the apps it touches), `v` does that with its servers up; `o` opens it on GitHub, or in Linear when the repo's tracker is Linear. The same from the shell: `kitt pr 380`.
 
-Every key is also a command: `kitt focus`, `kitt agent`, `kitt backlog`, `kitt emu`, `kitt phone`, `kitt up`, `kitt check`, `kitt open`, `kitt proof open`, `kitt adopt`, `kitt rm`. See `kitt help`.
+Every key is also a command: `kitt focus`, `kitt agent`, `kitt backlog`, `kitt issue`, `kitt emu`, `kitt phone`, `kitt up`, `kitt check`, `kitt open`, `kitt proof open`, `kitt adopt`, `kitt rm`. See `kitt help`.
 
 ### The header
 
