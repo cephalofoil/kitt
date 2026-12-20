@@ -236,25 +236,13 @@ func TestProofBeginRefusesAndStampsHosted(t *testing.T) {
 	if len(proof.Hosted) != 1 || proof.Hosted[0].Host != "db.abcdefgh.supabase.co" {
 		t.Fatalf("stamp %+v", proof.Hosted)
 	}
-	proof.Status = "pass"
-	page, err := proofPage(lane, *proof)
-	if err != nil {
-		t.Fatal(err)
-	}
-	html, _ := os.ReadFile(page)
-	if !strings.Contains(string(html), "hosted database: db.abcdefgh.supabase.co (abcdefgh)") {
-		t.Fatalf("page lacks the stamp:\n%s", html)
-	}
 
 	clean := guardRepo(t, dbSection, "DATABASE_URL=postgresql://u:p@127.0.0.1:5432/x\n")
 	if err := proofBegin(clean, map[string]string{"no-emulator": "true", "hosted": "true"}); err != nil {
 		t.Fatal(err)
 	}
 	cp := loadState().Lanes[clean.key()].Proof
-	cp.Status = "pass"
-	page, _ = proofPage(clean, *cp)
-	html, _ = os.ReadFile(page)
-	if len(cp.Hosted) != 0 || strings.Contains(string(html), "hosted database") {
+	if len(cp.Hosted) != 0 {
 		t.Fatal("a proof over a local database carries no stamp")
 	}
 }

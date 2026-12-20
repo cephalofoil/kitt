@@ -741,10 +741,6 @@ func laneActions(lane laneIn, ticket *laneTicket, tracker string) []Action {
 		on("remove", "x", "remove", "remove the worktree, its servers and its state", "rm", target),
 		on("restore", "w", "reopen in herdr", "open the repo's workspace again, and under it the lanes that were open", "restore", row.Repo),
 	}
-	// With a sheet, proof opens the sheet: the run's own page stays one step away.
-	if lane.Sheet != nil && row.State != nil && row.State.Proof != nil {
-		list = append(list, on("proof-run", "", "proof run", "open the page of the lane's last run, not the sheet", "proof", "open", target, "--run"))
-	}
 	// The ticket and the PR open where the repo's tracker is; their numbers in the row are links to it.
 	if ticket != nil {
 		switch {

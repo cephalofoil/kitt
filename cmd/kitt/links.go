@@ -290,30 +290,23 @@ func laneSheet(lane Lane, team string) *drawnSheet {
 	return newest
 }
 
-// openProof opens the lane's proof: its ticket's newest sheet, else (or with
-// lastRun) the page of its last run. It says what it opened.
-func openProof(lane Lane, lastRun bool) (string, error) {
+// openProof opens the lane's proof sheet, its ticket's newest, as a page. A run
+// without a sheet has nothing to review yet: it says how to make one.
+func openProof(lane Lane) (string, error) {
 	var proof *ProofState
 	if entry := loadState().Lanes[lane.key()]; entry != nil {
 		proof = entry.Proof
 	}
-	if !lastRun {
-		if sheet := laneSheet(lane, loadRepoConfig(lane.Main, lane.Path).Tracker.linearTeam()); sheet != nil {
-			said := "opened proof sheet v" + strconv.Itoa(sheet.Version) + " of " + lane.Name
-			if sheet.olderThan(proof) {
-				said += ", drawn before the last run (" + ago(proof.Started) + " ago): kitt proof open --run shows that"
-			}
-			return said, openPage(sheet.Path)
+	sheet := laneSheet(lane, loadRepoConfig(lane.Main, lane.Path).Tracker.linearTeam())
+	if sheet == nil {
+		if proof == nil {
+			return "", fail("%s has no proof yet", lane.Name)
 		}
+		return "", fail("%s has no proof sheet yet: kitt proof sheet init draws one from its last run", lane.Name)
 	}
-	if proof == nil {
-		return "", fail("%s has no proof yet", lane.Name)
+	said := "opened proof sheet v" + strconv.Itoa(sheet.Version) + " of " + lane.Name
+	if sheet.olderThan(proof) {
+		said += ", drawn before the last run (" + ago(proof.Started) + " ago): prove again and kitt proof sheet init"
 	}
-	page := filepath.Join(proof.Dir, "index.html")
-	if !exists(page) {
-		if _, err := proofPage(lane, *proof); err != nil {
-			return "", err
-		}
-	}
-	return "opened the proof of " + lane.Name, openPage(page)
+	return said, openPage(sheet.Path)
 }

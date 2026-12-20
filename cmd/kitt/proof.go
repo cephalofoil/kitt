@@ -3,12 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
-	"html"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 	"time"
 )
@@ -22,13 +20,13 @@ func proofRoot(lane Lane) string {
 
 func cmdProof(args []string) error {
 	if len(args) == 0 {
-		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] [--run] | status | sheet ...")
+		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] | status | sheet ...")
 	}
 	sub, args := args[0], args[1:]
 	if sub == "sheet" {
 		return cmdProofSheet(args)
 	}
-	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted", "keep-db", "run")
+	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted", "keep-db")
 
 	laneArg := opts["lane"]
 	if sub == "open" || sub == "status" {
@@ -106,7 +104,7 @@ func cmdProof(args []string) error {
 		return err
 
 	case "open":
-		said, err := openProof(lane, opts["run"] != "")
+		said, err := openProof(lane)
 		if err != nil {
 			return err
 		}
@@ -153,11 +151,7 @@ func proofEnd(lane Lane, verdict, note string) (ProofState, error) {
 	}); err != nil {
 		return done, err
 	}
-	page, err := proofPage(lane, done)
-	if err != nil {
-		return done, err
-	}
-	fmt.Printf("proof %s  %d shots  %s\n", verdict, done.Shots, page)
+	fmt.Printf("proof %s  %d shots  %s\n", verdict, done.Shots, done.Dir)
 	return done, nil
 }
 
@@ -275,78 +269,6 @@ func proofStore(lane Lane, proof *ProofState, label, ext string, data []byte) er
 	}
 	fmt.Println(path)
 	return nil
-}
-
-// proofPage writes the run as one page to look through: verdict, note, shots in order.
-func proofPage(lane Lane, proof ProofState) (string, error) {
-	entries, err := os.ReadDir(proof.Dir)
-	if err != nil {
-		return "", err
-	}
-	var files []string
-	for _, entry := range entries {
-		switch strings.ToLower(filepath.Ext(entry.Name())) {
-		case ".png", ".jpg", ".jpeg", ".webp", ".gif":
-			files = append(files, entry.Name())
-		}
-	}
-	sort.Strings(files)
-
-	title := lane.Name
-	if lane.State != nil && lane.State.Title != "" {
-		title = lane.State.Title
-		if lane.State.Issue > 0 {
-			title = fmt.Sprintf("#%d %s", lane.State.Issue, lane.State.Title)
-		}
-	}
-	color := map[string]string{"pass": "#1a7f37", "fail": "#cf222e"}[proof.Status]
-	commit := proof.Commit
-	if len(commit) > 7 {
-		commit = commit[:7]
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, `<!doctype html><meta charset="utf-8"><title>Proof · %s</title>
-<style>
-body{font:15px/1.5 system-ui,sans-serif;margin:32px;background:#f6f8fa;color:#1f2328}
-h1{font-size:20px;margin:0 0 4px}
-.meta{color:#59636e;margin-bottom:6px}
-.verdict{display:inline-block;padding:2px 10px;border-radius:999px;color:#fff;background:%s;font-weight:600}
-.note{margin:12px 0;padding:10px 14px;background:#fff;border:1px solid #d1d9e0;border-radius:8px;white-space:pre-wrap}
-.shots{display:flex;flex-wrap:wrap;gap:20px;margin-top:20px}
-figure{margin:0;background:#fff;border:1px solid #d1d9e0;border-radius:10px;padding:10px}
-figure img{height:560px;display:block;border-radius:6px}
-figcaption{margin-top:8px;font-weight:600}
-@media(prefers-color-scheme:dark){body{background:#0d1117;color:#f0f6fc}.note,figure{background:#151b23;border-color:#3d444d}.meta{color:#9198a1}}
-</style>
-<h1>%s</h1>
-<div class="meta">%s · %s · %s · %s</div>
-<span class="verdict">%s</span>
-`, html.EscapeString(title), color, html.EscapeString(title), html.EscapeString(lane.Repo), html.EscapeString(lane.Branch),
-		commit, proof.Started.Format("2006-01-02 15:04"), proof.Status)
-	for _, u := range proof.Hosted {
-		ref := ""
-		if u.Ref != "" {
-			ref = " (" + u.Ref + ")"
-		}
-		fmt.Fprintf(&b, ` <span class="verdict" style="background:#9a6700">hosted database: %s</span>`, html.EscapeString(u.Host+ref))
-	}
-	if proof.Note != "" {
-		fmt.Fprintf(&b, `<div class="note">%s</div>`, html.EscapeString(proof.Note))
-	}
-	b.WriteString(`<div class="shots">`)
-	for _, file := range files {
-		label := strings.TrimSuffix(file, filepath.Ext(file))
-		if len(label) > 3 {
-			label = strings.ReplaceAll(label[3:], "-", " ")
-		}
-		fmt.Fprintf(&b, `<figure><a href="%s"><img src="%s" alt="%s"></a><figcaption>%s</figcaption></figure>`,
-			file, file, html.EscapeString(label), html.EscapeString(label))
-	}
-	b.WriteString(`</div>`)
-
-	page := filepath.Join(proof.Dir, "index.html")
-	return page, os.WriteFile(page, []byte(b.String()), 0o644)
 }
 
 func openFile(path string) error {

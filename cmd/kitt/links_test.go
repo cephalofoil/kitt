@@ -225,9 +225,6 @@ func drawSheet(t *testing.T, issue string, at time.Time, names ...string) string
 
 func TestProofOpensTheNewestSheet(t *testing.T) {
 	run := t.TempDir()
-	if err := os.WriteFile(filepath.Join(run, "index.html"), []byte("page"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	ran := time.Now().Add(-time.Hour)
 	lane := linkLane(t, linearToml, LaneState{Ticket: "ENG-12", Proof: &ProofState{Dir: run, Status: "pass", Started: ran}})
 	o := useOpener(t, true)
@@ -238,22 +235,19 @@ func TestProofOpensTheNewestSheet(t *testing.T) {
 		return o.pages[len(o.pages)-1]
 	}
 
-	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(run, "index.html") || said != "opened the proof of one" {
-		t.Errorf("no sheet: the run's page: %q %q %v", said, last(), err)
+	if _, err := openProof(lane); err == nil || !strings.Contains(err.Error(), "no proof sheet yet") || last() != "" {
+		t.Errorf("a run without a sheet opens nothing: %q %v", last(), err)
 	}
 
 	// Version 10 is newer than 9; a grid render and other files are no version.
 	dir := drawSheet(t, "ENG-12", time.Now(), "ENG-12-v9.png", "ENG-12-v10.png", "ENG-12-v10.html", "ENG-12-v11.grid.png", "ENG-12-v12.png.html", "proof-v13.png")
-	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.html") || said != "opened proof sheet v10 of one" {
+	if said, err := openProof(lane); err != nil || last() != filepath.Join(dir, "ENG-12-v10.html") || said != "opened proof sheet v10 of one" {
 		t.Errorf("the newest sheet: %q %q %v", said, last(), err)
-	}
-	if _, err := openProof(lane, true); err != nil || last() != filepath.Join(run, "index.html") {
-		t.Errorf("--run: the run's page: %q %v", last(), err)
 	}
 
 	// A run after the sheet was drawn: the sheet still opens, and says so.
 	drawSheet(t, "ENG-12", ran.Add(-time.Hour), "ENG-12-v10.html")
-	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.html") || !strings.Contains(said, "drawn before the last run") {
+	if said, err := openProof(lane); err != nil || last() != filepath.Join(dir, "ENG-12-v10.html") || !strings.Contains(said, "drawn before the last run") {
 		t.Errorf("an older sheet: %q %v", said, err)
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
@@ -265,11 +259,8 @@ func TestProofOpensTheNewestSheet(t *testing.T) {
 	// A sheet outlives the run: it opens from a lane that has none.
 	_ = updateState(func(s *State) { s.Lanes[lane.key()].Proof = nil })
 	lane, _ = findLane("one")
-	if said, err := openProof(lane, false); err != nil || said != "opened proof sheet v10 of one" {
+	if said, err := openProof(lane); err != nil || said != "opened proof sheet v10 of one" {
 		t.Errorf("a sheet without a run: %q %v", said, err)
-	}
-	if _, err := openProof(lane, true); err == nil || !strings.Contains(err.Error(), "no proof yet") {
-		t.Errorf("--run without a run: %v", err)
 	}
 }
 
@@ -324,8 +315,8 @@ func TestRowLinksFollowTheTracker(t *testing.T) {
 	if a := action(lin, "proof"); a.Label != "proof sheet" || !a.Enabled || !strings.Contains(a.Detail, "before the last run") {
 		t.Errorf("a sheet: %+v", a)
 	}
-	if a := action(lin, "proof-run"); args(a) != " proof open app/eng-14-logout --run" {
-		t.Errorf("the run's page: %+v", a)
+	if a := action(lin, "proof-run"); a.ID != "" {
+		t.Errorf("the run's page is gone: %+v", a)
 	}
 
 	// A lane with a pull request and no ticket shows the PR in the ticket's place: a link to it.

@@ -710,7 +710,8 @@ export const register: Register = (on, options) => {
     return answer === 'Merge' ? next(e) : { deny: NO_MERGE }
   }).catch(($, e, next) => (next.called ? next(e) : { deny: NO_MERGE }))
 
-  // A change leaves the machine only with its proof sheet on the ticket: asked here, in the hook, so it never depends on the agent remembering.
+  // A change leaves the machine only with its proof sheet on the ticket. The hook posts it (one comment, edited on each version),
+  // so it never depends on the agent remembering; only a sheet that is missing or fails to post holds the push.
   const GOES_OUT = /\bgit\s+push\b|\bgh\s+pr\s+create\b|\bkitt\s+ship\b/
 
   async function sheetGate($: EngineInterface): Promise<string | null> {
@@ -719,23 +720,15 @@ export const register: Register = (on, options) => {
 
     if (gap === null) return null
 
-    let answer = 'Not now'
+    if (/has a proof but no sheet/.test(gap)) return `Held: ${gap}.`
 
-    try {
-      answer = await $.ui.ask(`${gap}. Post it to the ticket before this goes out?`, ['Post sheet', 'Push without it', 'Not now'])
-    } catch {
-      // Dismissed, or nobody to ask: it stays held.
-    }
+    const posted = await steps.postSheet()
 
-    if (answer === 'Push without it') return null
+    if (!posted.ok) return `Held: the proof sheet was not posted (${posted.said}). Fix that, then push again.`
 
-    if (answer === 'Post sheet') {
-      const posted = await steps.postSheet()
+    $.ui.toast(posted.said, { timeoutMs: 6000 })
 
-      return posted.ok ? null : `The proof sheet was not posted: ${posted.said}. Fix that, then push again.`
-    }
-
-    return `Held: ${gap}. Show the sheet to the person, post it with \`kitt proof sheet post\`, then push again.`
+    return null
   }
 
   on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {

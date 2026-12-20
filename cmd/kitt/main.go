@@ -74,8 +74,8 @@ const usage = `kitt — lanes for parallel work
   kitt proof begin [--wait 10m] [--hosted] [--keep-db]  take the emulator (and the stack in single mode), load the lane's app
   kitt proof shot <label>        a screenshot into the proof
   kitt proof add <file> [label]  any other image into the proof
-  kitt proof end --pass|--fail   release the emulator and the stack, write the proof page
-  kitt proof open [lane] [--run]  look at a lane's proof: its ticket's newest proof sheet, else the last run's page (--run: always that)
+  kitt proof end --pass|--fail   release the emulator and the stack
+  kitt proof open [lane]  look at a lane's proof: its ticket's newest proof sheet, as a page
   kitt proof sheet init [lane]   the issue's proof sheet from the lane's last proof: shots copied in, proof.json started
                                  (or moved to its next version); --issue names it when the lane has no ticket
   kitt proof sheet [spec|issue]  draw the sheet: panels (compare, feature, sequence), marks drawn onto the shots, the
