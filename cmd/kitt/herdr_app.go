@@ -455,7 +455,7 @@ func cmdRunEnv(args []string) error {
 	}
 	// The terminal's title says what runs in it.
 	fmt.Printf("\x1b]0;%s\x07", r.Title)
-	cmd := shell(r.Dir, r.Command)
+	cmd := shellCommand(r.Dir, r.Command)
 	cmd.Env = serveEnviron(os.Environ(), r.Env)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {

@@ -53,9 +53,38 @@ func runBytes(limit time.Duration, name string, args ...string) ([]byte, error) 
 	return exec.CommandContext(ctx, name, args...).Output()
 }
 
-// shell builds a command that runs one line through the platform's shell, the
-// line passed through untouched so quotes and && mean what the author wrote.
-func shell(dir string, line string) *exec.Cmd {
+// Check the line as written. The expanded line can contain database secrets.
+func warnCmdSeparator(line string) {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	quoted := false
+	for _, ch := range line {
+		switch ch {
+		case '"':
+			quoted = !quoted
+		case ';':
+			if !quoted {
+				fmt.Fprintf(os.Stderr, "kitt: warning: cmd does not split commands at ';' in %s\n  Use && to stop on failure or & to continue anyway.\n", line)
+				return
+			}
+		}
+	}
+}
+
+func shell(dir, line string) *exec.Cmd {
+	warnCmdSeparator(line)
+	return shellCommand(dir, line)
+}
+
+// shellLine checks a kitt.toml command before filling {db:KEY}. Pass the
+// result to shellCommand, which runs the line untouched on both platforms.
+func (c RepoConfig) shellLine(text string, app App, lane Lane) string {
+	warnCmdSeparator(text)
+	return c.expand(text, app, lane)
+}
+
+func shellCommand(dir, line string) *exec.Cmd {
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
 		cmd = exec.Command("cmd")

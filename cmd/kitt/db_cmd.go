@@ -42,7 +42,7 @@ func (c RepoConfig) dbReady() error {
 }
 
 func runCheckLine(dir, line string) error {
-	out, err := shell(dir, line).CombinedOutput()
+	out, err := shellCommand(dir, line).CombinedOutput()
 	if err != nil {
 		return fail("%s", lastLines(orText(string(out), err.Error()), errorTail))
 	}
@@ -88,7 +88,7 @@ func runDB(sub string, cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, 
 		var lines []string
 		for _, written := range cfg.DB.Seed {
 			shown := cfg.shown(written, App{}, lane)
-			if err := runLine(lane.Path, cfg.expand(written, App{}, lane)); err != nil {
+			if err := runLine(lane.Path, cfg.shellLine(written, App{}, lane)); err != nil {
 				return lines, fail("seed failed: %s: %s", shown, cfg.scrub(err.Error()))
 			}
 			lines = append(lines, "seeded    "+shown)
@@ -153,7 +153,7 @@ func dbFacts(cfg RepoConfig, lane Lane, d dbDriver, runLine func(dir, line strin
 		}
 	}
 	for _, written := range cfg.DB.Check {
-		if err := runLine(lane.Path, checked.expand(written, App{}, lane)); err != nil {
+		if err := runLine(lane.Path, checked.shellLine(written, App{}, lane)); err != nil {
 			return append(lines, "seed      missing: "+checked.shown(written, App{}, lane)+": "+checked.scrub(err.Error()))
 		}
 	}

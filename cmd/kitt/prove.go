@@ -205,7 +205,7 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 // runJourney runs the journey's line from the lane's root with its env. An interrupt
 // goes on to the command, and the proof is ended by the caller all the same.
 func runJourney(out io.Writer, lane Lane, cfg RepoConfig, j Journey) (string, error) {
-	cmd := shell(lane.Path, cfg.expand(j.Run, App{}, lane))
+	cmd := shellCommand(lane.Path, cfg.shellLine(j.Run, App{}, lane))
 	cmd.Env = os.Environ()
 	for key, value := range j.Env {
 		cmd.Env = append(cmd.Env, key+"="+cfg.expand(value, App{}, lane))

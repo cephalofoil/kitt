@@ -191,6 +191,51 @@ func runFakeProgram(self string, data []byte) {
 	os.Exit(does.Exit)
 }
 
+func TestShellWarnsAboutCmdSeparators(t *testing.T) {
+	for _, input := range []string{"echo a; echo b", `echo "a;b"; echo c; echo d`, "echo 'a;b'"} {
+		got := captureBoth(t, func() { shell(t.TempDir(), input) })
+		if runtime.GOOS != "windows" {
+			if got != "" {
+				t.Errorf("unexpected warning: %s", got)
+			}
+			continue
+		}
+		if strings.Count(got, input) != 1 || !strings.Contains(got, "&&") || !strings.Contains(got, " & ") {
+			t.Errorf("want one warning naming %q and both alternatives, got %q", input, got)
+		}
+	}
+	for _, input := range []string{`echo "a;b" && echo "c;d"`, "echo a & echo b", "echo a && echo b"} {
+		if got := captureBoth(t, func() { shell(t.TempDir(), input) }); got != "" {
+			t.Errorf("unexpected warning for %q: %s", input, got)
+		}
+	}
+}
+
+func TestCmdSeparatorLeavesLineUntouched(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("cmd.exe only")
+	}
+	var out []byte
+	var err error
+	captureBoth(t, func() { out, err = shell(t.TempDir(), "echo a; echo b").Output() })
+	if err != nil || strings.TrimSpace(string(out)) != "a; echo b" {
+		t.Fatalf("output %q, error %v", out, err)
+	}
+}
+
+func TestCmdSeparatorWarningKeepsDBPlaceholder(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("cmd.exe only")
+	}
+	lane := scopedLane(t, "checks = ['echo {db:SECRET}; echo b']\n[db]\nkind = \"supabase\"\n")
+	useFake(t, secretFake())
+	got := captureBoth(t, func() { check(lane, true, "", false) })
+	noSentinel(t, "separator warning", got)
+	if !strings.Contains(got, "echo {db:SECRET}; echo b") {
+		t.Errorf("expected the line as written, got %q", got)
+	}
+}
+
 // What a line may rely on in both shells.
 func TestShellRunsALineAsWritten(t *testing.T) {
 	for name, c := range map[string]struct {

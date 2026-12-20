@@ -385,7 +385,9 @@ kitt remembers what it started each app with. When the command, the environment 
 
 `dev` runs in a herdr pane, in your shell; `setup` and `checks` run through `cmd /C` (`sh -c` elsewhere).
 
-`checks` at the top of the file (before any `[table]`) are the repo's own: `kitt check` runs them from the lane's root after the apps' checks, whatever apps were touched. This is where CI's diff-wide steps go, e.g. `checks = ["bun run lint --diff {base}"]`. `kitt check --app worker` runs one app's checks only. A check that fails makes `kitt check` exit 1; a step CI only reports (coverage) ends in `|| true` to be as lenient here.
+On Windows, `cmd /C` treats `;` as text. For example, `echo a; echo b` prints `a; echo b` and exits successfully. Kitt warns about a `;` outside double quotes and runs the line unchanged. Use `&&` to stop on failure or, in `cmd`, `&` to run the next command either way.
+
+`checks` at the top of the file (before any `[table]`) are the repo's own: `kitt check` runs them from the lane's root after the apps' checks, whatever apps were touched. This is where CI's diff-wide steps go, e.g. `checks = ["bun run lint --diff {base}"]`. `kitt check --app worker` runs one app's checks only. A failed check makes `kitt check` exit 1. For a report-only step such as coverage, end the line with `|| exit 0` in both `cmd` and `sh`.
 
 ### Doctor for a lane
 

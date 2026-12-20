@@ -79,7 +79,7 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 		line := cfg.shown(written, app, lane)
 		ran++
 		started := time.Now()
-		cmd := shell(dir, cfg.expand(written, app, lane))
+		cmd := shellCommand(dir, cfg.shellLine(written, app, lane))
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
 		err := cmd.Run()
