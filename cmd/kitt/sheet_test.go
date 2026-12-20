@@ -814,7 +814,7 @@ func TestSheetInit(t *testing.T) {
 	if err := sheetInitLane(&out, lane, nil); err == nil || !strings.Contains(err.Error(), "no proof yet") {
 		t.Fatalf("no proof: %v", err)
 	}
-	if err := proveLane(&out, lane, "plan-week", map[string]string{"no-post": "true"}); err != nil {
+	if err := proveLane(&out, lane, "plan-week", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
 	setCommit := func(sha string) {
@@ -851,7 +851,7 @@ func TestSheetInit(t *testing.T) {
 	}
 
 	// A new commit: v2.
-	if err := proveLane(&out, lane, "plan-week", map[string]string{"no-post": "true"}); err != nil {
+	if err := proveLane(&out, lane, "plan-week", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
 	setCommit("bbbbbbbb2222")

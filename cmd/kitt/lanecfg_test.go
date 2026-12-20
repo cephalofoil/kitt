@@ -77,30 +77,6 @@ func TestBacklogInALaneUsesTheLanesTracker(t *testing.T) {
 	}
 }
 
-func TestProveInALaneUsesTheLanesTrackerAndConfig(t *testing.T) {
-	_, lane := laneWithItsOwnTracker(t)
-	lane.Managed = true
-	setTicket(t, lane, "ENG-5", 0)
-	old, oldHas := proveScreenshot, proveHasDevice
-	proveHasDevice = func(Lane, RepoConfig) bool { return false }
-	t.Cleanup(func() { proveScreenshot, proveHasDevice = old, oldHas })
-	f := &fakeTracker{}
-	var kinds []string
-	oldFor := trackerFor
-	trackerFor = func(cfg RepoConfig, dir string) (tracker, error) {
-		kinds = append(kinds, cfg.Tracker.Kind)
-		return f, nil
-	}
-	t.Cleanup(func() { trackerFor = oldFor })
-
-	if err := proveLane(&bytes.Buffer{}, lane, "j", map[string]string{}); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.notes) != 1 || strings.Join(kinds, ",") != "linear" {
-		t.Fatalf("notes %v tracker kinds %v: the proof was posted through the main checkout's tracker", f.notes, kinds)
-	}
-}
-
 func TestShipInALaneReadsTheLanesShipConfig(t *testing.T) {
 	_, lane := laneWithItsOwnTracker(t)
 	lane.Branch = "user/a-slice"

@@ -232,14 +232,14 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 
 `run` is a command line run from the lane's root; `{lane}`, `{slot}`, `{port}`, `{db:KEY}` and the rest are filled, and `{shots}` is a fresh, empty directory in kitt's own folder (not the repo) for the PNGs the journey writes. It is removed after a pass; after a failure it stays, and the failure message names it, so the journey's own failure screenshots and logs can be read. A key kitt does not know, a missing `name` or `run`, or a name used twice is an error.
 
-`kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]`:
+`kitt prove <journey> [lane] [--keep-db] [--hosted]`:
 
 1. `kitt proof begin` runs as it does by hand, so its rules apply: the hosted guard, the database reset to the lane's seeded state unless `--keep-db`, the hard lease and the emulator.
 2. The journey runs with its `env`. Its output is scrubbed of database values.
 3. Every PNG under `{shots}`, subfolders included (Maestro writes `<date>/<flow>/screenshots/`), goes into the proof, ordered by its path relative to `{shots}` and labelled by its file name, then one `proof shot` labelled "<journey>: final screen" (when the lane has an app on the emulator).
 4. `kitt proof end`: pass when the command exited 0, fail otherwise, the note being the journey's `note` and the last lines of its output. The proof always ends, so the emulator and the stack are released also when the journey fails, cannot start, or is interrupted; `kitt prove` exits 1 on a fail.
 
-**Posting.** A lane with a ticket gets the proof posted through its tracker, unless `--no-post`. With Linear, each shot is uploaded (`fileUpload`, then a PUT to the address Linear returns, without the API key) and one comment carries the verdict, journey, note, age and the images inline. With GitHub, the comment has the verdict and note and says the images stay local. A posting failure warns and leaves the proof as it is. Neither the key nor an upload address's signed query string is ever printed. A lane with no ticket or issue posts nothing. `--hosted` implies `--no-post` (the output says so), and a proof stamped with a hosted database is never posted: those screens show real people's data and no shot goes to a third party. The note and output are scrubbed of `{db:KEY}` values and of the tracker key before they reach the proof page or the tracker.
+**Posting.** `kitt prove` posts nothing: its shots feed the proof sheet (`kitt proof sheet init`), and the sheet is the only proof on the ticket. The `--no-post` flag of earlier versions is still accepted and does nothing. A proof stamped with a hosted database never becomes a posted sheet: those screens show real people's data. The note and output are scrubbed of `{db:KEY}` values and of the tracker key.
 
 `kitt ship` refuses a lane whose last proof failed or is stale; `kitt prove` is how to get a fresh one.
 
@@ -248,7 +248,7 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the kitt plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them, and the lane's own agent posts the sheet once the person has seen it; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
 
 ```
-kitt prove plan-week --no-post        # the run: shots into the lane's proof
+kitt prove plan-week                # the run: shots into the lane's proof
 kitt proof sheet init                 # the issue's sheet folder: shots copied in as v1-*, proof.json started
 kitt proof sheet marks before.png after.png   # boxes around what differs, as marks to paste
 kitt proof sheet --grid               # the sheet with a pixel grid over every shot, to place marks by

@@ -60,7 +60,7 @@ const usage = `kitt — lanes for parallel work
         [--app a]                  one app's checks only; exits 1 when any check fails
   kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
                                  up and this lane's; --changed runs the checks of the apps the lane touched; exit 1 when a line fails
-  kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]  one proof end to end: proof begin, the [[journey]]'s command,
+  kitt prove <journey> [lane] [--keep-db] [--hosted]  one proof end to end: proof begin, the [[journey]]'s command,
                                  its screenshots and a final screen added, proof end (pass when it exits 0), posted on the
                                  lane's ticket through the tracker
   kitt ship [lane] [--force] [--dry-run]  kitt check, then one push and one draft pull request (body from [ship]); refuses on a
