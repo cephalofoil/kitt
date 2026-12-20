@@ -415,6 +415,27 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     return line(await run(what === 'ticket' ? ['kitt', 'open', '--ticket'] : ['kitt', 'proof', 'open'], 30_000))
   }
 
+  /**
+   * Why the lane's proof sheet is not on its ticket, null when it is, when there is none to post, or when this kitt cannot say
+   * (an older one answers with an error that is not about a sheet, and must not hold a push).
+   */
+  async function sheetGap(): Promise<string | null> {
+    const ran = await run(['kitt', 'proof', 'sheet', 'status', '--check'], 30_000)
+
+    if (ran === null || ran.exitCode === 0) return null
+
+    const said = line(ran)
+
+    return /^proof sheet v\d+ |has a proof but no sheet/.test(said) ? said : null
+  }
+
+  /** Puts the sheet on the ticket (one comment, edited on each version); kitt says whether it landed. */
+  async function postSheet(): Promise<{ ok: boolean; said: string }> {
+    const ran = await run(['kitt', 'proof', 'sheet', 'post'], 120_000)
+
+    return { ok: ran?.exitCode === 0, said: line(ran) }
+  }
+
   /** Opens the PR where the repo's tracker is, which kitt knows; in a repo without kitt, on GitHub. */
   async function openPr(number: number): Promise<string> {
     const ran = await run(['kitt', 'open', '--pr', String(number)], 30_000)
@@ -426,7 +447,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     return gh?.exitCode === 0 ? `opened PR #${number} on GitHub` : why(gh)
   }
 
-  return { text, loadGit, loadPr, loadLane, open, openPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
+  return { text, loadGit, loadPr, loadLane, open, openPr, sheetGap, postSheet, fetchBase, retry, branchFor, commit, push, rebase, changes }
 }
 
 export type Steps = ReturnType<typeof createSteps>

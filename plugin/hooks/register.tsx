@@ -710,6 +710,47 @@ export const register: Register = (on, options) => {
     return answer === 'Merge' ? next(e) : { deny: NO_MERGE }
   }).catch(($, e, next) => (next.called ? next(e) : { deny: NO_MERGE }))
 
+  // A change leaves the machine only with its proof sheet on the ticket: asked here, in the hook, so it never depends on the agent remembering.
+  const GOES_OUT = /\bgit\s+push\b|\bgh\s+pr\s+create\b|\bkitt\s+ship\b/
+
+  async function sheetGate($: EngineInterface): Promise<string | null> {
+    const steps = stepsFor($)
+    const gap = await steps.sheetGap()
+
+    if (gap === null) return null
+
+    let answer = 'Not now'
+
+    try {
+      answer = await $.ui.ask(`${gap}. Post it to the ticket before this goes out?`, ['Post sheet', 'Push without it', 'Not now'])
+    } catch {
+      // Dismissed, or nobody to ask: it stays held.
+    }
+
+    if (answer === 'Push without it') return null
+
+    if (answer === 'Post sheet') {
+      const posted = await steps.postSheet()
+
+      return posted.ok ? null : `The proof sheet was not posted: ${posted.said}. Fix that, then push again.`
+    }
+
+    return `Held: ${gap}. Show the sheet to the person, post it with \`kitt proof sheet post\`, then push again.`
+  }
+
+  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+    if (!GOES_OUT.test(String((e as { command?: unknown }).command ?? ''))) return next(e)
+
+    const held = await sheetGate($)
+
+    return held === null ? next(e) : { deny: held }
+  })
+  on('tool.call', { tool: ['mcp__kitt__push', 'mcp__kitt__rebase_and_push'] }, async ($, e, next) => {
+    const held = await sheetGate($)
+
+    return held === null ? next(e) : { deny: held }
+  })
+
   on('tool.call', { tool: 'mcp__kitt__commit' }, async ($, e) =>
     answerOf(await stepsFor($).commit(e as { subject?: unknown; body?: unknown; paths?: unknown })),
   )

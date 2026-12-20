@@ -243,8 +243,8 @@ func TestProofOpensTheNewestSheet(t *testing.T) {
 	}
 
 	// Version 10 is newer than 9; a grid render and other files are no version.
-	dir := drawSheet(t, "ENG-12", time.Now(), "ENG-12-v9.png", "ENG-12-v10.png", "ENG-12-v11.grid.png", "ENG-12-v12.png.html", "proof-v13.png")
-	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.png") || said != "opened proof sheet v10 of one" {
+	dir := drawSheet(t, "ENG-12", time.Now(), "ENG-12-v9.png", "ENG-12-v10.png", "ENG-12-v10.html", "ENG-12-v11.grid.png", "ENG-12-v12.png.html", "proof-v13.png")
+	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.html") || said != "opened proof sheet v10 of one" {
 		t.Errorf("the newest sheet: %q %q %v", said, last(), err)
 	}
 	if _, err := openProof(lane, true); err != nil || last() != filepath.Join(run, "index.html") {
@@ -252,8 +252,8 @@ func TestProofOpensTheNewestSheet(t *testing.T) {
 	}
 
 	// A run after the sheet was drawn: the sheet still opens, and says so.
-	drawSheet(t, "ENG-12", ran.Add(-time.Hour), "ENG-12-v10.png")
-	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.png") || !strings.Contains(said, "drawn before the last run") {
+	drawSheet(t, "ENG-12", ran.Add(-time.Hour), "ENG-12-v10.html")
+	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.html") || !strings.Contains(said, "drawn before the last run") {
 		t.Errorf("an older sheet: %q %v", said, err)
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)

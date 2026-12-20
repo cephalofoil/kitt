@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -248,7 +249,7 @@ func (s *drawnSheet) olderThan(p *ProofState) bool {
 	return s != nil && p != nil && p.Started.After(s.At)
 }
 
-var drawnName = regexp.MustCompile(`^(.+)-v(\d+)\.png$`)
+var drawnName = regexp.MustCompile(`^(.+)-v(\d+)\.(png|html)$`)
 
 // laneSheet is the newest drawn proof sheet of the lane's ticket, nil without
 // one. A sheet's folder outlives the run it shows, so a lane may have a sheet
@@ -266,7 +267,7 @@ func laneSheet(lane Lane, team string) *drawnSheet {
 	}
 	var newest *drawnSheet
 	for _, e := range entries {
-		// <issue>-v<n>.png; a grid render (<issue>-v<n>.grid.png) is for placing marks.
+		// <issue>-v<n>.png or .html; a grid render (<issue>-v<n>.grid.png) is for placing marks.
 		m := drawnName.FindStringSubmatch(e.Name())
 		if m == nil || m[1] != name {
 			continue
@@ -277,6 +278,13 @@ func laneSheet(lane Lane, team string) *drawnSheet {
 		}
 		if info, err := e.Info(); err == nil {
 			newest = &drawnSheet{Path: filepath.Join(dir, e.Name()), Version: n, At: info.ModTime()}
+		}
+	}
+	// A version's page is the sheet to review; its PNG is what the tracker gets.
+	if newest != nil {
+		page := filepath.Join(dir, fmt.Sprintf("%s-v%d.html", name, newest.Version))
+		if info, err := os.Stat(page); err == nil {
+			newest.Path, newest.At = page, info.ModTime()
 		}
 	}
 	return newest

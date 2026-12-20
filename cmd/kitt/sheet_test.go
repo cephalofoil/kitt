@@ -421,6 +421,7 @@ type editorTracker struct {
 	thread                  []trackerComment
 	editErr                 error
 	uploads                 int
+	listsPosted             bool // the tracker lists the comment it was given
 }
 
 func (e *editorTracker) postComment(issue, body string) (string, error) {
@@ -438,7 +439,12 @@ func (e *editorTracker) deleteComment(id string) error {
 	e.deleted = append(e.deleted, id)
 	return nil
 }
-func (e *editorTracker) comments(string) ([]trackerComment, error) { return e.thread, nil }
+func (e *editorTracker) comments(string) ([]trackerComment, error) {
+	if !e.listsPosted {
+		return e.thread, nil
+	}
+	return append([]trackerComment{{ID: "new-1", Body: "**Proof sheet**", Mine: true}}, e.thread...), nil
+}
 func (e *editorTracker) upload(name string, data []byte, contentType string) (string, error) {
 	e.uploads++
 	return "https://uploads/" + name, nil
@@ -459,7 +465,7 @@ func sheetFolder(t *testing.T, spec SheetSpec) string {
 func TestSheetPost(t *testing.T) {
 	t.Setenv("KITT_HOME", t.TempDir())
 	t.Chdir(t.TempDir())
-	ed := &editorTracker{thread: []trackerComment{
+	ed := &editorTracker{listsPosted: true, thread: []trackerComment{
 		{ID: "old-proof", Body: "**Proof pass: undo**\n\n3 shots", Mine: true},
 		{ID: "someone", Body: "**Proof** by a person", Mine: false},
 		{ID: "chat", Body: "looks good", Mine: true},
@@ -509,6 +515,31 @@ func TestSheetPost(t *testing.T) {
 	if len(ed.posted) != 1 {
 		t.Errorf("a lost comment is posted again: %v", ed.posted)
 	}
+
+	// Recorded as posted; an edit of the spec after that shows as changed.
+	spec2 := filepath.Join(dir, "proof.json")
+	if state, v := sheetPostState(spec2); state != "posted" || v != 1 {
+		t.Errorf("after a post: %s v%d", state, v)
+	}
+	if err := sheetStatus(&out, []string{"--check", dir}); err != nil {
+		t.Errorf("a posted sheet passes the check: %v", err)
+	}
+	data, _ := os.ReadFile(spec2)
+	os.WriteFile(spec2, []byte(strings.Replace(string(data), "Undo", "Redo", 1)), 0o644)
+	if err := sheetStatus(&out, []string{"--check", dir}); err == nil || !strings.Contains(err.Error(), "changed since it was posted") {
+		t.Errorf("an edited sheet fails the check: %v", err)
+	}
+
+	// A comment the tracker does not list was not posted: nothing is recorded.
+	lostDir := sheetFolder(t, goodSpec())
+	ed.listsPosted = false
+	if err := sheetPost(&out, []string{lostDir}); err == nil || !strings.Contains(err.Error(), "not on ENG-12") {
+		t.Errorf("an unlisted comment is a failure: %v", err)
+	}
+	if state, _ := sheetPostState(filepath.Join(lostDir, "proof.json")); state != "unposted" {
+		t.Errorf("not recorded: %s", state)
+	}
+	ed.listsPosted = true
 
 	hosted := sheetFolder(t, goodSpec())
 	os.WriteFile(filepath.Join(hosted, ".hosted"), nil, 0o644)

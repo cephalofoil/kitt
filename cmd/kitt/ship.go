@@ -116,6 +116,13 @@ func shipLane(out io.Writer, lane Lane, opts map[string]string) error {
 			reasons = append(reasons, "the proof is stale: the code changed since")
 		}
 	}
+	if st.Proof != nil && st.Proof.Status != "running" {
+		if place, err := findSheet("", ""); err == nil {
+			if state, v := sheetPostState(place.Spec); state == "unposted" || state == "changed" {
+				reasons = append(reasons, fmt.Sprintf("proof sheet v%d is not on the issue (kitt proof sheet post)", v))
+			}
+		}
+	}
 	forced := ""
 	if len(reasons) > 0 {
 		for _, r := range reasons {
