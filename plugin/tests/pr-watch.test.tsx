@@ -486,3 +486,43 @@ test('a ticket alone leaves the band away, and /pr-watch still has it', async ($
   expect(await pane.find({ type: 'Button', key: 'ticket' })).toBeDefined()
   await pane.unmount()
 })
+
+test('without a check that passed the band is not green', async ($, on) => {
+  let rollup: unknown[] = []
+
+  on('process.run', (_, e) => {
+    const ran = clean(e.argv)
+    const out = e.argv.join(' ').startsWith('gh pr view --json')
+      ? { ...ran, stdout: JSON.stringify({ ...JSON.parse(ran.stdout), statusCheckRollup: rollup }) }
+      : ran
+
+    return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...out } }
+  })
+  on('ui.open', () => ({ value: { isPlaced: true as const } }))
+  on('ui.log', () => ({ value: undefined }) as never)
+  on('ui.toast', () => ({ value: undefined }) as never)
+  on('clock.now', () => ({ value: Date.parse('2026-10-03T20:05:00Z') }) as never)
+  on('ui.render', () => h('Box', {}) as never)
+  on('tool.call', () => ({ result: '' }) as never)
+
+  for (const [checks, word] of [
+    [[], /no checks yet/],
+    [[ROLLUP[3]], /all checks skipped/],
+    [[ROLLUP[0]], /all checks green/],
+  ] as const) {
+    rollup = [...checks]
+    await $.command.run({ command: 'pr-watch' } as never)
+    await $.tool.call({ tool: 'Bash', command: 'git status' } as never)
+
+    const band = await $.ui.mount({
+      plugin: 'kitt',
+      surface: 'terminal',
+      component: 'AbovePrompt',
+      props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120 } as never,
+    })
+
+    expect(await band.find({ type: 'Text', text: word })).toBeDefined()
+    if (checks[0] !== ROLLUP[0]) expect(await band.find({ type: 'Text', text: /all checks green/ })).toBeUndefined()
+    await band.unmount()
+  }
+})

@@ -12,7 +12,7 @@ type RollupItem = {
   detailsUrl?: string
 }
 
-export type Overall = 'failed' | 'running' | 'green' | 'merged' | 'closed'
+export type Overall = 'failed' | 'running' | 'green' | 'none' | 'skipped' | 'merged' | 'closed'
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 const SKIPPED = new Set(['SKIPPED', 'NEUTRAL'])
@@ -121,8 +121,10 @@ export const overall = (snapshot: PrWatchSnapshot): Overall => {
   if (snapshot.state === 'CLOSED') return 'closed'
   if (snapshot.checks.some(check => check.state === 'fail')) return 'failed'
   if (snapshot.checks.some(check => check.state === 'running' || check.state === 'queued')) return 'running'
+  if (snapshot.checks.length === 0) return 'none'
 
-  return 'green'
+  // Skipped checks say nothing about the change: green needs one that passed.
+  return snapshot.checks.some(check => check.state === 'pass') ? 'green' : 'skipped'
 }
 
 export const issueNumber = (
