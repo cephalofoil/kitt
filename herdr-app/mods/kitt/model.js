@@ -662,6 +662,29 @@ export function namesIssue(text, pattern) {
   try { return new RegExp(pattern).test(str(text)); } catch (e) { return false; }
 }
 
+/** A backlog issue as `kitt act --action backlog` gives it, as the list shows it.
+ *  state is named only when it is not the one the list is of. */
+export function issueItem(is, listState) {
+  const state = str(is.state);
+  return {
+    key: "", label: str(is.label) || str(is.arg), detail: str(is.title), title: str(is.title), arg: str(is.arg), ticket: is.ticket === true,
+    lane: str(is.lane), labels: list(is.labels).map(str), updated: str(is.updated), enabled: true,
+    state: is.ticket === true && state !== str(listState) ? state : "",
+  };
+}
+
+/** The ticket a filter names that the backlog's list lacks, to look up by itself; "" for none. */
+export function missingTicket(filter, pattern, issues) {
+  const id = str(filter).trim().toUpperCase();
+  if (!id || !pattern || !namesIssue(id, pattern)) return "";
+  return issues.some((is) => is.label.toUpperCase() === id) ? "" : id;
+}
+
+/** Which issues the backlog lists: a tracker's state, or every open one. */
+export function backlogWords(state) {
+  return state ? `issues in ${state}` : "open issues";
+}
+
 /** The menu a backlog issue opens: its lane's, when it has one. */
 export function issueTarget(view, issue) {
   if (issue && issue.lane) {

@@ -223,9 +223,17 @@ func (d dash) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case issuesMsg:
 		if msg.repo == d.backlog.repo {
 			d.backlog.issues, d.backlog.failed, d.backlog.loaded = msg.issues, msg.failed, true
+			d.backlog.state, d.backlog.team = msg.state, msg.team
 			d.backlog.cursor = min(d.backlog.cursor, max(0, len(d.shownIssues())-1))
+			return d, d.backlog.lookSoon()
 		}
 		return d, nil
+
+	case lookMsg:
+		return d.look(msg)
+
+	case foundMsg:
+		return d.takeFound(msg), nil
 
 	case doneMsg:
 		d.busy, d.note, d.noteAt = "", string(msg), time.Now()

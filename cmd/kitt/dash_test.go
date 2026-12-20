@@ -419,3 +419,49 @@ func TestBacklogListNamesATicketByItsID(t *testing.T) {
 		}
 	}
 }
+
+// Linear's backlog lists one state: a ticket in another is found by its whole key.
+func TestBacklogFindsATicketTheListLacks(t *testing.T) {
+	t.Setenv("KITT_HOME", t.TempDir())
+	listed := []Issue{{Ticket: "ENG-128", Title: "Listed", State: "Todo"}}
+	d := dash{loaded: true, width: 140, height: 30, backlog: backlog{open: true, repo: "r", loaded: true, issues: listed, state: "Todo", team: "ENG"}}
+	if view := ansi.Strip(d.View()); !strings.Contains(view, "1 issue in Todo") {
+		t.Errorf("the backlog does not say which issues it lists:\n%s", view)
+	}
+
+	d = keys(d, "/eng-128")
+	if d.backlog.lookSoon() != nil {
+		t.Error("a listed ticket is looked up")
+	}
+	d = keys(d, "", tea.KeyBackspace)
+	d = keys(d, "9")
+	if d.backlog.lookSoon() == nil {
+		t.Fatal("ENG-129 is not looked up")
+	}
+	// The wait for ENG-12 ends after the filter has moved on.
+	if _, cmd := d.Update(lookMsg{repo: "r", ticket: "ENG-12"}); cmd != nil {
+		t.Error("a ticket typed past is looked up")
+	}
+	model, cmd := d.Update(lookMsg{repo: "r", ticket: "ENG-129"})
+	if cmd == nil {
+		t.Fatal("no lookup")
+	}
+	model, _ = model.Update(foundMsg{repo: "r", ticket: "ENG-129", issue: Issue{Ticket: "ENG-129", Title: "Close cooking mode", State: "Backlog"}})
+	d = model.(dash)
+	if shown := d.shownIssues(); len(shown) != 1 || shown[0].Ticket != "ENG-129" {
+		t.Fatalf("shown %+v", shown)
+	}
+	if view := ansi.Strip(d.View()); !strings.Contains(view, "Close cooking mode") || !strings.Contains(view, "Backlog") {
+		t.Errorf("the issue found lacks its title or state:\n%s", view)
+	}
+	// It belongs to its filter only.
+	if shown := keys(d, "", tea.KeyBackspace).shownIssues(); len(shown) != 1 || shown[0].Ticket != "ENG-128" {
+		t.Errorf("after the filter moved on: %+v", shown)
+	}
+
+	model, _ = keys(d, "0").Update(lookMsg{repo: "r", ticket: "ENG-1290"})
+	model, _ = model.Update(foundMsg{repo: "r", ticket: "ENG-1290", failed: "Linear has no issue ENG-1290"})
+	if view := ansi.Strip(model.(dash).View()); !strings.Contains(view, "Linear has no issue ENG-1290") {
+		t.Errorf("a ticket that is not there is not named:\n%s", view)
+	}
+}

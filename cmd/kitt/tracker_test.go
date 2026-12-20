@@ -471,3 +471,33 @@ func TestLaneKeysOfIssues(t *testing.T) {
 		t.Error("arg is the number or the ticket")
 	}
 }
+
+func TestActBacklogLooksOneIssueUpInAnyState(t *testing.T) {
+	w := newLaneWorld(t)
+	writeToml(t, w.repo, linearToml)
+	repo, err := findRepo("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := linearIssue()
+	other.Ticket, other.State = "ENG-9", "Backlog"
+	useTracker(t, &fakeTracker{listed: []Issue{linearIssue()}, issues: map[string]Issue{"ENG-9": other}})
+
+	list := actBacklog(repo.Name, "").Data.(backlogData)
+	if list.State != "Todo" || list.Pattern != "^ENG-[0-9]+$" || len(list.Issues) != 1 || list.Issues[0].State != "Todo" {
+		t.Fatalf("list %+v", list)
+	}
+	res := actBacklog(repo.Name, "eng-9")
+	if res.Message != "ENG-9 · Backlog" {
+		t.Errorf("message %q", res.Message)
+	}
+	one := res.Data.(backlogData)
+	if len(one.Issues) != 1 || one.Issues[0].Arg != "ENG-9" || one.Issues[0].State != "Backlog" {
+		t.Fatalf("one %+v", one)
+	}
+	for _, input := range []string{"ENG-404", "412"} {
+		if res := actBacklog(repo.Name, input); res.OK || res.Message == "" {
+			t.Errorf("%s: %+v", input, res)
+		}
+	}
+}

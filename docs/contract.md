@@ -99,7 +99,8 @@ kitt act --action <id> [--row <row id>] [--input <text>] [--repo <name>] [--prom
 prints one JSON line `{"v":1, "ok", "message", "tone", "data"}` and exits 1 when not ok. A row's action is looked up by id in the view the UI showed (or a fresh one, for a row made a moment ago); kitt runs it as its own process, says what runs in the view's `status` while it does, and leaves the result there for a minute.
 
 - `refresh`, `all` (show or hide the worktrees that are no lane): no row.
-- `backlog --repo r` → `data: {kind: "backlog", repo, issues: [{arg, label, title, body, url, labels, updated, ticket, lane}]}`; `lane` is the row id of the issue's lane when it has one.
+- `backlog --repo r` → `data: {kind: "backlog", repo, state, pattern, issues: [{arg, label, title, body, url, labels, updated, ticket, state, lane}]}`; `lane` is the row id of the issue's lane when it has one. The data's `state` is the tracker's state the list is of (Linear's `ready`), "" for all open issues; `pattern` is the shape of a ticket the list may lack, "" in a GitHub repo.
+- `backlog --repo r --input ENG-123` → the same data with that one issue, whatever its state.
 - `new --input x --repo r [--ticket]` → `data: {kind: "menu", input, repo, menu}`: how a lane for x can be opened; then `new:<i>` or `new:<i>:<kind>` with the same input and repo starts it.
 - A row's action by its id. Answers with data:
   - `{kind: "force", reason}` when `remove` refuses (unsaved work); the same action with `--force` removes it anyway;

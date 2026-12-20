@@ -328,3 +328,16 @@ test("the kitt button clears the traffic lights only where they reach the tab ro
   assert.equal(M.lightsPadding(tree({ id: "sidebar", hidden: true }), { platform: "linux" }, 1), 0, "no Mac, no lights");
   assert.equal(M.lightsPadding({ id: "root" }, mac, 1), 0, "a layout without lights");
 });
+
+test("the backlog looks up a whole ticket key its list lacks", () => {
+  const listed = [M.issueItem({ arg: "SLM-128", label: "SLM-128", title: "x", ticket: true, state: "Todo" }, "Todo")];
+  const pattern = "^SLM-[0-9]+$";
+  assert.equal(M.missingTicket(" slm-129 ", pattern, listed), "SLM-129");
+  assert.equal(M.missingTicket("SLM-12", pattern, listed), "SLM-12");
+  for (const f of ["SLM-128", "SLM-", "129", "", null]) assert.equal(M.missingTicket(f, pattern, listed), "");
+  assert.equal(M.missingTicket("412", "", listed), "");
+  assert.equal(listed[0].state, "");
+  assert.equal(M.issueItem({ arg: "SLM-129", ticket: true, state: "Backlog" }, "Todo").state, "Backlog");
+  assert.equal(M.backlogWords("Todo"), "issues in Todo");
+  assert.equal(M.backlogWords(""), "open issues");
+});

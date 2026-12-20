@@ -89,6 +89,32 @@ func listIssues(cfg RepoConfig, dir string) ([]Issue, error) {
 	return tr.list(cfg.Tracker.Ready)
 }
 
+// lookUpIssue reads one issue by its id, whatever state it is in: the list has
+// only the ready ones of a Linear team.
+func lookUpIssue(cfg RepoConfig, dir, input string) (Issue, error) {
+	if cfg.TrackerErr != nil {
+		return Issue{}, cfg.TrackerErr
+	}
+	id := issueID(input, cfg)
+	if id == "" {
+		_, shape := issuePattern(cfg)
+		return Issue{}, fail("%q is not %s", input, shape)
+	}
+	tr, err := trackerFor(cfg, dir)
+	if err != nil {
+		return Issue{}, err
+	}
+	return tr.issue(id)
+}
+
+// countIssues says how many issues a list has, and which: those in a tracker's state, or the open ones.
+func countIssues(n int, state string) string {
+	if state == "" {
+		return plural(n, "open issue", "open issues")
+	}
+	return plural(n, "issue", "issues") + " in " + state
+}
+
 // configHere is the config a command reads for the repo it was asked about: the lane's
 // own kitt.toml when the command runs inside a lane of that repo, else the main checkout's.
 // A repo named on the command line (--repo) is about the repo, not a lane.
@@ -247,12 +273,91 @@ type backlog struct {
 	scroll int
 	filter string
 	typing bool
+	// state is the tracker's state the issues are in, "" for GitHub's open ones; team is Linear's key.
+	state string
+	team  string
+	// found is the issue of the ticket the filter names, when the list lacks it;
+	// looked is the ticket that was looked up last, missing why it was not found.
+	found   *Issue
+	looked  string
+	missing string
 }
 
 type issuesMsg struct {
 	repo   string
 	issues []Issue
+	state  string
+	team   string
 	failed string
+}
+
+// lookMsg comes when a filter that names a ticket has rested a moment, foundMsg with its issue.
+type lookMsg struct{ repo, ticket string }
+
+type foundMsg struct {
+	repo, ticket string
+	issue        Issue
+	failed       string
+}
+
+// missingTicket is the ticket the filter names when the list lacks it, else "".
+func (b backlog) missingTicket() string {
+	if b.team == "" {
+		return ""
+	}
+	id := issueID(strings.TrimSpace(b.filter), RepoConfig{Tracker: TrackerCfg{Kind: "linear", Team: b.team}})
+	for _, issue := range b.issues {
+		if strings.EqualFold(issue.Ticket, id) {
+			return ""
+		}
+	}
+	return id
+}
+
+// lookSoon looks the filter's ticket up once the typing rests: SLM-1 is on the way to SLM-129.
+func (b backlog) lookSoon() tea.Cmd {
+	id := b.missingTicket()
+	if id == "" || id == b.looked {
+		return nil
+	}
+	return tea.Tick(300*time.Millisecond, func(time.Time) tea.Msg { return lookMsg{repo: b.repo, ticket: id} })
+}
+
+// look starts the lookup, unless the filter has moved on or it runs already.
+func (d dash) look(msg lookMsg) (tea.Model, tea.Cmd) {
+	b := &d.backlog
+	if !b.open || msg.repo != b.repo || msg.ticket != b.missingTicket() || msg.ticket == b.looked {
+		return d, nil
+	}
+	b.looked, b.found, b.missing = msg.ticket, nil, ""
+	return d, func() tea.Msg {
+		answer := foundMsg{repo: msg.repo, ticket: msg.ticket}
+		repo, err := findRepo(msg.repo)
+		if err == nil {
+			answer.issue, err = lookUpIssue(loadRepoConfig(repo.Path, ""), repo.Path, msg.ticket)
+		}
+		if err != nil {
+			answer.failed = err.Error()
+		}
+		return answer
+	}
+}
+
+// takeFound shows the issue looked up first; a cursor moved down meanwhile stays on its issue.
+func (d dash) takeFound(msg foundMsg) dash {
+	b := &d.backlog
+	if msg.repo != b.repo || msg.ticket != b.looked {
+		return d
+	}
+	if msg.failed != "" {
+		b.missing = msg.failed
+		return d
+	}
+	b.found = &msg.issue
+	if b.cursor > 0 && b.missingTicket() == msg.ticket {
+		b.cursor++
+	}
+	return d
 }
 
 func loadIssues(repo RepoRef, maxAge time.Duration) tea.Cmd {
@@ -261,7 +366,8 @@ func loadIssues(repo RepoRef, maxAge time.Duration) tea.Cmd {
 		if err != nil {
 			return issuesMsg{repo: repo.Name, failed: err.Error()}
 		}
-		return issuesMsg{repo: repo.Name, issues: issues}
+		tracker := loadRepoConfig(repo.Path, "").Tracker
+		return issuesMsg{repo: repo.Name, issues: issues, state: tracker.Ready, team: tracker.linearTeam()}
 	}
 }
 
@@ -296,6 +402,9 @@ func (d dash) shownIssues() []Issue {
 		return d.backlog.issues
 	}
 	var shown []Issue
+	if id := d.backlog.missingTicket(); id != "" && id == d.backlog.looked && d.backlog.found != nil {
+		shown = append(shown, *d.backlog.found)
+	}
 	for _, issue := range d.backlog.issues {
 		if issue.matches(d.backlog.filter) {
 			shown = append(shown, issue)
@@ -346,8 +455,10 @@ func (d dash) backlogKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if r := []rune(b.filter); len(r) > 0 {
 				b.filter, b.cursor, b.scroll = string(r[:len(r)-1]), 0, 0
 			}
+			return d, b.lookSoon()
 		case tea.KeyRunes, tea.KeySpace:
 			b.filter, b.cursor, b.scroll = b.filter+msg.String(), 0, 0
+			return d, b.lookSoon()
 		}
 		return d, nil
 	}
@@ -376,7 +487,7 @@ func (d dash) backlogKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		b.typing = true
 	case "r":
 		if repo, err := findRepo(b.repo); err == nil {
-			b.loaded = false
+			b.loaded, b.looked, b.found, b.missing = false, "", nil, ""
 			return d, loadIssues(repo, 0)
 		}
 	case "tab":
@@ -464,6 +575,9 @@ func issueLines(issue Issue, width int) []string {
 
 	lines := wrap(issue.label()+" "+issue.Title, bold)
 	facts := []string{"by " + issue.Author, "opened " + ago(issue.Created) + " ago", "updated " + ago(issue.Updated) + " ago"}
+	if issue.Ticket != "" {
+		facts[0] = issue.State // Linear's list names no author
+	}
 	if issue.Comments == 1 {
 		facts = append(facts, "1 comment")
 	} else if issue.Comments > 1 {
@@ -520,9 +634,9 @@ func (d dash) backlogView(width int) string {
 	case !b.loaded:
 		head += dim.Render(" · reading the issues…")
 	case b.filter != "":
-		head += dim.Render(fmt.Sprintf(" · %d of %d open issues", len(shown), len(b.issues)))
+		head += dim.Render(fmt.Sprintf(" · %d of %s", len(shown), countIssues(len(b.issues), b.state)))
 	default:
-		head += dim.Render(fmt.Sprintf(" · %d open issues", len(b.issues)))
+		head += dim.Render(" · " + countIssues(len(b.issues), b.state))
 	}
 	out.WriteString("\n  " + head + "\n\n")
 
@@ -549,15 +663,27 @@ func (d dash) backlogView(width int) string {
 		}
 		line := pointer + number + title + " "
 		if labelW > 0 {
-			line += cyan.Render(cut(strings.Join(issue.Labels, "·"), labelW)) + " "
+			labels := issue.Labels
+			if issue.Ticket != "" && issue.State != b.state {
+				labels = append([]string{issue.State}, labels...)
+			}
+			line += cyan.Render(cut(strings.Join(labels, "·"), labelW)) + " "
 		}
 		list = append(list, line+dim.Render(cut(ago(issue.Updated), ageW))+" "+lane)
 	}
 	switch {
 	case b.failed != "":
 		list = []string{"  " + red.Render(cut(b.failed, max(10, listW-2)))}
+	case b.loaded && len(shown) == 0 && b.missingTicket() != "" && b.missing == "":
+		list = []string{"  " + dim.Render("looking up "+b.missingTicket()+"…")}
+	case b.loaded && len(shown) == 0 && b.missingTicket() != "" && b.missingTicket() == b.looked:
+		list = []string{"  " + red.Render(cut(b.looked+": "+b.missing, max(10, listW-2)))}
 	case b.loaded && len(b.issues) == 0:
-		list = []string{"  " + dim.Render("no open issues")}
+		none := "no open issues"
+		if b.state != "" {
+			none = "no issues in " + b.state
+		}
+		list = []string{"  " + dim.Render(none)}
 	case b.loaded && len(shown) == 0:
 		list = []string{"  " + dim.Render("no issue matches")}
 	}
