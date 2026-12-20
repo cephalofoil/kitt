@@ -2595,19 +2595,6 @@
                 ]
               },
               {
-                "id": "proof-run",
-                "key": "",
-                "label": "proof run",
-                "detail": "open the page of the lane's last run, not the sheet",
-                "enabled": true,
-                "args": [
-                  "proof",
-                  "open",
-                  "app/eng-14-logout",
-                  "--run"
-                ]
-              },
-              {
                 "id": "issue",
                 "key": "l",
                 "label": "ticket in Linear",
@@ -2776,19 +2763,6 @@
               "args": [
                 "restore",
                 "app"
-              ]
-            },
-            {
-              "id": "proof-run",
-              "key": "",
-              "label": "proof run",
-              "detail": "open the page of the lane's last run, not the sheet",
-              "enabled": true,
-              "args": [
-                "proof",
-                "open",
-                "app/eng-14-logout",
-                "--run"
               ]
             },
             {

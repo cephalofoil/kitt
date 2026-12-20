@@ -8,7 +8,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -60,9 +59,9 @@ var (
 )
 
 func cmdProve(args []string) error {
-	rest, opts := flags(args, "keep-db", "hosted", "no-post")
+	rest, opts := flags(args, "keep-db", "hosted", "no-post") // --no-post is kept so older callers still run: prove never posts
 	if len(rest) == 0 {
-		return fail("usage: kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]")
+		return fail("usage: kitt prove <journey> [lane] [--keep-db] [--hosted]")
 	}
 	lane, err := findLane(strings.Join(rest[1:], ""))
 	if err != nil {
@@ -104,12 +103,6 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 			entry.Proof.Journey = journey.Name
 		}
 	})
-	// Screens of a hosted database show real people's data: they never go to a third party.
-	noPost := opts["no-post"] != ""
-	if opts["hosted"] != "" {
-		noPost = true
-		fmt.Fprintln(out, "hosted proof: the shots and the note are not posted to the tracker (--hosted implies --no-post)")
-	}
 	ended := false
 	defer func() {
 		if !ended {
@@ -187,13 +180,10 @@ func proveLane(out io.Writer, lane Lane, name string, opts map[string]string) er
 	if tail := lastLines(output, 15); tail != "" {
 		note = strings.TrimSpace(note + "\n\n" + tail)
 	}
-	done, err := proofEnd(lane, verdict, scrubProof(filled, note))
+	_, err = proofEnd(lane, verdict, scrubProof(filled, note))
 	ended = true
 	if err != nil {
 		return err
-	}
-	if !noPost {
-		postProof(out, lane, filled, *journey, done)
 	}
 	if verdict != "pass" {
 		keepShots = true
@@ -247,69 +237,4 @@ func scrubProof(cfg RepoConfig, text string) string {
 		text = scrubKey(text, key)
 	}
 	return text
-}
-
-// postProof puts the proof on the lane's ticket through the tracker: Linear hosts the
-// shots and shows them, GitHub gets the verdict and note and is told the images stay
-// local. A failure only warns: the proof stands as it is.
-func postProof(out io.Writer, lane Lane, cfg RepoConfig, j Journey, p ProofState) {
-	if len(p.Hosted) > 0 {
-		return
-	}
-	entry := loadState().Lanes[lane.key()]
-	if entry == nil {
-		return
-	}
-	id := entry.Ticket
-	if id == "" && entry.Issue > 0 {
-		id = strconv.Itoa(entry.Issue)
-	}
-	if id == "" {
-		return
-	}
-	warn := func(err error) {
-		fmt.Fprintf(out, "warning: the proof was not posted to %s: %s\n", id, scrubSecrets(err.Error(), ""))
-	}
-	tr, err := trackerFor(cfg, lane.Path)
-	if err != nil {
-		warn(err)
-		return
-	}
-
-	var body strings.Builder
-	fmt.Fprintf(&body, "**Proof %s: %s**\n\n%d shots, finished %s (%s ago), on %s.\n", p.Status, j.Name, p.Shots,
-		p.Ended.UTC().Format("2006-01-02 15:04 UTC"), ago(p.Ended), orText(lane.Branch, lane.Name))
-	if p.Note != "" {
-		fmt.Fprintf(&body, "\n%s\n", p.Note)
-	}
-	up, hosts := tr.(imageUploader)
-	if !hosts {
-		fmt.Fprintf(&body, "\nThe screenshots stay local: %s\n", p.Dir)
-	} else {
-		entries, _ := os.ReadDir(p.Dir)
-		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-		body.WriteString("\n")
-		for _, e := range entries {
-			if strings.ToLower(filepath.Ext(e.Name())) != ".png" {
-				continue
-			}
-			data, err := os.ReadFile(filepath.Join(p.Dir, e.Name()))
-			if err != nil {
-				warn(err)
-				return
-			}
-			url, err := up.upload(e.Name(), data, "image/png")
-			if err != nil {
-				warn(err)
-				return
-			}
-			label := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
-			fmt.Fprintf(&body, "![%s](%s)\n\n", label, url)
-		}
-	}
-	if err := tr.comment(id, scrubProof(cfg, body.String())); err != nil {
-		warn(err)
-		return
-	}
-	fmt.Fprintf(out, "proof posted on %s\n", id)
 }

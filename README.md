@@ -80,7 +80,7 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `u` / `d` | start / stop the lane's dev servers |
 | `c` | run the repo's checks for the apps the lane touched |
 | `l` / `L` | open the lane's issue or ticket / its pull request, where the repo's [tracker](#trackers) is |
-| `p` | open the lane's proof: the newest proof sheet of its ticket, else the last run's page |
+| `p` | open the lane's proof: the newest proof sheet of its ticket, as a page |
 | `n` | new lane: an issue number or a name, then a dialog for how it opens: a blank Claude, a blank Claude with the dev servers, or Claude prompted (with the issue, or what you type) with the dev servers |
 | `b` | the backlog: the repo's open issues, the one under the cursor to read beside them (`space` reads on, `/` filters by words, a label or a number, `tab` goes to the next repo). `enter` on one makes its lane, after the same dialog: a blank Claude, or Claude put on the issue through to a pull request. An issue that has a lane already is gone into |
 | `a` | adopt a worktree kitt did not create (Claude's, herdr's, a hand-made one) |
@@ -232,14 +232,14 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 
 `run` is a command line run from the lane's root; `{lane}`, `{slot}`, `{port}`, `{db:KEY}` and the rest are filled, and `{shots}` is a fresh, empty directory in kitt's own folder (not the repo) for the PNGs the journey writes. It is removed after a pass; after a failure it stays, and the failure message names it, so the journey's own failure screenshots and logs can be read. A key kitt does not know, a missing `name` or `run`, or a name used twice is an error.
 
-`kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]`:
+`kitt prove <journey> [lane] [--keep-db] [--hosted]`:
 
 1. `kitt proof begin` runs as it does by hand, so its rules apply: the hosted guard, the database reset to the lane's seeded state unless `--keep-db`, the hard lease and the emulator.
 2. The journey runs with its `env`. Its output is scrubbed of database values.
 3. Every PNG under `{shots}`, subfolders included (Maestro writes `<date>/<flow>/screenshots/`), goes into the proof, ordered by its path relative to `{shots}` and labelled by its file name, then one `proof shot` labelled "<journey>: final screen" (when the lane has an app on the emulator).
 4. `kitt proof end`: pass when the command exited 0, fail otherwise, the note being the journey's `note` and the last lines of its output. The proof always ends, so the emulator and the stack are released also when the journey fails, cannot start, or is interrupted; `kitt prove` exits 1 on a fail.
 
-**Posting.** A lane with a ticket gets the proof posted through its tracker, unless `--no-post`. With Linear, each shot is uploaded (`fileUpload`, then a PUT to the address Linear returns, without the API key) and one comment carries the verdict, journey, note, age and the images inline. With GitHub, the comment has the verdict and note and says the images stay local. A posting failure warns and leaves the proof as it is. Neither the key nor an upload address's signed query string is ever printed. A lane with no ticket or issue posts nothing. `--hosted` implies `--no-post` (the output says so), and a proof stamped with a hosted database is never posted: those screens show real people's data and no shot goes to a third party. The note and output are scrubbed of `{db:KEY}` values and of the tracker key before they reach the proof page or the tracker.
+**Posting.** `kitt prove` posts nothing: its shots feed the proof sheet (`kitt proof sheet init`), and the sheet is the only proof on the ticket. The `--no-post` flag of earlier versions is still accepted and does nothing. A proof stamped with a hosted database never becomes a posted sheet: those screens show real people's data. The note and output are scrubbed of `{db:KEY}` values and of the tracker key.
 
 `kitt ship` refuses a lane whose last proof failed or is stale; `kitt prove` is how to get a fresh one.
 
@@ -248,7 +248,7 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the kitt plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them, and the lane's own agent posts the sheet once the person has seen it; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
 
 ```
-kitt prove plan-week --no-post        # the run: shots into the lane's proof
+kitt prove plan-week                # the run: shots into the lane's proof
 kitt proof sheet init                 # the issue's sheet folder: shots copied in as v1-*, proof.json started
 kitt proof sheet marks before.png after.png   # boxes around what differs, as marks to paste
 kitt proof sheet --grid               # the sheet with a pixel grid over every shot, to place marks by
@@ -520,7 +520,7 @@ Before the first destructive reset in a repo, kitt dumps the data (no schema) to
 kitt proof begin             # takes the emulator (and the stack, in single mode), loads the lane's app, prints the repo's guide
 kitt proof shot "one section, no header"
 kitt proof end --pass        # or --fail --note "..."
-kitt proof open              # the ticket's newest proof sheet, else the run's page: verdict, note, shots in order (--run: always the page)
+kitt proof open              # the ticket's newest proof sheet, as a page
 ```
 
 Proofs are kept under kitt's own folder (`%APPDATA%\kitt\proofs`), outside the repo. A proof goes stale when the lane gets a new commit.
@@ -587,7 +587,7 @@ Two keys go to Claude from the start, because that is what they are for: handing
 | Shown | Key | What happens |
 |---|---|---|
 | the open PR: status, issue, one chip per check, the failing step and log lines | `1` `2` `3` `x` | retry failed jobs · hand the log to Claude · open it where the repo's tracker is, GitHub or Linear · hide |
-| the kitt lane's ticket and proof, whenever there is a proof or a proof sheet | `v` `t` | opens the proof (the newest sheet, else the last run's page) · opens the ticket |
+| the kitt lane's ticket and proof, whenever there is a proof or a proof sheet | `v` `t` | opens the proof (the newest sheet, as a page) · opens the ticket |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |
 | commits not pushed, PR open | `p` | pushes (done by the mod; Claude is told); a refused push goes to Claude, who reads what the remote holds |

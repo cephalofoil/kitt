@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +24,7 @@ const sheetUsage = `usage:
         [--all] [--out preview.png] [--json]          --all: the status bar too
   kitt proof sheet grid <shot.png> [--out file.png]   one shot with its coordinate grid
   kitt proof sheet post <spec|folder|issue>           the sheet on the issue: one comment, edited on each version
+  kitt proof sheet status [spec|folder|issue] [--check]  is the sheet's current version on the issue? --check exits 1 when not
   kitt proof sheet prune [--dry-run] [--repo r]       remove the proofs of finished issues ([proof] prune: kitt rm does it too)`
 
 func sheetsDir(repo string) string { return filepath.Join(configDir(), "proofs", repo, "sheets") }
@@ -40,6 +43,8 @@ func cmdProofSheet(args []string) error {
 		return sheetGrid(stdout{}, args[1:])
 	case "post":
 		return sheetPost(stdout{}, args[1:])
+	case "status":
+		return sheetStatus(stdout{}, args[1:])
 	case "prune":
 		return sheetPrune(stdout{}, args[1:])
 	case "render":
@@ -50,6 +55,13 @@ func cmdProofSheet(args []string) error {
 	}
 	return sheetRender(stdout{}, args)
 }
+
+// noSheetError: there is no sheet to find, as opposed to a sheet that cannot be read.
+type noSheetError struct{ msg string }
+
+func (e noSheetError) Error() string { return e.msg }
+
+func noSheet(format string, args ...any) error { return noSheetError{fmt.Sprintf(format, args...)} }
 
 // sheetPlace is a spec and the repo it belongs to: its config and the checkout
 // its [proof.sheet] paths are relative to.
@@ -87,7 +99,7 @@ func findSheet(arg, repoFlag string) (sheetPlace, error) {
 		found, _ := filepath.Glob(pattern)
 		switch len(found) {
 		case 0:
-			return p, fail("no sheet for %s: kitt proof sheet init in its lane starts one", arg)
+			return p, noSheet("no sheet for %s: kitt proof sheet init in its lane starts one", arg)
 		case 1:
 			p.Spec = found[0]
 		default:
@@ -95,7 +107,7 @@ func findSheet(arg, repoFlag string) (sheetPlace, error) {
 		}
 	}
 	if !exists(p.Spec) {
-		return p, fail("no %s: kitt proof sheet init starts it", p.Spec)
+		return p, noSheet("no %s: kitt proof sheet init starts it", p.Spec)
 	}
 	abs, err := filepath.Abs(p.Spec)
 	if err != nil {
@@ -588,8 +600,17 @@ func sheetPost(out io.Writer, args []string) error {
 	// One proof comment per issue: kitt's older ones go, nobody else's.
 	list, err := ed.comments(spec.Issue)
 	if err != nil {
-		fmt.Fprintf(out, "warning: older proof comments were not looked for: %s\n", firstLine(err.Error()))
-		return nil
+		return fail("the sheet's comment %s could not be confirmed on %s (%s): run kitt proof sheet post again", id, spec.Issue, firstLine(err.Error()))
+	}
+	onIssue := false
+	for _, c := range list {
+		onIssue = onIssue || c.ID == id
+	}
+	if !onIssue {
+		return fail("the sheet's comment %s is not on %s after posting: nothing is recorded as posted", id, spec.Issue)
+	}
+	if err := recordPosted(p.Spec, spec.version(), id); err != nil {
+		return err
 	}
 	for _, c := range list {
 		if c.ID != id && c.Mine && isProofComment(c.Body) {
@@ -600,6 +621,141 @@ func sheetPost(out io.Writer, args []string) error {
 			}
 		}
 	}
+	return nil
+}
+
+// --- posted -----------------------------------------------------------------------
+
+// sheetPosted is kitt's record that a version of a sheet is on its issue: the
+// version and the spec's hash at that moment, so an edit after the post shows.
+type sheetPosted struct {
+	Version int       `json:"version"`
+	Spec    string    `json:"spec"`
+	Comment string    `json:"comment"`
+	At      time.Time `json:"at"`
+}
+
+func postedPath(specPath string) string { return filepath.Join(filepath.Dir(specPath), "posted.json") }
+
+func specHash(specPath string) (string, error) {
+	data, err := os.ReadFile(specPath)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func recordPosted(specPath string, version int, comment string) error {
+	hash, err := specHash(specPath)
+	if err != nil {
+		return err
+	}
+	data, _ := json.MarshalIndent(sheetPosted{Version: version, Spec: hash, Comment: comment, At: time.Now()}, "", "  ")
+	return os.WriteFile(postedPath(specPath), append(data, '\n'), 0o644)
+}
+
+// sheetPostState says whether a sheet's current text is on its issue:
+// "posted", "unposted" (never), "changed" (edited since it was posted), or
+// "hosted" (never posted by design).
+func sheetPostState(specPath string) (state string, version int) {
+	if exists(filepath.Join(filepath.Dir(specPath), ".hosted")) {
+		return "hosted", 0
+	}
+	if data, err := os.ReadFile(specPath); err == nil {
+		if spec, err := parseSheetSpec(data); err == nil {
+			version = spec.version()
+		}
+	}
+	var rec sheetPosted
+	data, err := os.ReadFile(postedPath(specPath))
+	if err != nil || json.Unmarshal(data, &rec) != nil || rec.Comment == "" {
+		return "unposted", version
+	}
+	if hash, err := specHash(specPath); err != nil || hash != rec.Spec || rec.Version != version {
+		return "changed", version
+	}
+	return "posted", version
+}
+
+// laneSheetState is where a lane's sheet stands: "none" (nothing to post: no ticket,
+// or no proof), "missing" (a proof that has no sheet), or sheetPostState's.
+func laneSheetState(lane Lane) (state string, version int, spec string) {
+	issue := laneIssue(lane)
+	if issue == "" {
+		return "none", 0, ""
+	}
+	spec = filepath.Join(sheetsDir(lane.Repo), issueFolder(issue), "proof.json")
+	var proof *ProofState
+	if e := loadState().Lanes[lane.key()]; e != nil {
+		proof = e.Proof
+	}
+	if !exists(spec) {
+		switch {
+		case proof == nil, len(proof.Hosted) > 0:
+			return "none", 0, spec
+		}
+		return "missing", 0, spec
+	}
+	state, version = sheetPostState(spec)
+	return state, version, spec
+}
+
+// sheetGapText says why a sheet is not on its issue, "" when it is or owes nothing.
+func sheetGapText(state string, version int, lane string) string {
+	switch state {
+	case "unposted":
+		return fmt.Sprintf("proof sheet v%d was never posted: kitt proof sheet post", version)
+	case "changed":
+		return fmt.Sprintf("proof sheet v%d changed since it was posted: kitt proof sheet post", version)
+	case "missing":
+		return fmt.Sprintf("proof sheet missing: %s has a proof but no sheet: kitt proof sheet init, draw it, kitt proof sheet post", lane)
+	}
+	return ""
+}
+
+// sheetStatus says whether the sheet is on its issue. With --check and no sheet named it
+// is the gate before a change leaves the machine: it exits 1 with a line that begins
+// "proof sheet" when the lane owes a sheet that is not posted, and 0 outside a lane,
+// without a ticket or without a proof. Any other trouble is an error of its own.
+func sheetStatus(out io.Writer, args []string) error {
+	rest, opts := flags(args, "check")
+	var state, spec, laneName string
+	var version int
+	if len(rest) == 0 && opts["repo"] == "" {
+		lane, err := findLane("")
+		if err != nil {
+			if opts["check"] != "" {
+				return nil // not in a lane: nothing to post
+			}
+			return fail("name the sheet: a proof.json, its folder or an issue")
+		}
+		laneName = lane.Name
+		state, version, spec = laneSheetState(lane)
+	} else {
+		p, err := findSheet(strings.Join(rest, " "), opts["repo"])
+		if err != nil {
+			return err
+		}
+		spec = p.Spec
+		state, version = sheetPostState(spec)
+	}
+	switch state {
+	case "posted":
+		fmt.Fprintf(out, "proof sheet v%d is on the issue\n", version)
+		return nil
+	case "hosted":
+		fmt.Fprintln(out, "the sheet is from a hosted database: never posted")
+		return nil
+	case "none":
+		fmt.Fprintln(out, "no proof sheet is owed")
+		return nil
+	}
+	msg := sheetGapText(state, version, laneName)
+	if opts["check"] != "" {
+		return fail("%s", msg)
+	}
+	fmt.Fprintln(out, msg)
 	return nil
 }
 

@@ -45,7 +45,7 @@ The emulator is one device for all lanes: an Android emulator through adb, or on
 With a journey:
 
 ```bash
-kitt prove <journey> --no-post   # runs the journey, takes its shots, ends the proof; never without --no-post
+kitt prove <journey>             # runs the journey, takes its shots, ends the proof; posts nothing
 ```
 
 Without one, drive the app yourself:
@@ -89,7 +89,7 @@ A revised sheet keeps the layout and criterion names. Rewrite the cleared summar
 
 ## Forbidden
 
-- Never `kitt proof sheet post`, and never `kitt prove` without `--no-post`: the person sees the sheet first, and the agent that called you posts it.
+- Never `kitt proof sheet post`: the person sees the sheet first, and the hook of the agent that called you posts it.
 - Never `--force`, `--no-verify` or `HUSKY=0`.
 - Never edit a linked env file (it is the main checkout's) or print its secrets; never put a database URL or a key into a command line or your report.
 - Never `kitt proof sheet prune`: it deletes proof folders.

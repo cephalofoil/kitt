@@ -76,7 +76,7 @@ WHO = "athlete-{slot}"
 func TestProveRunsTheJourneyAndCollectsItsShotsInOrder(t *testing.T) {
 	lane, _ := proveWorld(t, twoShots)
 	var out bytes.Buffer
-	if err := proveLane(&out, lane, "plan-week", map[string]string{"no-post": "true"}); err != nil {
+	if err := proveLane(&out, lane, "plan-week", map[string]string{}); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	p := proofOfLane(lane)
@@ -107,7 +107,7 @@ func TestProveRunsTheJourneyAndCollectsItsShotsInOrder(t *testing.T) {
 func TestProveShotsDirectoryIsFreshAndOutsideTheRepo(t *testing.T) {
 	lane, _ := proveWorld(t, "[[journey]]\nname = \"j\"\nrun = \"echo {shots} > where.txt\"\n")
 	for i := 0; i < 2; i++ {
-		if err := proveLane(&bytes.Buffer{}, lane, "j", map[string]string{"no-post": "true"}); err != nil {
+		if err := proveLane(&bytes.Buffer{}, lane, "j", map[string]string{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,7 +121,7 @@ func TestProveShotsDirectoryIsFreshAndOutsideTheRepo(t *testing.T) {
 func TestProveFailsOnANonZeroExitAndReleasesTheStack(t *testing.T) {
 	lane, _ := proveWorld(t, "[stack]\nmode = \"single\"\n[[journey]]\nname = \"j\"\nrun = "+tomlLine("write", "{shots}/s.png", "x", "print", "it broke here", "exit", "3")+"\n")
 	var out bytes.Buffer
-	err := proveLane(&out, lane, "j", map[string]string{"no-post": "true"})
+	err := proveLane(&out, lane, "j", map[string]string{})
 	if err == nil || !strings.Contains(err.Error(), "fail") {
 		t.Fatalf("a failing journey is a failing command: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestProveFailsOnANonZeroExitAndReleasesTheStack(t *testing.T) {
 
 func TestProveEndsTheProofWhenTheJourneyCannotStart(t *testing.T) {
 	lane, _ := proveWorld(t, "[stack]\nmode = \"single\"\n[[journey]]\nname = \"j\"\nrun = \"{db:NOPE}\"\n")
-	err := proveLane(&bytes.Buffer{}, lane, "j", map[string]string{"no-post": "true"})
+	err := proveLane(&bytes.Buffer{}, lane, "j", map[string]string{})
 	if err == nil {
 		t.Fatal("a journey that cannot be filled fails")
 	}
@@ -168,7 +168,7 @@ func TestProveKeepDBAndHostedPassThroughToProofBegin(t *testing.T) {
 		var got map[string]string
 		old := proofBeginFn
 		proofBeginFn = func(l Lane, opts map[string]string) error { got = opts; return old(l, opts) }
-		opts := map[string]string{"no-post": "true", "hosted": "true"}
+		opts := map[string]string{"hosted": "true"}
 		if keep {
 			opts["keep-db"] = "true"
 		}
@@ -192,7 +192,7 @@ func TestProveFillsDBValuesButNeverShowsThem(t *testing.T) {
 	lane, _ := proveWorld(t, "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = "+tomlLine("write", "url.txt", "{db:DB_URL}", "print", "{db:DB_URL}")+"\n")
 	useFake(t, localFake())
 	var out bytes.Buffer
-	if err := proveLane(&out, lane, "j", map[string]string{"no-post": "true"}); err != nil {
+	if err := proveLane(&out, lane, "j", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(filepath.Join(lane.Path, "url.txt")); strings.TrimSpace(string(data)) != localDBURL {
@@ -265,103 +265,13 @@ func useLinearTracker(t *testing.T) {
 	t.Cleanup(func() { trackerFor = old })
 }
 
-func TestProvePostsOneCommentWithTheUploadedShots(t *testing.T) {
-	lane, _ := proveWorld(t, twoShots)
-	setTicket(t, lane, "ENG-1", 0)
-	w := newLinearWorld(t)
-	useLinearTracker(t)
-	var out bytes.Buffer
-	if err := proveLane(&out, lane, "plan-week", map[string]string{}); err != nil {
-		t.Fatalf("%v\n%s", err, out.String())
-	}
-	uploads, comments := 0, 0
-	var body string
-	for i, q := range w.queries {
-		switch {
-		case strings.Contains(q, "fileUpload"):
-			uploads++
-			if w.vars[i]["contentType"] != "image/png" || !strings.HasSuffix(w.vars[i]["filename"].(string), ".png") || w.vars[i]["size"] == nil {
-				t.Errorf("upload variables %v", w.vars[i])
-			}
-		case strings.Contains(q, "commentCreate"):
-			comments++
-			body, _ = w.vars[i]["body"].(string)
-		}
-	}
-	if uploads != 3 || len(w.puts) != 3 || comments != 1 {
-		t.Fatalf("%d uploads, %d puts, %d comments", uploads, len(w.puts), comments)
-	}
-	for _, h := range w.putHdr {
-		if h.Get("x-goog-meta-a") != "v" || h.Get("Authorization") != "" {
-			t.Fatalf("the upload takes the headers it was given, and never the API key: %v", h)
-		}
-	}
-	if strings.Count(body, "https://uploads.linear.app/asset/put/") != 3 {
-		t.Fatalf("the comment carries the three asset URLs:\n%s", body)
-	}
-	for _, want := range []string{"pass", "plan-week", "the week as an athlete sees it", "![", "3 shots"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the comment lacks %q:\n%s", want, body)
-		}
-	}
-	if strings.Contains(out.String(), sentinelKey) || strings.Contains(out.String(), "SECRETSIG") || strings.Contains(body, "SECRETSIG") {
-		t.Fatalf("a key or a signature was shown:\n%s", out.String())
-	}
-}
-
-func TestProvePostingFailureWarnsAndKeepsTheProof(t *testing.T) {
-	lane, _ := proveWorld(t, twoShots)
-	setTicket(t, lane, "ENG-1", 0)
-	w := newLinearWorld(t)
-	w.failUp = true
-	useLinearTracker(t)
-	var out bytes.Buffer
-	if err := proveLane(&out, lane, "plan-week", map[string]string{}); err != nil {
-		t.Fatalf("a posting failure does not fail the proof: %v", err)
-	}
-	if p := proofOfLane(lane); p.Status != "pass" {
-		t.Fatalf("%+v", p)
-	}
-	text := out.String()
-	if !strings.Contains(text, "warning") || strings.Contains(text, "SECRETSIG") || strings.Contains(text, sentinelKey) {
-		t.Fatalf("a warning, without the signed address:\n%s", text)
-	}
-}
-
-func TestProveNoPostAndNoTicketPostNothing(t *testing.T) {
+func TestProvePostsNothing(t *testing.T) {
 	lane, _ := proveWorld(t, twoShots)
 	f := &fakeTracker{}
 	useTracker(t, f)
 	setTicket(t, lane, "ENG-1", 0)
-	if err := proveLane(&bytes.Buffer{}, lane, "plan-week", map[string]string{"no-post": "true"}); err != nil || len(f.notes) != 0 {
-		t.Fatalf("--no-post: %v %v", err, f.notes)
-	}
-	setTicket(t, lane, "", 0)
 	if err := proveLane(&bytes.Buffer{}, lane, "plan-week", map[string]string{}); err != nil || len(f.notes) != 0 {
-		t.Fatalf("no ticket: %v %v", err, f.notes)
-	}
-}
-
-func TestProveGitHubCommentsVerdictAndNoteAndSaysImagesStayLocal(t *testing.T) {
-	lane, _ := proveWorld(t, twoShots)
-	setTicket(t, lane, "", 412)
-	f := &fakeTracker{}
-	useTracker(t, f)
-	var out bytes.Buffer
-	if err := proveLane(&out, lane, "plan-week", map[string]string{}); err != nil {
-		t.Fatalf("%v\n%s", err, out.String())
-	}
-	if len(f.notes) != 1 || f.notes[0][0] != "412" {
-		t.Fatalf("one comment on the issue: %v", f.notes)
-	}
-	body := f.notes[0][1]
-	for _, want := range []string{"pass", "plan-week", "the week as an athlete sees it", "stay local", "3 shots"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the comment lacks %q:\n%s", want, body)
-		}
-	}
-	if strings.Contains(body, "![") {
-		t.Errorf("GitHub gets no images:\n%s", body)
+		t.Fatalf("prove leaves the posting to the sheet: %v %v", err, f.notes)
 	}
 }
 
@@ -373,7 +283,7 @@ func nestedShots(exit string) string {
 
 func TestProveCollectsPNGsFromNestedFoldersInPathOrder(t *testing.T) {
 	lane, _ := proveWorld(t, nestedShots("0"))
-	if err := proveLane(&bytes.Buffer{}, lane, "plan-week", map[string]string{"no-post": "true"}); err != nil {
+	if err := proveLane(&bytes.Buffer{}, lane, "plan-week", map[string]string{}); err != nil {
 		t.Fatal(err)
 	}
 	p := proofOfLane(lane)
@@ -400,7 +310,7 @@ func TestProveCollectsPNGsFromNestedFoldersInPathOrder(t *testing.T) {
 func TestProveKeepsTheShotsDirectoryOfAFailedJourneyAndNamesIt(t *testing.T) {
 	lane, _ := proveWorld(t, nestedShots("1"))
 	var out bytes.Buffer
-	err := proveLane(&out, lane, "plan-week", map[string]string{"no-post": "true"})
+	err := proveLane(&out, lane, "plan-week", map[string]string{})
 	if err == nil {
 		t.Fatal("the journey failed")
 	}
@@ -420,35 +330,7 @@ func TestProveKeepsTheShotsDirectoryOfAFailedJourneyAndNamesIt(t *testing.T) {
 	}
 }
 
-func TestProveHostedNeverPostsAndSaysSo(t *testing.T) {
-	lane, _ := proveWorld(t, twoShots)
-	setTicket(t, lane, "ENG-1", 0)
-	w := newLinearWorld(t)
-	useLinearTracker(t)
-	var out bytes.Buffer
-	if err := proveLane(&out, lane, "plan-week", map[string]string{"hosted": "true"}); err != nil {
-		t.Fatalf("%v\n%s", err, out.String())
-	}
-	if len(w.queries) != 0 || len(w.puts) != 0 {
-		t.Fatalf("a hosted proof uploads nothing and comments nothing: %v", w.queries)
-	}
-	if !strings.Contains(out.String(), "hosted proof: the shots and the note are not posted") {
-		t.Fatalf("the output says so:\n%s", out.String())
-	}
-}
-
-func TestPostProofSkipsAProofStampedHosted(t *testing.T) {
-	lane, _ := proveWorld(t, twoShots)
-	setTicket(t, lane, "ENG-1", 0)
-	f := &fakeTracker{}
-	useTracker(t, f)
-	postProof(&bytes.Buffer{}, lane, RepoConfig{}, Journey{Name: "j"}, ProofState{Status: "pass", Hosted: []HostedUse{{Host: "db.abc.supabase.co"}}})
-	if len(f.notes) != 0 {
-		t.Fatalf("a proof made against a hosted database is never posted: %v", f.notes)
-	}
-}
-
-func TestProveScrubsDBValuesAndTheTrackerKeyFromNoteAndComment(t *testing.T) {
+func TestProveScrubsDBValuesAndTheTrackerKeyFromNoteAndOutput(t *testing.T) {
 	t.Setenv("LINEAR_API_KEY", sentinelKey)
 	lane, _ := proveWorld(t, "[db]\nkind = \"supabase\"\n[[journey]]\nname = \"j\"\nrun = "+tomlLine("print", "db {db:DB_URL}", "env", "LINEAR_API_KEY", "exit", "1")+"\nnote = \"shows the week\"\n")
 	useFake(t, localFake())
@@ -458,10 +340,10 @@ func TestProveScrubsDBValuesAndTheTrackerKeyFromNoteAndComment(t *testing.T) {
 	var out bytes.Buffer
 	_ = proveLane(&out, lane, "j", map[string]string{})
 	p := proofOfLane(lane)
-	if len(f.notes) != 1 {
-		t.Fatalf("one comment: %v", f.notes)
+	if len(f.notes) != 0 {
+		t.Fatalf("prove posts nothing: %v", f.notes)
 	}
-	for name, text := range map[string]string{"proof note": p.Note, "comment": f.notes[0][1], "output": out.String()} {
+	for name, text := range map[string]string{"proof note": p.Note, "output": out.String()} {
 		if strings.Contains(text, localDBURL) || strings.Contains(text, "pw@") || strings.Contains(text, sentinelKey) {
 			t.Errorf("%s leaks a database value or the tracker key:\n%s", name, text)
 		}

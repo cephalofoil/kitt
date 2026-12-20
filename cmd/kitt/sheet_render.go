@@ -6,6 +6,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -253,5 +254,26 @@ func renderSheet(specPath, out string, cfg RepoConfig, root string, grid bool) (
 		out = sheetOut(specPath, spec, grid)
 	}
 	w, h, err := capture(sheetHTML(sheetInput{Spec: spec, Shots: shots, Look: look, Grid: grid}), out)
-	return out, w, h, err
+	if err != nil || grid {
+		return out, w, h, err
+	}
+	// The page is the sheet to review on this machine; the PNG is only for the tracker.
+	return out, w, h, writeSheetPage(specPath, spec, shots, look)
+}
+
+// sheetPagePath is where a version's page goes: ENG-123-v2.html next to its spec.
+func sheetPagePath(specPath string, spec SheetSpec) string {
+	return strings.TrimSuffix(sheetOut(specPath, spec, false), ".png") + ".html"
+}
+
+// writeSheetPage writes the sheet as a standalone page: the shots are linked by
+// their path next to the spec, so the folder opens anywhere.
+func writeSheetPage(specPath string, spec SheetSpec, shots map[string]sheetFile, look SheetLook) error {
+	linked := map[string]sheetFile{}
+	for src, f := range shots {
+		f.URL = (&url.URL{Path: src}).String()
+		linked[src] = f
+	}
+	page := sheetHTML(sheetInput{Spec: spec, Shots: linked, Look: look})
+	return os.WriteFile(sheetPagePath(specPath, spec), []byte(page), 0o644)
 }

@@ -60,9 +60,9 @@ const usage = `kitt — lanes for parallel work
         [--app a]                  one app's checks only; exits 1 when any check fails
   kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
                                  up and this lane's; --changed runs the checks of the apps the lane touched; exit 1 when a line fails
-  kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]  one proof end to end: proof begin, the [[journey]]'s command,
-                                 its screenshots and a final screen added, proof end (pass when it exits 0), posted on the
-                                 lane's ticket through the tracker
+  kitt prove <journey> [lane] [--keep-db] [--hosted]  one proof end to end: proof begin, the [[journey]]'s command,
+                                 its screenshots and a final screen added, proof end (pass when it exits 0); posts nothing:
+                                 the shots feed the proof sheet, which the plugin hook posts
   kitt ship [lane] [--force] [--dry-run]  kitt check, then one push and one draft pull request (body from [ship]); refuses on a
                                  red check or a stale or failed proof unless --force, which the body names
   kitt ship --ready [lane]       mark the lane's pull request ready: a person's step, agents never pass it
@@ -74,8 +74,8 @@ const usage = `kitt — lanes for parallel work
   kitt proof begin [--wait 10m] [--hosted] [--keep-db]  take the emulator (and the stack in single mode), load the lane's app
   kitt proof shot <label>        a screenshot into the proof
   kitt proof add <file> [label]  any other image into the proof
-  kitt proof end --pass|--fail   release the emulator and the stack, write the proof page
-  kitt proof open [lane] [--run]  look at a lane's proof: its ticket's newest proof sheet, else the last run's page (--run: always that)
+  kitt proof end --pass|--fail   release the emulator and the stack
+  kitt proof open [lane]  look at a lane's proof: its ticket's newest proof sheet, as a page
   kitt proof sheet init [lane]   the issue's proof sheet from the lane's last proof: shots copied in, proof.json started
                                  (or moved to its next version); --issue names it when the lane has no ticket
   kitt proof sheet [spec|issue]  draw the sheet: panels (compare, feature, sequence), marks drawn onto the shots, the

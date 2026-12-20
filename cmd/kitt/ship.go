@@ -116,6 +116,12 @@ func shipLane(out io.Writer, lane Lane, opts map[string]string) error {
 			reasons = append(reasons, "the proof is stale: the code changed since")
 		}
 	}
+	if st.Proof != nil && st.Proof.Status != "running" {
+		state, v, _ := laneSheetState(lane)
+		if gap := sheetGapText(state, v, lane.Name); gap != "" {
+			reasons = append(reasons, gap)
+		}
+	}
 	forced := ""
 	if len(reasons) > 0 {
 		for _, r := range reasons {

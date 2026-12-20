@@ -86,7 +86,7 @@ An action:
 }
 ```
 
-The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, else the last run's page), `proof-run` (the run's page, when there is a sheet too), `browser` (the web app).
+The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, as a page), `browser` (the web app).
 
 Tones: `fg dim muted accent good warn bad cyan magenta`. A UI maps them to its theme.
 

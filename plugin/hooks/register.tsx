@@ -710,6 +710,42 @@ export const register: Register = (on, options) => {
     return answer === 'Merge' ? next(e) : { deny: NO_MERGE }
   }).catch(($, e, next) => (next.called ? next(e) : { deny: NO_MERGE }))
 
+  // A change leaves the machine only with its proof sheet on the ticket. The hook posts it (one comment, edited on each version),
+  // so it never depends on the agent remembering; only a sheet that is missing or fails to post holds the push.
+  // At the start of a command (after ; & | ( or a line break, env assignments allowed), so a mention in a message or an echo does not count.
+  const GOES_OUT =
+    /(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*(?:git(?:\s+(?:-[Cc]|--git-dir|--work-tree)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+push|gh\s+pr\s+create|kitt\s+ship)\b/
+
+  async function sheetGate($: EngineInterface): Promise<string | null> {
+    const steps = stepsFor($)
+    const gap = await steps.sheetGap()
+
+    if (gap === null) return null
+
+    if (/^proof sheet missing/.test(gap) || !/^proof sheet v\d+ /.test(gap)) return `Held: ${gap}.`
+
+    const posted = await steps.postSheet()
+
+    if (!posted.ok) return `Held: the proof sheet was not posted (${posted.said}). Fix that, then push again.`
+
+    $.ui.toast(posted.said, { timeoutMs: 6000 })
+
+    return null
+  }
+
+  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+    if (!GOES_OUT.test(String((e as { command?: unknown }).command ?? ''))) return next(e)
+
+    const held = await sheetGate($)
+
+    return held === null ? next(e) : { deny: held }
+  })
+  on('tool.call', { tool: ['mcp__kitt__push', 'mcp__kitt__rebase_and_push'] }, async ($, e, next) => {
+    const held = await sheetGate($)
+
+    return held === null ? next(e) : { deny: held }
+  })
+
   on('tool.call', { tool: 'mcp__kitt__commit' }, async ($, e) =>
     answerOf(await stepsFor($).commit(e as { subject?: unknown; body?: unknown; paths?: unknown })),
   )
