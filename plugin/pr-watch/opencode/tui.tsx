@@ -93,6 +93,8 @@ const HEAD = {
   failed: { color: 'error', mark: '✗', word: 'checks failing' },
   running: { color: 'warning', mark: '●', word: 'checks running' },
   green: { color: 'success', mark: '✓', word: 'all checks green' },
+  none: { color: 'textMuted', mark: '○', word: 'no checks yet' },
+  skipped: { color: 'textMuted', mark: '–', word: 'all checks skipped' },
   merged: { color: 'secondary', mark: '✓', word: 'merged' },
   closed: { color: 'textMuted', mark: '–', word: 'closed' },
 } as const
@@ -231,8 +233,8 @@ const tui: TuiPlugin = async (api, options) => {
       setLoaded(true)
       last = now === null || state === null ? null : { key: keyOf(now), overall: state }
 
-      if (now !== null && before !== null && before !== state && state !== 'running' && state !== 'closed') {
-        toast(summary(now), state === 'failed' ? 'error' : 'success')
+      if (now !== null && before !== null && before !== state && state !== 'running' && state !== 'none' && state !== 'closed') {
+        toast(summary(now), state === 'failed' ? 'error' : state === 'skipped' ? 'info' : 'success')
       }
     } catch {
       // gh answered with something that is no PR: the band stays as it was.
@@ -612,7 +614,7 @@ const tui: TuiPlugin = async (api, options) => {
       <Show when={halted()}>{halt => <Stopped halt={halt()} />}</Show>
       <Show when={view().hasPr ? pr() : null}>
         {open => {
-          const head = () => HEAD[view().state ?? 'green']
+          const head = () => HEAD[view().state ?? 'none']
           const skipped = () => open().checks.filter(check => check.state === 'skipped').length
           const issue = () => open().issue
 
@@ -647,9 +649,6 @@ const tui: TuiPlugin = async (api, options) => {
                 </For>
                 <Show when={skipped() > 0}>
                   <text fg={theme().textMuted}>– {skipped()} skipped</text>
-                </Show>
-                <Show when={open().checks.length === 0}>
-                  <text fg={theme().textMuted}>no checks reported yet</text>
                 </Show>
               </box>
               <For each={view().failed}>

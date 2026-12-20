@@ -108,6 +108,8 @@ const HEAD = {
   failed: { color: 'red', mark: '✗', word: 'checks failing' },
   running: { color: 'yellow', mark: '●', word: 'checks running' },
   green: { color: 'green', mark: '✓', word: 'all checks green' },
+  none: { color: 'gray', mark: '○', word: 'no checks yet' },
+  skipped: { color: 'gray', mark: '–', word: 'all checks skipped' },
   merged: { color: 'magenta', mark: '✓', word: 'merged' },
   closed: { color: 'gray', mark: '–', word: 'closed' },
 } as const
@@ -225,7 +227,7 @@ async function refreshPr($: EngineInterface) {
     await update($, isLoaded, () => true)
     last = pr === null || now === null ? null : { key: keyOf(pr), overall: now }
 
-    if (pr !== null && before !== null && before !== now && now !== 'running' && now !== 'closed') {
+    if (pr !== null && before !== null && before !== now && now !== 'running' && now !== 'none' && now !== 'closed') {
       $.ui.toast(summary(pr), { timeoutMs: 8000 })
     }
   } catch (error) {
@@ -817,7 +819,6 @@ export const register: Register = (on, options) => {
                   </Box>
                 ))}
               {skipped > 0 && <Text dimColor>– {skipped} skipped</Text>}
-              {pr.checks.length === 0 && <Text dimColor>no checks reported yet</Text>}
             </Box>
             {failed.map(check => {
               const log = pr.logs.find(one => one.jobId === check.jobId)
