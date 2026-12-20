@@ -127,7 +127,7 @@ An unknown key, an unknown kind or a Linear tracker without `team` is an error t
 
 **`kitt new ENG-123`** looks the issue up, makes the lane on its Linear branch name (`--branch` wins), names the lane by the ticket, starts the agent on a brief built from the issue's title, URL and description, and moves the issue to `started`. A move Linear refuses is a warning; the lane stays. With `--no-agent` it still uses the branch name and moves the state. `[agent] prompt` is the brief's template: `{ticket}` (also `{issue}`), `{title}`, `{url}` and `{description}` are filled. The brief is kept on the lane, so `kitt agent` can hand it over again.
 
-**`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` shows the same issues and starts a lane on one.
+**`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` and the herdr app's backlog show the same issues and start a lane on one. An issue in another state is not in the list: type its whole key (`ENG-123`) as the filter, and it is looked up and shown with its state.
 
 **`kitt issue ENG-123`** prints one issue from the repo's tracker, GitHub or Linear: title, state, labels, URL, description and the comments, newest last. A comment kitt posted for a proof is marked as one. A lane's name stands for its issue, and no name for the lane you are in; `--json` gives the same as data. The plugin's `prover` agent checks its handover against the issue with it.
 

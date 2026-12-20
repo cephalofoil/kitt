@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 //   kitt act --action ID --row ROW [--prompt t] [--force]   a row's action
 //   kitt act --action refresh | all                          the board's
 //   kitt act --action backlog --repo R                       the repo's open issues
+//   kitt act --action backlog --repo R --input ENG-123       that one issue, whatever its state
 //   kitt act --action new --input "412 web" --repo R [--ticket]
 //                                                            how a new lane can open (a menu)
 //   kitt act --action new:<n>[:<kind>] --input … --repo R [--ticket] [--prompt t]
@@ -53,9 +55,13 @@ type forceData struct {
 }
 
 type backlogData struct {
-	Kind   string         `json:"kind"`
-	Repo   string         `json:"repo"`
-	Issues []backlogEntry `json:"issues"`
+	Kind string `json:"kind"`
+	Repo string `json:"repo"`
+	// State is the tracker's state the list is of (Linear's ready one), "" for every open issue.
+	State string `json:"state"`
+	// Pattern is the shape of a ticket the list may lack, to look up with --input; "" when it lacks none.
+	Pattern string         `json:"pattern"`
+	Issues  []backlogEntry `json:"issues"`
 }
 
 type backlogEntry struct {
@@ -67,6 +73,7 @@ type backlogEntry struct {
 	Labels  []string `json:"labels"`
 	Updated string   `json:"updated"`
 	Ticket  bool     `json:"ticket"`
+	State   string   `json:"state"`
 	// Lane is the row id of the lane the issue is worked in, "" when none.
 	Lane string `json:"lane"`
 }
@@ -117,7 +124,7 @@ func act(opts map[string]string) actResult {
 		}
 		return actResult{OK: true, Message: "showing lanes only", Tone: toneDim}
 	case id == "backlog":
-		return actBacklog(opts["repo"])
+		return actBacklog(opts["repo"], strings.TrimSpace(opts["input"]))
 	case id == "new":
 		return actNewMenu(opts)
 	case strings.HasPrefix(id, "new:"):
@@ -301,12 +308,21 @@ func qrBits(text string) []string {
 
 // --- the backlog and new lanes ------------------------------------------------------
 
-func actBacklog(repoName string) actResult {
+// actBacklog answers with the issues the backlog lists, or with the one named by input.
+func actBacklog(repoName, input string) actResult {
 	repo, err := findRepo(repoName)
 	if err != nil {
 		return actResult{Message: err.Error()}
 	}
-	issues, err := backlogIssues(repo.Name)
+	cfg, dir := configHere(repo, true)
+	var issues []Issue
+	if input != "" {
+		var issue Issue
+		issue, err = lookUpIssue(cfg, dir, input)
+		issues = []Issue{issue}
+	} else {
+		issues, err = listIssues(cfg, dir)
+	}
 	if err != nil {
 		return actResult{Message: err.Error()}
 	}
@@ -322,17 +338,24 @@ func actBacklog(repoName string) actResult {
 			lanes[strings.ToUpper(lane.State.Ticket)] = rowID(LaneView{Lane: lane})
 		}
 	}
-	data := backlogData{Kind: "backlog", Repo: repo.Name, Issues: []backlogEntry{}}
+	data := backlogData{Kind: "backlog", Repo: repo.Name, State: cfg.Tracker.Ready, Issues: []backlogEntry{}}
+	if team := cfg.Tracker.linearTeam(); team != "" {
+		data.Pattern = "^" + regexp.QuoteMeta(strings.ToUpper(team)) + "-[0-9]+$"
+	}
 	for _, issue := range issues {
 		entry := backlogEntry{Arg: issue.arg(), Label: issue.label(), Title: issue.Title, Body: issue.Body, URL: issue.URL,
-			Labels: issue.Labels, Updated: issue.Updated.UTC().Format(time.RFC3339), Ticket: issue.Ticket != ""}
+			Labels: issue.Labels, Updated: issue.Updated.UTC().Format(time.RFC3339), Ticket: issue.Ticket != "", State: issue.State}
 		if entry.Labels == nil {
 			entry.Labels = []string{}
 		}
 		entry.Lane = lanes[strings.ToUpper(issue.arg())]
 		data.Issues = append(data.Issues, entry)
 	}
-	return actResult{OK: true, Message: plural(len(data.Issues), "open issue", "open issues") + " in " + repo.Name, Tone: toneDim, Data: data}
+	message := countIssues(len(data.Issues), data.State) + " · " + repo.Name
+	if input != "" {
+		message = issues[0].label() + " · " + issues[0].State
+	}
+	return actResult{OK: true, Message: message, Tone: toneDim, Data: data}
 }
 
 func newRepo(opts map[string]string) (RepoRef, error) {

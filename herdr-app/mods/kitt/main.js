@@ -1175,19 +1175,53 @@ export default class Kitt extends View {
 
   loadBacklog(cx) {
     this.loading = "reading the backlog…"; this.issues = null; this.error = "";
+    this.listState = ""; this.pattern = ""; this.looked = ""; this.found = null; this.missing = "";
     cx.spawn(async (cx) => {
       const r = await this.kitt(M.actArgs({ action: "backlog", repo: this.repo }), 60000);
       const res = M.parseActResult(r.stdout, r.stderr, r.code);
       this.loading = "";
       if (!res.ok || !res.data) this.error = res.message || "the backlog did not load";
       else {
-        this.issues = (res.data.issues || []).map((is) => ({
-          key: "", label: is.label || is.arg, detail: is.title, title: is.title, arg: is.arg, ticket: is.ticket === true,
-          lane: is.lane || "", labels: is.labels || [], updated: is.updated || "", enabled: true,
-        }));
+        this.listState = res.data.state || ""; this.pattern = res.data.pattern || "";
+        this.issues = (res.data.issues || []).map((is) => M.issueItem(is, this.listState));
         this.cursor = 0; this.filter = null;
       }
       cx.notify();
+    });
+  }
+
+  /** The ticket the filter names that the list lacks (it has one state's issues only). */
+  missingTicket() {
+    return M.missingTicket(this.filter, this.pattern, this.issues || []);
+  }
+
+  /** The list, with the issue looked up first while the filter names it. */
+  backlogItems() {
+    const all = this.issues || [];
+    return this.found && this.missingTicket() === this.looked ? [this.found, ...all] : all;
+  }
+
+  /** Looks the filter's ticket up once the typing rests: SLM-1 is on the way to SLM-129. */
+  lookSoon(cx) {
+    const id = this.missingTicket(), repo = this.repo;
+    if (!id || id === this.looked) return;
+    cx.timer.after(300, (cx) => {
+      if (this.repo !== repo || this.missingTicket() !== id || this.looked === id) return;
+      this.looked = id; this.found = null; this.missing = "";
+      cx.notify();
+      cx.spawn(async (cx) => {
+        const r = await this.kitt(M.actArgs({ action: "backlog", input: id, repo }), 60000);
+        const res = M.parseActResult(r.stdout, r.stderr, r.code);
+        if (this.repo !== repo || this.looked !== id) return;
+        const is = res.ok && res.data && (res.data.issues || [])[0];
+        if (!is) this.missing = res.message || "not found";
+        else {
+          this.found = M.issueItem(is, this.listState);
+          // A cursor moved down meanwhile stays on its issue.
+          if (this.cursor > 0 && this.missingTicket() === id) this.cursor++;
+        }
+        cx.notify();
+      });
     });
   }
 
@@ -1288,20 +1322,25 @@ export default class Kitt extends View {
     }
     const tabs = this.repoTabs(p);
     if (this.stage === "backlog") {
-      const all = this.issues || [], items = this.shownItems(all);
+      const all = this.backlogItems(), items = this.shownItems(all);
+      const ticket = this.issues ? this.missingTicket() : "";
+      const looking = ticket && !(ticket === this.looked && (this.found || this.missing));
       return this.dialogShell(p, (e, cx) => {
         if (this.loading) { if (M.keyName(e) === "esc") closeOverlay((props() || {}).overlay); return; }
         this.listKeyDown(e, cx, all, (is) => this.pickIssue(cx, is), { filterable: true, onTab: tabs ? () => {
           const i = this.repos.indexOf(this.repo); this.repo = this.repos[(i + 1) % this.repos.length]; this.loadBacklog(cx);
         } : null });
+        if (this.issues) this.lookSoon(cx);
       })
-        .child(head("backlog", "open issues; enter starts a lane, or shows the one there is"))
+        .child(head("backlog", `${this.issues ? M.backlogWords(this.listState) + "; " : ""}enter starts a lane, or shows the one there is`))
         .when(Boolean(tabs), (el) => el.child(tabs))
         .when(Boolean(this.issues), (el) => el.child(this.filterLine(all, items, p, true)))
         .child(div().h(2))
         .when(Boolean(status), (el) => el.child(status))
         .child(this.listArea("issue-list", items.map((is, i) => this.issueRow(is, i, f, p, cx => this.pickIssue(cx, is)))))
-        .when(Boolean(this.issues) && !all.length, (el) => el.child(Text("no open issues", t.muted, TEXT.small)))
+        .when(Boolean(looking), (el) => el.child(h_flex().flex_none().gap(8).items_center().child(Spinner(t.muted, 12)).child(Text(`looking up ${ticket}…`, t.muted, TEXT.small))))
+        .when(Boolean(ticket && ticket === this.looked && this.missing), (el) => el.child(Text(`${ticket}: ${this.missing}`, p.color("bad"), TEXT.small)))
+        .when(Boolean(this.issues) && !all.length && !ticket, (el) => el.child(Text(`no ${M.backlogWords(this.listState)}`, t.muted, TEXT.small)))
         .child(this.dialogFoot(f, p, [["enter", "starts a lane"], ["type", "filters"], ...(tabs ? [["tab", "repo"]] : []), ["esc", "closes"]]));
     }
     const pr = props() || {};
@@ -1330,6 +1369,7 @@ export default class Kitt extends View {
       .on_click((_e, cx) => onRun(cx))
       .child(div().w(76).flex_none().child(Mono(is.label, p.color("accent"), f, TEXT.mono)))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.row).text_color(t.foreground).when(on, (el) => el.font_medium()).child(is.title))
+      .when(Boolean(is.state), (el) => el.child(Pill(is.state, p.color("accent"), { fixed: true, h: 20, size: TEXT.label })))
       .children(is.labels.slice(0, 2).map((l) => Pill(l, t.muted, { fixed: true, h: 20, size: TEXT.label })))
       .when(Boolean(is.lane), (el) => el.child(Pill("lane", p.color("good"), { fixed: true, h: 20, icon: "branch" })))
       .child(div().w(34).flex_none().flex().justify_end().child(Text(M.ago(is.updated, Date.now()), t.muted, TEXT.meta)));
