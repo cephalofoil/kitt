@@ -308,5 +308,8 @@ func openProof(lane Lane) (string, error) {
 	if sheet.olderThan(proof) {
 		said += ", drawn before the last run (" + ago(proof.Started) + " ago): prove again and kitt proof sheet init"
 	}
+	if strings.HasSuffix(sheet.Path, ".png") {
+		said += " as its picture: kitt proof sheet draws its page"
+	}
 	return said, openPage(sheet.Path)
 }

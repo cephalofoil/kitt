@@ -380,3 +380,47 @@ func TestSendToLinearAgainOnceItHasStarted(t *testing.T) {
 		}
 	}
 }
+
+func TestLaneSheetStateOwesASheetToAProof(t *testing.T) {
+	run := t.TempDir()
+	lane := linkLane(t, linearToml, LaneState{Ticket: "ENG-12", Proof: &ProofState{Dir: run, Status: "pass", Started: time.Now()}})
+
+	if state, _, _ := laneSheetState(lane); state != "missing" {
+		t.Errorf("a proof without a sheet is held: %s", state)
+	}
+	if gap := sheetGapText("missing", 0, lane.Name); !strings.HasPrefix(gap, "proof sheet missing") {
+		t.Errorf("the gate's line: %q", gap)
+	}
+
+	dir := drawSheet(t, "ENG-12", time.Now(), "ENG-12-v1.png")
+	if err := writeSheetSpec(filepath.Join(dir, "proof.json"), goodSpec()); err != nil {
+		t.Fatal(err)
+	}
+	if state, v, _ := laneSheetState(lane); state != "unposted" || v != 1 {
+		t.Errorf("a sheet nobody posted: %s v%d", state, v)
+	}
+	if err := recordPosted(filepath.Join(dir, "proof.json"), 1, "c-1"); err != nil {
+		t.Fatal(err)
+	}
+	if state, _, _ := laneSheetState(lane); state != "posted" {
+		t.Errorf("posted: %s", state)
+	}
+
+	_ = updateState(func(s *State) { s.Lanes[lane.key()].Proof = nil })
+	lane, _ = findLane("one")
+	_ = os.Remove(filepath.Join(dir, "proof.json"))
+	if state, _, _ := laneSheetState(lane); state != "none" {
+		t.Errorf("no proof, no sheet owed: %s", state)
+	}
+}
+
+func TestFindSheetSaysWhenThereIsNone(t *testing.T) {
+	t.Setenv("KITT_HOME", t.TempDir())
+	if _, err := findSheet(filepath.Join(t.TempDir(), "proof.json"), ""); err == nil {
+		t.Fatal("no file, no sheet")
+	}
+	_, err := findSheet("ENG-404", "")
+	if _, ok := err.(noSheetError); !ok {
+		t.Errorf("a missing sheet is a noSheetError: %T %v", err, err)
+	}
+}

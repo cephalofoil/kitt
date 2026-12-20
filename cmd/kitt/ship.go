@@ -117,10 +117,9 @@ func shipLane(out io.Writer, lane Lane, opts map[string]string) error {
 		}
 	}
 	if st.Proof != nil && st.Proof.Status != "running" {
-		if place, err := findSheet("", ""); err == nil {
-			if state, v := sheetPostState(place.Spec); state == "unposted" || state == "changed" {
-				reasons = append(reasons, fmt.Sprintf("proof sheet v%d is not on the issue (kitt proof sheet post)", v))
-			}
+		state, v, _ := laneSheetState(lane)
+		if gap := sheetGapText(state, v, lane.Name); gap != "" {
+			reasons = append(reasons, gap)
 		}
 	}
 	forced := ""

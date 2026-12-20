@@ -61,8 +61,8 @@ const usage = `kitt — lanes for parallel work
   kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
                                  up and this lane's; --changed runs the checks of the apps the lane touched; exit 1 when a line fails
   kitt prove <journey> [lane] [--keep-db] [--hosted]  one proof end to end: proof begin, the [[journey]]'s command,
-                                 its screenshots and a final screen added, proof end (pass when it exits 0), posted on the
-                                 lane's ticket through the tracker
+                                 its screenshots and a final screen added, proof end (pass when it exits 0); posts nothing:
+                                 the shots feed the proof sheet, which the plugin hook posts
   kitt ship [lane] [--force] [--dry-run]  kitt check, then one push and one draft pull request (body from [ship]); refuses on a
                                  red check or a stale or failed proof unless --force, which the body names
   kitt ship --ready [lane]       mark the lane's pull request ready: a person's step, agents never pass it

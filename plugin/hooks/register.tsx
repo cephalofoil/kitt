@@ -712,7 +712,9 @@ export const register: Register = (on, options) => {
 
   // A change leaves the machine only with its proof sheet on the ticket. The hook posts it (one comment, edited on each version),
   // so it never depends on the agent remembering; only a sheet that is missing or fails to post holds the push.
-  const GOES_OUT = /\bgit\s+push\b|\bgh\s+pr\s+create\b|\bkitt\s+ship\b/
+  // At the start of a command (after ; & | ( or a line break, env assignments allowed), so a mention in a message or an echo does not count.
+  const GOES_OUT =
+    /(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*(?:git(?:\s+(?:-[Cc]|--git-dir|--work-tree)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+push|gh\s+pr\s+create|kitt\s+ship)\b/
 
   async function sheetGate($: EngineInterface): Promise<string | null> {
     const steps = stepsFor($)
@@ -720,7 +722,7 @@ export const register: Register = (on, options) => {
 
     if (gap === null) return null
 
-    if (/has a proof but no sheet/.test(gap)) return `Held: ${gap}.`
+    if (/^proof sheet missing/.test(gap) || !/^proof sheet v\d+ /.test(gap)) return `Held: ${gap}.`
 
     const posted = await steps.postSheet()
 

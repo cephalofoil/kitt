@@ -80,7 +80,7 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `u` / `d` | start / stop the lane's dev servers |
 | `c` | run the repo's checks for the apps the lane touched |
 | `l` / `L` | open the lane's issue or ticket / its pull request, where the repo's [tracker](#trackers) is |
-| `p` | open the lane's proof: the newest proof sheet of its ticket, else the last run's page |
+| `p` | open the lane's proof: the newest proof sheet of its ticket, as a page |
 | `n` | new lane: an issue number or a name, then a dialog for how it opens: a blank Claude, a blank Claude with the dev servers, or Claude prompted (with the issue, or what you type) with the dev servers |
 | `b` | the backlog: the repo's open issues, the one under the cursor to read beside them (`space` reads on, `/` filters by words, a label or a number, `tab` goes to the next repo). `enter` on one makes its lane, after the same dialog: a blank Claude, or Claude put on the issue through to a pull request. An issue that has a lane already is gone into |
 | `a` | adopt a worktree kitt did not create (Claude's, herdr's, a hand-made one) |
@@ -520,7 +520,7 @@ Before the first destructive reset in a repo, kitt dumps the data (no schema) to
 kitt proof begin             # takes the emulator (and the stack, in single mode), loads the lane's app, prints the repo's guide
 kitt proof shot "one section, no header"
 kitt proof end --pass        # or --fail --note "..."
-kitt proof open              # the ticket's newest proof sheet, else the run's page: verdict, note, shots in order (--run: always the page)
+kitt proof open              # the ticket's newest proof sheet, as a page
 ```
 
 Proofs are kept under kitt's own folder (`%APPDATA%\kitt\proofs`), outside the repo. A proof goes stale when the lane gets a new commit.
@@ -587,7 +587,7 @@ Two keys go to Claude from the start, because that is what they are for: handing
 | Shown | Key | What happens |
 |---|---|---|
 | the open PR: status, issue, one chip per check, the failing step and log lines | `1` `2` `3` `x` | retry failed jobs · hand the log to Claude · open it where the repo's tracker is, GitHub or Linear · hide |
-| the kitt lane's ticket and proof, whenever there is a proof or a proof sheet | `v` `t` | opens the proof (the newest sheet, else the last run's page) · opens the ticket |
+| the kitt lane's ticket and proof, whenever there is a proof or a proof sheet | `v` `t` | opens the proof (the newest sheet, as a page) · opens the ticket |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |
 | commits not pushed, PR open | `p` | pushes (done by the mod; Claude is told); a refused push goes to Claude, who reads what the remote holds |

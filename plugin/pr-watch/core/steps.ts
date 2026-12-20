@@ -416,8 +416,8 @@ export function createSteps(run: Run, host: Host, state = createState()) {
   }
 
   /**
-   * Why the lane's proof sheet is not on its ticket, null when it is, when there is none to post, or when this kitt cannot say
-   * (an older one answers with an error that is not about a sheet, and must not hold a push).
+   * Why the lane's proof sheet is not on its ticket; null when it is, when none is owed, or when there is no kitt to ask or one too
+   * old to know the check (it reads `status` as a sheet's name). Any other failure holds: the gate fails closed.
    */
   async function sheetGap(): Promise<string | null> {
     const ran = await run(['kitt', 'proof', 'sheet', 'status', '--check'], 30_000)
@@ -426,7 +426,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
 
     const said = line(ran)
 
-    return /^proof sheet v\d+ |has a proof but no sheet/.test(said) ? said : null
+    return /^no sheet for status\b|unknown/.test(said) ? null : said
   }
 
   /** Puts the sheet on the ticket (one comment, edited on each version); kitt says whether it landed. */
