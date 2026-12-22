@@ -36,9 +36,9 @@ Everything kitt does with a host goes through one adapter (`herdr_app.go`, `herd
 
 `kitt.toml` in the repo is the configuration: versioned, reviewed, written by `kitt init` or by an agent. A UI may show it, check it (`kitt doctor`, `kitt config test`) and change it, but only through kitt (`kitt config set`), which edits the file as text (its comments and order stay), refuses when the file changed since the UI read it, and keeps a `.bak`. The file stays the one place: a UI keeps no settings of its own beyond how it looks.
 
-## 7. A lane ends in proof
+## 7. A lane ends with a person who can decide
 
-An agent's work is done when the change is checked, seen working in the app on the emulator or the phone, recorded as a proof, and handed over as a pull request that says what the proof shows. kitt enforces each step as a gate (`kitt ship` refuses without its checks); people take the last step (`--ready`, the merge).
+An agent builds freely; the merge is where kitt is strict. Its work is done when the change is checked and handed over: a pull request, and a test card on the ticket that says what is new, how to try it and what nobody has checked. Evidence is there to help that decision, so it fits the change: tests for logic, a picture where there is something to see, the person's own phone for how it feels. A full proof sheet is made when a person asks for one. People take the last step (`--ready`, the merge).
 
 ## 8. Fix the gap, don't skip it
 

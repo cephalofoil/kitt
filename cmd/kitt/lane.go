@@ -696,13 +696,16 @@ func isTicket(arg string, fromTracker bool) bool {
 	return fromTracker || key == strings.ToUpper(key)
 }
 
-const issuePrompt = "Implement issue #{issue}: {title}. Read it first with `gh issue view {issue} --comments`. " +
-	"This checkout is a kitt lane: `kitt env` prints its ports. The goal is a pull request that is ready to be merged, " +
-	"with the change seen working in the app. Build it, run `kitt check` and fix what fails, commit. " +
-	"Then prove it in the running app: `kitt proof begin`, `kitt proof shot <label>` for each state worth showing, " +
-	"`kitt proof end --pass` (or `--fail --note` and back to work). A change no app shows needs no proof: say so. " +
-	"After the proof, push and open the pull request with `gh pr create`: its body closes the issue (`Closes #{issue}`) " +
-	"and says what the proof shows. Do not merge it. Where the issue leaves open what to build, ask before building on a guess."
+// laneGoal is where every lane's agent ends, whatever the tracker.
+const laneGoal = "This checkout is a kitt lane: `kitt env` prints its ports. The goal is a pull request a person can test and merge. " +
+	"Build it, run `kitt check` and fix what fails, commit, push and open the pull request with `gh pr create`; %s. " +
+	"Fix what its checks and reviews find. Then hand it over with a test card on the ticket: `kitt card init` says what belongs on it, " +
+	"`kitt card post` puts it there, and after every later change you post it again. Record no proof and draw no proof sheet unless you are asked to. " +
+	"Do not merge the pull request. Where the issue leaves a detail open, decide it and name the decision on the card; " +
+	"ask only when you cannot go on without an answer."
+
+var issuePrompt = "Implement issue #{issue}: {title}. Read it first with `gh issue view {issue} --comments`. " +
+	fmt.Sprintf(laneGoal, "its body closes the issue (`Closes #{issue}`)")
 
 // startAgent puts an agent to work in a lane: it starts one in the lane's shell
 // pane unless one is already there, then hands it the prompt, or for an issue
@@ -805,12 +808,7 @@ func fillPrompt(template, id, title, url, description string) string {
 	return strings.NewReplacer("{issue}", id, "{ticket}", id, "{title}", title, "{url}", url, "{description}", description).Replace(template)
 }
 
-const ticketPromptTail = "This checkout is a kitt lane: `kitt env` prints its ports. The goal is a pull request that is ready to be merged, " +
-	"with the change seen working in the app. Build it, run `kitt check` and fix what fails, commit. " +
-	"Then prove it in the running app: `kitt proof begin`, `kitt proof shot <label>` for each state worth showing, " +
-	"`kitt proof end --pass` (or `--fail --note` and back to work). A change no app shows needs no proof: say so. " +
-	"After the proof, push and open the pull request with `gh pr create`: its body names the issue ({ticket}) " +
-	"and says what the proof shows. Do not merge it. Where the issue leaves open what to build, ask before building on a guess."
+var ticketPromptTail = fmt.Sprintf(laneGoal, "its body names the issue ({ticket})")
 
 // ticketPrompt is the brief an agent gets for a tracker's issue: [agent] prompt
 // as a template, else its title, URL and description.

@@ -337,7 +337,10 @@ func TestShipOpensOneDraftPRAfterOnePush(t *testing.T) {
 	if !strings.Contains(create, "--draft") || f.base != "main" || f.title != "feat: the last commit" {
 		t.Fatalf("%s base %q title %q", create, f.base, f.title)
 	}
-	for _, want := range []string{"Closes ENG-1", "✓ web      bun test", "no proof"} {
+	if strings.Contains(f.body, "Proof") {
+		t.Errorf("a lane without a proof says nothing of one:\n%s", f.body)
+	}
+	for _, want := range []string{"Closes ENG-1", "✓ web      bun test"} {
 		if !strings.Contains(f.body, want) {
 			t.Errorf("the body lacks %q:\n%s", want, f.body)
 		}

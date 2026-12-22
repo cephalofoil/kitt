@@ -263,7 +263,8 @@ func openPullRequest(repo RepoRef, number string, github bool) (string, error) {
 
 // --- the proof -----------------------------------------------------------------------
 
-// drawnSheet is a proof sheet as kitt drew it: the PNG of one version.
+// drawnSheet is a proof sheet as kitt drew it: one version, its page when there
+// is one, else its PNG.
 type drawnSheet struct {
 	Path    string
 	Version int
@@ -275,7 +276,7 @@ func (s *drawnSheet) olderThan(p *ProofState) bool {
 	return s != nil && p != nil && p.Started.After(s.At)
 }
 
-var drawnName = regexp.MustCompile(`^(.+)-v(\d+)\.png$`)
+var drawnName = regexp.MustCompile(`^(.+)-v(\d+)\.(png|html)$`)
 
 // laneSheet is the newest drawn proof sheet of the lane's ticket, nil without
 // one. A sheet's folder outlives the run it shows, so a lane may have a sheet
@@ -293,13 +294,14 @@ func laneSheet(lane Lane, team string) *drawnSheet {
 	}
 	var newest *drawnSheet
 	for _, e := range entries {
-		// <issue>-v<n>.png; a grid render (<issue>-v<n>.grid.png) is for placing marks.
+		// <issue>-v<n>.png or .html; a grid render (<issue>-v<n>.grid.png) is for placing marks.
 		m := drawnName.FindStringSubmatch(e.Name())
 		if m == nil || m[1] != name {
 			continue
 		}
 		n, _ := strconv.Atoi(m[2])
-		if newest != nil && n < newest.Version {
+		// The page comes before its PNG in the folder, and is the one to look through.
+		if newest != nil && (n < newest.Version || n == newest.Version && m[3] == "png") {
 			continue
 		}
 		if info, err := e.Info(); err == nil {

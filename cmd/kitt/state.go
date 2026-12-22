@@ -89,6 +89,8 @@ type LaneState struct {
 	PhonePane string       `json:"phone_pane,omitempty"`
 	Checks    *CheckResult `json:"checks,omitempty"`
 	Proof     *ProofState  `json:"proof,omitempty"`
+	// Card is the lane's test card on its ticket (kitt card).
+	Card *CardState `json:"card,omitempty"`
 	// Dev is how each app's dev server was last started, by app name.
 	Dev map[string]DevStart `json:"dev,omitempty"`
 	// Hosted is set while the lane's apps were started with --hosted against a hosted database.

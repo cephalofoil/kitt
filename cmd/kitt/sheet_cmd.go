@@ -18,6 +18,8 @@ const sheetUsage = `usage:
                                                       copied in, proof.json started (or moved to the next version)
   kitt proof sheet [render] <spec|folder|issue>      draw the sheet to <issue>-v<n>.png next to proof.json
         [--out file.png] [--grid]                     --grid: a coordinate grid over every shot, for placing marks
+  kitt proof sheet html [spec|folder|issue]           the sheet as one HTML file with its shots in it, to look through or publish
+        [--out file.html]
   kitt proof sheet marks <before.png> <after.png>     boxes around what differs between two shots, as marks to paste
         [--all] [--out preview.png] [--json]          --all: the status bar too
   kitt proof sheet grid <shot.png> [--out file.png]   one shot with its coordinate grid
@@ -42,6 +44,8 @@ func cmdProofSheet(args []string) error {
 		return sheetPost(stdout{}, args[1:])
 	case "prune":
 		return sheetPrune(stdout{}, args[1:])
+	case "html":
+		return sheetPageCmd(stdout{}, args[1:])
 	case "render":
 		return sheetRender(stdout{}, args[1:])
 	case "help", "--help", "-h":
@@ -592,7 +596,7 @@ func sheetPost(out io.Writer, args []string) error {
 		return nil
 	}
 	for _, c := range list {
-		if c.ID != id && c.Mine && isProofComment(c.Body) {
+		if c.ID != id && c.Mine && isProofComment(c.Body) && cardBranch(c.Body) == "" {
 			if err := ed.deleteComment(c.ID); err != nil {
 				fmt.Fprintf(out, "warning: an older proof comment stays: %s\n", firstLine(err.Error()))
 			} else {

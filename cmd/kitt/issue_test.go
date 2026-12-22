@@ -81,7 +81,7 @@ func TestReadIssue(t *testing.T) {
 	text := out.String()
 	last := -1
 	for _, want := range []string{"ENG-5  Empty state\n", "state   In Review\n", "labels  web\n", "url     https://linear.app/x/issue/ENG-5\n",
-		"Show a hint.", "- [ ] hint", "comment 1 of 2 · ana", "Also on the phone.", "comment 2 of 2 · tom", "a proof kitt posted", "The hint shows."} {
+		"Show a hint.", "- [ ] hint", "comment 1 of 2 · ana", "Also on the phone.", "comment 2 of 2 · tom", "a test card or proof kitt posted", "The hint shows."} {
 		at := strings.Index(text, want)
 		if at <= last {
 			t.Errorf("%q is missing or out of order in:\n%s", want, text)
@@ -124,7 +124,7 @@ func TestIssueFromLinear(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := -1
-	for _, want := range []string{"ENG-123  Fix login", "In Review", "https://linear.app/x/issue/ENG-123", "On slow networks.", "ana", "Only on 3G.", "a proof kitt posted", "Login works."} {
+	for _, want := range []string{"ENG-123  Fix login", "In Review", "https://linear.app/x/issue/ENG-123", "On slow networks.", "ana", "Only on 3G.", "a test card or proof kitt posted", "Login works."} {
 		at := strings.Index(text, want)
 		if at <= last {
 			t.Errorf("%q is missing or out of order in:\n%s", want, text)

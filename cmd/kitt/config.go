@@ -68,7 +68,8 @@ type RepoConfig struct {
 	TestErr, ShipErr error `toml:"-"`
 	// JourneyErr is what is wrong with [[journey]].
 	JourneyErr error `toml:"-"`
-	// SheetErr is what is wrong with [proof.sheet].
+	// ProofErr is what is wrong with [proof] mode, SheetErr with [proof.sheet].
+	ProofErr error `toml:"-"`
 	SheetErr error `toml:"-"`
 	// shotsDir is what {shots} stands for while a journey runs.
 	shotsDir string
@@ -122,6 +123,10 @@ func (d DeviceCfg) port() int {
 }
 
 type ProofCfg struct {
+	// Mode is what the repo wants of pictures on a lane's test card: "off" none,
+	// "suggest" (the default) the agent names one and the person decides,
+	// "required" one for every change that can be seen.
+	Mode   string `toml:"mode"`
 	Guide  string `toml:"guide"`
 	WaitMs int    `toml:"wait_ms"`
 	// Prune: kitt rm and kitt rm --merged also remove the proofs of finished issues.
@@ -220,6 +225,7 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
 			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
+			cfg.ProofErr = checkProofMode(cfg.Proof.Mode)
 			cfg.SheetErr = checkSheet(cfg.Proof.Sheet, meta)
 			break
 		}
