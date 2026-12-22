@@ -11,21 +11,41 @@ import (
 	"time"
 )
 
-// The ticket of a pull request, as Linear has it: Linear links the two itself
-// (by the branch, by "Fixes ENG-12", or by hand) and keeps the link on the
-// ticket. kitt asks for that link and never searches a pull request's text: a
-// ticket it only mentions is not its ticket.
+// The ticket of a pull request, as the repo's tracker has it. Linear links the
+// two itself (by the branch, by "Fixes ENG-12", or by hand) and keeps the link
+// on the ticket; GitHub knows the issues a pull request closes. kitt asks for
+// that link and never searches a pull request's text: a ticket it only mentions
+// is not its ticket.
 
-// linkedTicket is a ticket Linear answered with. Without an ID it is Linear's
-// answer that there is none; no answer at all is a nil *linkedTicket.
+// linkedTicket is a ticket the tracker (On: linear, github) answered with.
+// Without an ID it is the answer that there is none; no answer at all is a nil
+// *linkedTicket.
 type linkedTicket struct {
 	ID    string
+	On    string
 	Title string
 	URL   string
 	State ticketState
 }
 
-// known says whether there is a ticket: Linear answered, and with one.
+// issueRef is an issue a pull request closes, as GitHub names it.
+type issueRef struct {
+	Number int    `json:"number"`
+	URL    string `json:"url"`
+}
+
+// closedIssue is the first issue of its own repo the pull request closes, nil without one.
+func closedIssue(pr *PR) *issueRef {
+	home, _, _ := strings.Cut(pr.URL, "/pull/")
+	for i, c := range pr.Closes {
+		if c.Number > 0 && (home == "" || strings.HasPrefix(strings.ToLower(c.URL), strings.ToLower(home)+"/issues/")) {
+			return &pr.Closes[i]
+		}
+	}
+	return nil
+}
+
+// known says whether there is a ticket: the tracker answered, and with one.
 func (t *linkedTicket) known() bool { return t != nil && t.ID != "" }
 
 const (
@@ -49,7 +69,7 @@ type linkedNode struct {
 }
 
 func (n linkedNode) ticket() linkedTicket {
-	return linkedTicket{ID: n.Identifier, Title: n.Title, URL: n.URL, State: linearState(n.State.Name, n.State.Type)}
+	return linkedTicket{ID: n.Identifier, On: "linear", Title: n.Title, URL: n.URL, State: linearState(n.State.Name, n.State.Type)}
 }
 
 type linkedAnswer struct {
@@ -188,15 +208,37 @@ type linkWant struct {
 	to         **linkedTicket
 }
 
-// fillLinked asks Linear for the tickets of the rows of Linear repos: the one
-// linked to the pull request, else the one the branch names. teams are the
-// repos' Linear teams, "" for a repo on GitHub. A row Linear did not answer
-// for keeps nil.
-func fillLinked(teams map[string]string, lanes []*LaneView, prs []prRow, mine []minePR) {
+// linkRepo is what fillLinked needs of a repo: its Linear team, "" when its
+// tickets are on GitHub, and its checkout.
+type linkRepo struct{ team, path string }
+
+// fillLinked asks each repo's tracker for the tickets of its rows. In a Linear
+// repo it is the one linked to the pull request, else the one the branch names;
+// in a GitHub repo the issue the pull request closes. A row the tracker did not
+// answer for keeps nil.
+func fillLinked(repos map[string]linkRepo, lanes []*LaneView, prs []prRow, mine []minePR) {
 	var wants []linkWant
-	add := func(repo string, pr *PR, branch string, to **linkedTicket) {
-		team := teams[repo]
+	type closing struct {
+		issue *issueRef
+		row   LaneView
+		to    **linkedTicket
+	}
+	onGitHub := map[string][]closing{}
+	add := func(repo string, pr *PR, branch string, row LaneView, to **linkedTicket) {
+		in, ok := repos[repo]
+		if !ok {
+			return
+		}
+		team := in.team
 		if team == "" {
+			if pr == nil {
+				return
+			}
+			if c := closedIssue(pr); c != nil {
+				onGitHub[repo] = append(onGitHub[repo], closing{c, row, to})
+			} else {
+				*to = &linkedTicket{}
+			}
 			return
 		}
 		w := linkWant{named: ticketInBranch(branch, team), to: to}
@@ -214,14 +256,30 @@ func fillLinked(teams map[string]string, lanes []*LaneView, prs []prRow, mine []
 			if l.State != nil {
 				branch = cmp.Or(branch, l.State.Branch)
 			}
-			add(l.Repo, l.PR, branch, &l.Linked)
+			add(l.Repo, l.PR, branch, *l, &l.Linked)
 		}
 	}
 	for i := range prs {
-		add(prs[i].Repo, prs[i].PR, prs[i].PR.Branch, &prs[i].Linked)
+		add(prs[i].Repo, prs[i].PR, prs[i].PR.Branch, LaneView{PR: prs[i].PR}, &prs[i].Linked)
 	}
 	for i := range mine {
-		add(mine[i].Repo, mine[i].PR, mine[i].PR.Branch, &mine[i].Linked)
+		add(mine[i].Repo, mine[i].PR, mine[i].PR.Branch, LaneView{PR: mine[i].PR}, &mine[i].Linked)
+	}
+
+	for repo, list := range onGitHub {
+		var numbers []int
+		for _, c := range list {
+			numbers = append(numbers, c.issue.Number)
+		}
+		slices.Sort(numbers)
+		states := githubIssueStates(repos[repo].path, slices.Compact(numbers), linkedMaxAge)
+		for _, c := range list {
+			t := linkedTicket{ID: fmt.Sprintf("#%d", c.issue.Number), On: "github", URL: c.issue.URL}
+			if is, ok := states[c.issue.Number]; ok {
+				t.Title, t.State = is.Title, githubTicketState(is, c.row)
+			}
+			*c.to = &t
+		}
 	}
 
 	var urls, names []string
@@ -248,11 +306,9 @@ func fillLinked(teams map[string]string, lanes []*LaneView, prs []prRow, mine []
 	}
 }
 
-// linearTeams are the repos' Linear teams, for fillLinked.
-func linearTeams(repos []RepoRef) map[string]string {
-	teams := map[string]string{}
-	for _, r := range repos {
-		teams[r.Name] = loadRepoConfig(r.Path, "").Tracker.linearTeam()
-	}
-	return teams
+// forgetLinked drops what was kept: a refresh a person asked for reads anew.
+func forgetLinked() {
+	linkedMu.Lock()
+	linkedCache = map[string]linkedAnswer{}
+	linkedMu.Unlock()
 }

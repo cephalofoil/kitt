@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"os"
@@ -31,7 +32,7 @@ var (
 type prRow struct {
 	Repo string
 	PR   *PR
-	// Linked is its ticket in Linear, as on LaneView.
+	// Linked is its ticket, as on LaneView.
 	Linked *linkedTicket
 }
 
@@ -75,6 +76,8 @@ type dash struct {
 	// whether any repo has a phone app, which is when the phone is shown at all.
 	device   *DeviceState
 	phoneApp bool
+	// tickets are the lanes' ticket states in their tracker, by lane.
+	tickets map[string]ticketState
 }
 
 type (
@@ -84,6 +87,7 @@ type (
 		prs      []prRow
 		device   *DeviceState
 		phoneApp bool
+		tickets  map[string]ticketState
 	}
 	doneMsg string
 	// phoneMsg is a lane sent to the phone: the link the phone opens, whether it is
@@ -139,16 +143,39 @@ func load() tea.Msg {
 			}
 		}
 	}
+	repos := loadGlobal().Repos
+	links, shown, trackers := map[string]linkRepo{}, map[string]bool{}, map[string]string{}
+	for _, repo := range repos {
+		tracker := loadRepoConfig(repo.Path, "").Tracker
+		links[repo.Name] = linkRepo{tracker.linearTeam(), repo.Path}
+		shown[repo.Name], trackers[repo.Name] = tracker.showStatus(), cmp.Or(tracker.Kind, "github")
+	}
 	of := make([]*LaneView, len(lanes))
 	for i := range lanes {
 		of[i] = &lanes[i]
 	}
-	fillLinked(linearTeams(loadGlobal().Repos), of, prs, nil)
+	fillLinked(links, of, prs, nil)
+	items := make([]laneIn, len(lanes))
+	for i, lane := range lanes {
+		items[i].View = lane
+	}
+	fillTicketStates(items, repos, shown, trackers)
+	tickets := map[string]ticketState{}
+	for _, item := range items {
+		if item.Ticket != nil {
+			tickets[item.View.key()] = *item.Ticket
+		}
+	}
+	for i := range prs {
+		if !shown[prs[i].Repo] && prs[i].Linked.known() {
+			prs[i].Linked.State = ticketState{}
+		}
+	}
 	phoneApp := false
 	for _, repo := range loadGlobal().Repos {
 		phoneApp = phoneApp || loadRepoConfig(repo.Path, "").expo() != nil
 	}
-	return rowsMsg{lanes: lanes, prs: prs, device: loadState().Device, phoneApp: phoneApp}
+	return rowsMsg{lanes: lanes, prs: prs, device: loadState().Device, phoneApp: phoneApp, tickets: tickets}
 }
 
 func tick() tea.Cmd {
@@ -221,7 +248,7 @@ func (d dash) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case rowsMsg:
 		d.rows, d.prs, d.loaded = msg.lanes, msg.prs, true
-		d.device, d.phoneApp = msg.device, msg.phoneApp
+		d.device, d.phoneApp, d.tickets = msg.device, msg.phoneApp, msg.tickets
 		if count := len(d.visible()) + len(d.prs); d.cursor >= count {
 			d.cursor = max(0, count-1)
 		}
@@ -685,6 +712,31 @@ func laneTitle(row LaneView) string {
 	return title
 }
 
+// ticketWord is a ticket's status in its column, nothing where that has no room.
+func ticketWord(ts ticketState, width int) string {
+	if width == 0 {
+		return ""
+	}
+	text := cut(strings.ToLower(ts.Name), width) + " "
+	switch ts.Kind {
+	case "progress":
+		return yellow.Render(text)
+	case "review":
+		return accent.Render(text)
+	case "done":
+		return green.Render(text)
+	}
+	return dim.Render(text)
+}
+
+// linkedWord is a pull request's ticket status, last on its line.
+func linkedWord(t *linkedTicket) string {
+	if !t.known() || t.State.Name == "" {
+		return ""
+	}
+	return " " + ticketWord(t.State, len([]rune(t.State.Name)))
+}
+
 func cut(s string, width int) string {
 	r := []rune(s)
 	if width <= 0 {
@@ -773,6 +825,12 @@ func (d dash) View() string {
 
 	const nameW, appsW, agentW, gitW, prW, proofW = 26, 14, 10, 10, 13, 12
 	titleW := min(46, max(12, width-(4+nameW+appsW+agentW+gitW+prW+proofW+8+7)))
+	// The ticket's status takes its room from the title, when there is enough.
+	stateW := 0
+	if titleW >= 34 {
+		stateW = 12
+		titleW -= stateW + 1
+	}
 
 	repo := ""
 	for i, row := range rows {
@@ -795,7 +853,7 @@ func (d dash) View() string {
 			continue
 		}
 
-		b.WriteString(pointer + agentDot(row.Agent) + " " + name + " " + dim.Render(cut(laneTitle(row), titleW)) + " " + cyan.Render(cut(strings.Join(row.Touched, "·"), appsW)) + " " +
+		b.WriteString(pointer + agentDot(row.Agent) + " " + name + " " + dim.Render(cut(laneTitle(row), titleW)) + " " + ticketWord(d.tickets[row.key()], stateW) + cyan.Render(cut(strings.Join(row.Touched, "·"), appsW)) + " " +
 			agentCell(row.Agent, agentW) + gitCell(row, gitW) + prCell(row, prW) + proofCell(row, proofW) + marks(row) + "\n")
 	}
 	if hidden > 0 && !d.showAll {
@@ -822,7 +880,7 @@ func (d dash) View() string {
 				title = pr.Linked.ID + " " + title
 			}
 			b.WriteString(pointer + dim.Render("◦ ") + label + cut(title, min(70, max(20, width-60))) + " " +
-				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + draft + "\n")
+				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + draft + linkedWord(pr.Linked) + "\n")
 		}
 	}
 

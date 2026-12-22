@@ -22,6 +22,8 @@ type ticketState struct {
 type issueState struct {
 	State  string // OPEN | CLOSED
 	Reason string // COMPLETED | NOT_PLANNED | REOPENED
+	Title  string
+	URL    string
 }
 
 var (
@@ -42,29 +44,31 @@ func githubIssueStates(repoPath string, numbers []int, maxAge time.Duration) map
 		return nil
 	}
 	key := fmt.Sprint(numbers)
+	// Lanes and pull requests ask for different issues of a repo: each list is kept.
+	slot := "gh:" + repoPath + key
 	ticketMu.Lock()
 	defer ticketMu.Unlock()
-	if c, ok := ticketCache["gh:"+repoPath]; ok && c.key == key && time.Since(c.at) < maxAge {
+	if c, ok := ticketCache[slot]; ok && c.key == key && time.Since(c.at) < maxAge {
 		return c.gh
 	}
 	owner, name, _ := strings.Cut(slug, "/")
 	var q strings.Builder
 	fmt.Fprintf(&q, "query { repository(owner: %q, name: %q) {", owner, name)
 	for _, n := range numbers {
-		fmt.Fprintf(&q, " i%d: issue(number: %d) { state stateReason }", n, n)
+		fmt.Fprintf(&q, " i%d: issue(number: %d) { state stateReason title url }", n, n)
 	}
 	q.WriteString(" } }")
 	out, err := runTimeout("", 20*time.Second, "gh", "api", "graphql", "-f", "query="+q.String())
 	got := parseIssueStates([]byte(out))
 	if err != nil || got == nil {
-		if c, ok := ticketCache["gh:"+repoPath]; ok {
+		if c, ok := ticketCache[slot]; ok {
 			return c.gh
 		}
 		return nil
 	}
-	c := ticketCache["gh:"+repoPath]
+	c := ticketCache[slot]
 	c.at, c.key, c.gh = time.Now(), key, got
-	ticketCache["gh:"+repoPath] = c
+	ticketCache[slot] = c
 	return got
 }
 
@@ -74,6 +78,8 @@ func parseIssueStates(data []byte) map[int]issueState {
 			Repository map[string]*struct {
 				State  string `json:"state"`
 				Reason string `json:"stateReason"`
+				Title  string `json:"title"`
+				URL    string `json:"url"`
 			} `json:"repository"`
 		} `json:"data"`
 	}
@@ -84,7 +90,7 @@ func parseIssueStates(data []byte) map[int]issueState {
 	for alias, is := range res.Data.Repository {
 		var n int
 		if _, err := fmt.Sscanf(alias, "i%d", &n); err == nil && is != nil {
-			out[n] = issueState{State: is.State, Reason: is.Reason}
+			out[n] = issueState{State: is.State, Reason: is.Reason, Title: is.Title, URL: is.URL}
 		}
 	}
 	return out
@@ -221,7 +227,7 @@ func fillTicketStates(lanes []laneIn, repos []RepoRef, shown map[string]bool, tr
 		}
 		st := ownState(v.State)
 		if st == nil {
-			// Not made from a ticket: the state came with the one Linear links to it.
+			// Not made from a ticket: the state came with the one its tracker links to it.
 			if v.Linked.known() {
 				lanes[i].Ticket = &v.Linked.State
 			}

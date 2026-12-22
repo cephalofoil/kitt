@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { duration, headline, overall } from '../pr-watch/core/parse'
 import type { Overall } from '../pr-watch/core/parse'
-import { type Answer, createState, createSteps, MOST, openLabel, tail, why } from '../pr-watch/core/steps'
+import { type Answer, createState, createSteps, frontOf, MOST, openLabel, tail, ticketLabel, why } from '../pr-watch/core/steps'
 import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../pr-watch/types'
 
 const PANE = 'pr-watch'
@@ -293,7 +293,31 @@ function proofWords(proof: NonNullable<PrWatchLane['proof']>): { text: string; c
   return { text: 'proof sheet' }
 }
 
-/** The lane's own line, in the band and in the pane: its ticket and its proof, each with the key that opens it. */
+/** The head line: the ticket first, what the lane has to show, and the PR last. */
+function headLine({ Box, Text }: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
+  const front = frontOf(lane, pr)
+  const now = pr === null ? null : overall(pr)
+  const words = lane === null || lane.proof === null ? null : proofWords(lane.proof)
+  const color = { progress: 'yellow', review: 'cyan', done: 'green' }[front.kind]
+
+  return (
+    <Box columnGap={1}>
+      <Box flexGrow={1} flexShrink={1}>
+        <Text bold={!front.isMissing} dimColor={front.isMissing} wrap="truncate-end">{front.text}</Text>
+      </Box>
+      {front.state !== '' && <Text color={color} dimColor={color === undefined}>{front.state}</Text>}
+      {words !== null && <Text color={words.color}>{words.text}</Text>}
+      {pr !== null && now !== null && (
+        <Text bold color={HEAD[now].color}>
+          {HEAD[now].mark} PR #{pr.number}
+        </Text>
+      )}
+      {now !== null && <Text color={HEAD[now].color}>{HEAD[now].word}</Text>}
+    </Box>
+  )
+}
+
+/** The lane's own line in the pane: its ticket and its proof, each with the key that opens it. */
 function laneLine($: EngineInterface, { Box, Button, Text }: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane) {
   const { ticket, proof } = lane
   const words = proof === null ? null : proofWords(proof)
@@ -301,7 +325,8 @@ function laneLine($: EngineInterface, { Box, Button, Text }: ReturnType<EngineIn
 
   return (
     <Box columnGap={1} flexWrap="wrap">
-      {ticket !== null && <Text bold>◆ {ticket.id}</Text>}
+      {ticket !== null && <Text bold>◆ {ticket.id}{ticket.title ? ` ${ticket.title}` : ''}</Text>}
+      {ticket !== null && Boolean(ticket.state) && <Text dimColor>· {ticket.state}</Text>}
       {ticket !== null && words !== null && <Text dimColor>·</Text>}
       {words !== null && <Text bold={words.color !== undefined} color={words.color}>{words.text}</Text>}
       {sheet !== '' && <Text dimColor>· {sheet}</Text>}
@@ -315,7 +340,7 @@ function laneLine($: EngineInterface, { Box, Button, Text }: ReturnType<EngineIn
           plain
           dimColor
           hotkey="t"
-          label={ticket.on === 'linear' ? 'Ticket in Linear' : 'Issue on GitHub'}
+          label={ticketLabel(ticket)}
           onPress={() => open($, 'ticket')}
         />
       )}
@@ -757,10 +782,12 @@ export const register: Register = (on, options) => {
     const halt = await read($, halted)
 
     const lane = await read($, laneState)
-    // A proof is something to look at by itself; a ticket alone only joins a band that shows anyway.
-    const hasProof = lane !== null && lane.proof !== null
+    // A lane always says what it is for and where its PR stands; hiding the PR takes its checks away.
+    const hasLane = lane !== null && (lane.ticket !== null || lane.proof !== null)
+    const branchPr = pr !== null && git !== null && pr.branch === git.branch ? pr : null
+    const sheet = lane?.proof?.sheet ?? 0
 
-    if (!hasPr && !isDone && dirty === 0 && !hasPush && !hasRebase && !hasProof && busy === null && halt === null) return next(e)
+    if (!hasPr && !isDone && dirty === 0 && !hasPush && !hasRebase && !hasLane && busy === null && halt === null) return next(e)
 
     const below = await next(e)
 
@@ -788,22 +815,14 @@ export const register: Register = (on, options) => {
             </Box>
           </Box>
         )}
-        {lane !== null && (lane.ticket !== null || lane.proof !== null) && laneLine($, ui, lane)}
+        {(hasPr || hasLane) && headLine(ui, lane, branchPr)}
+        {sheet > 0 && (
+          <Box marginLeft={2}>
+            <Text dimColor>sheet v{sheet}{lane?.proof?.sheet_old ? ', older than the last run' : ''}</Text>
+          </Box>
+        )}
         {hasPr && (
           <Box flexDirection="column">
-            <Box columnGap={1}>
-              <Text bold color={HEAD[now].color}>
-                {HEAD[now].mark} PR #{pr.number}
-              </Text>
-              <Text color={HEAD[now].color}>{HEAD[now].word}</Text>
-              <Text dimColor>·</Text>
-              <Box flexGrow={1} flexShrink={1}>
-                <Text wrap="truncate-end">
-                  {pr.issue === null ? pr.title : `#${pr.issue.number} ${pr.issue.title}`}
-                  {pr.issue !== null && pr.issue.total > 0 ? ` · ${pr.issue.done}/${pr.issue.total} done` : ''}
-                </Text>
-              </Box>
-            </Box>
             <Box columnGap={2} flexWrap="wrap" marginLeft={2}>
               {pr.checks
                 .filter(check => check.state !== 'skipped')
@@ -836,12 +855,20 @@ export const register: Register = (on, options) => {
                 </Box>
               )
             })}
-            <Box columnGap={2} marginLeft={2}>
-              {failed.length > 0 && <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />}
-              {failed.length > 0 && <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />}
-              <Button key="web" plain dimColor hotkey="3" label={openLabel(lane)} onPress={() => browse($, pr)} />
-              <Button key="hide-pr" plain dimColor hotkey="x" label="Hide" onPress={() => update($, hiddenPr, () => keyOf(pr))} />
-            </Box>
+          </Box>
+        )}
+        {(hasPr || hasLane) && (
+          <Box columnGap={2} flexWrap="wrap" marginLeft={2}>
+            {hasPr && failed.length > 0 && <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />}
+            {hasPr && failed.length > 0 && <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />}
+            {lane !== null && lane.ticket !== null && (
+              <Button key="ticket" plain dimColor hotkey="t" label={ticketLabel(lane.ticket)} onPress={() => open($, 'ticket')} />
+            )}
+            {lane !== null && lane.proof !== null && (
+              <Button key="proof" plain dimColor hotkey="v" label={sheet > 0 ? 'Open proof sheet' : 'Open proof'} onPress={() => open($, 'proof')} />
+            )}
+            {branchPr !== null && <Button key="web" plain dimColor hotkey="3" label={openLabel(lane)} onPress={() => browse($, branchPr)} />}
+            {hasPr && <Button key="hide-pr" plain dimColor hotkey="x" label={hasLane ? 'Hide checks' : 'Hide'} onPress={() => update($, hiddenPr, () => keyOf(pr))} />}
           </Box>
         )}
         {git !== null && dirty > 0 && (
@@ -997,7 +1024,7 @@ export const register: Register = (on, options) => {
           <Text bold color={head.color}>{head.word}</Text>
           {pr.isDraft && <Text dimColor> · draft</Text>}
         </Box>
-        {pr.issue !== null && (
+        {pr.issue !== null && (lane === null || lane.tracker === 'github') && (
           <Box>
             <Text dimColor>Issue   </Text>
             <Text wrap="truncate-end">

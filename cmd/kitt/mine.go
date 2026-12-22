@@ -19,7 +19,7 @@ type minePR struct {
 	PR   *PR
 	Why  string
 	Repo string
-	// Linked is its ticket in Linear, as on LaneView.
+	// Linked is its ticket, as on LaneView.
 	Linked *linkedTicket
 }
 
@@ -46,6 +46,7 @@ fragment pr on PullRequest {
   repository { nameWithOwner }
   author { login }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  closingIssuesReferences(first: 5) { nodes { number url } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
 }`
 
@@ -103,6 +104,9 @@ type mineNode struct {
 			} `json:"requestedReviewer"`
 		} `json:"nodes"`
 	} `json:"reviewRequests"`
+	Closes struct {
+		Nodes []issueRef `json:"nodes"`
+	} `json:"closingIssuesReferences"`
 }
 
 // parseMine reads the GraphQL answer: each PR once, as the first list it is
@@ -134,7 +138,7 @@ func parseMine(data []byte) (string, []minePR, error) {
 			}
 			seen[key] = true
 			pr := &PR{Number: n.Number, Title: n.Title, State: "OPEN", Draft: n.Draft, Branch: n.Branch, Author: n.Author.Login,
-				Review: n.Review, Conflicts: n.Merge == "CONFLICTING", Repo: n.RepoInfo.Name, URL: n.URL}
+				Review: n.Review, Conflicts: n.Merge == "CONFLICTING", Repo: n.RepoInfo.Name, URL: n.URL, Closes: n.Closes.Nodes}
 			if len(n.Commits.Nodes) > 0 && n.Commits.Nodes[0].Commit.Rollup != nil {
 				pr.Checks = map[string]string{"SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail", "PENDING": "running", "EXPECTED": "running"}[n.Commits.Nodes[0].Commit.Rollup.State]
 			}

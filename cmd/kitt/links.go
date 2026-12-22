@@ -165,14 +165,14 @@ func ownTicket(st *LaneState) *laneTicket {
 	return nil
 }
 
-// shownTicket is the ticket a lane's row shows: its own, else the one Linear
-// links to its pull request, else the one its branch names.
+// shownTicket is the ticket a lane's row shows: its own, else the one the
+// tracker links to its pull request, else the one its branch names.
 func shownTicket(row LaneView, team string) *laneTicket {
 	if t := ownTicket(row.State); t != nil {
 		return t
 	}
 	if row.Linked.known() {
-		return &laneTicket{ID: row.Linked.ID, On: "linear", URL: row.Linked.URL}
+		return &laneTicket{ID: row.Linked.ID, On: row.Linked.On, URL: row.Linked.URL}
 	}
 	return ticketOf(row.State, row.Branch, team)
 }
@@ -194,15 +194,12 @@ func openTicket(lane Lane) (string, error) {
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	team := cfg.Tracker.linearTeam()
 	row := LaneView{Lane: lane}
-	if team != "" && ownTicket(lane.State) == nil && lane.Branch != "" && lane.Branch != cfg.Base {
-		// Only a pull request's link needs asking: a ticket the branch names is known.
-		if row.PR = prOf(lane.Main, lane.Branch); row.PR != nil {
-			fillLinked(map[string]string{lane.Repo: team}, []*LaneView{&row}, nil, nil)
-		}
+	if ownTicket(lane.State) == nil {
+		row.Linked = laneLinked(lane, cfg)
 	}
 	t := shownTicket(row, team)
 	if t == nil {
-		return "", fail("%s has no ticket", lane.Name)
+		return "", fail("%s has no ticket: kitt ticket <issue> gives it one", lane.Name)
 	}
 	if t.On == "github" {
 		if t.URL != "" {

@@ -140,7 +140,9 @@ An unknown key, an unknown kind or a Linear tracker without `team` is an error t
 
 Linear's links open in its desktop app when the machine has it, else in the browser. Opening a pull request needs no API key; a ticket does only when kitt has not kept its address. A lane made from a pull request has no ticket of its own: in a Linear repo kitt reads it from the branch name (`tom/eng-12-login` is ENG-12), to show, read and open it. Nothing is posted to a ticket found that way.
 
-**A pull request's ticket.** In a Linear repo the dashboard asks Linear which ticket each open pull request is linked to, and shows it (in the herdr app with its status), on lanes and on pull requests without one. The link is Linear's own: by the branch, by `Fixes ENG-12` in the pull request, or made by hand in Linear. A ticket the text only mentions does not count. Of several, the one the pull request closes is shown. A lane made from a ticket keeps that one; a pull request Linear has no ticket for says `no ticket`. It needs the API key, and an answer is kept for two minutes.
+**A pull request's ticket.** The ticket comes first and the pull request last, everywhere: in both dashboards (with the ticket's status), on pull requests without a lane, and in pr-watch. Which ticket it is follows the repo's tracker. In a Linear repo kitt asks Linear which ticket the pull request is linked to: by the branch, by `Fixes ENG-12` in the pull request, or by hand; that needs the API key. In a GitHub repo it is the issue the pull request closes. A ticket the text only mentions does not count, and of several the one the pull request closes is shown. A lane made from a ticket keeps that one; a pull request the tracker has no ticket for says `no ticket`. An answer is kept for two minutes. `kitt status --json` and `kitt issue` in the lane know the same ticket, but kitt posts proofs only to a lane's own.
+
+**`kitt ticket ENG-42`** gives the lane you are in its ticket afterwards (in the herdr app: click `no ticket`). It is then the lane's own, as if the lane was made from it, and in a Linear repo the lane's pull request is linked to it. Merging the pull request leaves the ticket open unless you pass `--closes`. `kitt ticket ENG-42 --pr 565` links a pull request without a lane, and `kitt ticket` alone says which ticket the lane has. On GitHub the link is written in the pull request (`Closes #12`); kitt says so and leaves the text to you.
 
 `kitt-linear` (below) is Linear's own button: it hands the issue to `kitt new` with Linear's branch name and prompt, and needs no token. The tracker is kitt asking Linear itself, from the terminal or the dashboard, and moving the issue as well.
 
@@ -578,7 +580,7 @@ The board draws what `kitt serve` writes to `view.json` and runs what it offers 
 
 ## pr-watch
 
-Shown above the prompt, only when there is something to act on.
+Shown above the prompt when there is something to act on, and always in a lane with a ticket: what it is for, and where its PR stands.
 
 A key runs its fixed steps itself, without a turn, and leaves Claude a note of what it did. While it runs, the band says what it is doing; during `kitt check`, the line the check last wrote. The one thing it needs a model for, a commit message or a PR's title and body, it asks of a fork of the session, which answers with text alone.
 
@@ -588,8 +590,8 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 | Shown | Key | What happens |
 |---|---|---|
-| the open PR: status, issue, one chip per check, the failing step and log lines | `1` `2` `3` `x` | retry failed jobs · hand the log to Claude · open it where the repo's tracker is, GitHub or Linear · hide |
-| the kitt lane's ticket and proof, whenever there is a proof or a proof sheet | `v` `t` | opens the proof (the newest sheet, else the last run's page) · opens the ticket |
+| the head line: the ticket of the repo's tracker first, with its status and the lane's proof, the PR and its status last; always there in a lane with a ticket or a proof | `t` `v` `3` | opens the ticket · opens the proof (the newest sheet, else the last run's page) · opens the PR; ticket and PR where the repo's tracker is, GitHub or Linear |
+| the open PR's checks: one chip each, the failing step and log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide the checks |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |
 | commits not pushed, PR open | `p` | pushes (done by the mod; Claude is told); a refused push goes to Claude, who reads what the remote holds |

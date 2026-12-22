@@ -1739,6 +1739,16 @@
           "chars": 2
         },
         {
+          "id": "ticket",
+          "title": "issue",
+          "chars": 10
+        },
+        {
+          "id": "state",
+          "title": "ticket",
+          "chars": 12
+        },
+        {
           "id": "number",
           "title": "pr",
           "chars": 7
@@ -1791,10 +1801,20 @@
               "state": "open",
               "action": "github"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "your review is asked",
               "tone": "warn",
               "state": "me"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "Bump deps",
@@ -2620,6 +2640,19 @@
                 ]
               },
               {
+                "id": "set-ticket",
+                "key": "",
+                "label": "set the ticket",
+                "detail": "type the ticket this is for",
+                "enabled": true,
+                "ask": "which ticket is it for?",
+                "args": [
+                  "ticket",
+                  "--lane",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
                 "id": "linear-pr",
                 "key": "L",
                 "label": "PR in Linear",
@@ -2804,6 +2837,19 @@
               ]
             },
             {
+              "id": "set-ticket",
+              "key": "",
+              "label": "set the ticket",
+              "detail": "type the ticket this is for",
+              "enabled": true,
+              "ask": "which ticket is it for?",
+              "args": [
+                "ticket",
+                "--lane",
+                "app/eng-14-logout"
+              ]
+            },
+            {
               "id": "linear-pr",
               "key": "L",
               "label": "PR in Linear",
@@ -2867,6 +2913,16 @@
           "chars": 2
         },
         {
+          "id": "ticket",
+          "title": "ticket",
+          "chars": 10
+        },
+        {
+          "id": "state",
+          "title": "ticket",
+          "chars": 12
+        },
+        {
           "id": "ref",
           "title": "pr",
           "chars": 22
@@ -2920,10 +2976,20 @@
               "tone": "dim",
               "state": "author"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "conflicts · rebase it",
               "tone": "bad",
               "state": "me"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "Faster images",
@@ -3066,10 +3132,20 @@
               "tone": "dim",
               "state": "author"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "ready to merge",
               "tone": "good",
               "state": "ready"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "Typo in the README",
@@ -3157,10 +3233,20 @@
               "tone": "accent",
               "state": "review"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "your review is asked",
               "tone": "warn",
               "state": "me"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "A new theme",

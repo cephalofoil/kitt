@@ -32,6 +32,9 @@ const usage = `kitt — lanes for parallel work
   kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
   kitt issue [issue|lane] [--repo r] [--json]  one issue from the repo's tracker, GitHub or Linear: title, state, URL, description
                                  and comments, newest last, kitt's own proof comments marked; no name is this lane's
+  kitt ticket [<issue> [lane]]   the lane's ticket: its own, else the one of its pull request; with an issue the lane is for that one
+        [--closes]                 from now on, and in a Linear repo its pull request is linked to it (--closes: merging it closes it)
+        [--pr n [--repo r]]        the same link for a pull request without a lane
   kitt tracker [login] [--repo r]  the repo's tracker and where its token comes from; login keeps a Linear API key (read without echo, mode 0600)
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator
         [--blank | --agent | --prompt t | --new-agent]  with a blank agent, one on its issue, one told t, or one more
@@ -152,7 +155,7 @@ func main() {
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
-		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
+		"tracker": cmdTracker, "ticket": cmdTicket, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 		"serve": cmdServe, "view": cmdView, "act": cmdAct, "config": cmdConfig, "restore": cmdRestore,
 	}
 	command, ok := commands[args[0]]

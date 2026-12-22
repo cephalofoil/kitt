@@ -775,10 +775,9 @@ export default class Kitt extends View {
       case "ticket":
         // No ticket: the lane's name, cut short by kitt.
         if (cell.state === "lane") return div().id(`tk-${row.id}`).min_w(0).tooltip(`lane ${row.cells.name ? row.cells.name.text : ""}`).child(Mono(cell.text, t.foreground, f, TEXT.mono));
-        // A pull request Linear has no ticket for: said, but quietly.
-        if (cell.state === "none") return Text(cell.text, t.muted, TEXT.small);
-        // No ticket, a pull request: "PR #514", a link to it.
-        return this.linkCell(row, cell, cell.state === "pr" ? "no ticket · " : "", f, p);
+        // A pull request the tracker has no ticket for: said quietly, a click gives it one.
+        if (cell.state === "none") return this.linkEl(row, cell, "", Text(cell.text, t.muted, TEXT.small), p);
+        return this.linkCell(row, cell, "", f, p);
       case "state": {
         // The ticket's status in its tracker, coloured by what it means.
         const c = { progress: p.color("warn"), review: p.color("accent"), done: p.color("good") }[cell.state] || t.muted;
@@ -1025,7 +1024,7 @@ export default class Kitt extends View {
       this.stage = "ask"; this.chosen = a;
       this.newInput("", a.ask, () => {
         const text = (this.typed || "").trim();
-        if (!text) { this.error = "type what the agent is to do"; return; }
+        if (!text) { this.error = a.id === "set-ticket" ? "type a ticket" : "type what the agent is to do"; return; }
         this.send({ kind: "action", row: pr.row, title: this.menu.title, action: a, prompt: text, confirmed: !a.confirm });
       });
       return;

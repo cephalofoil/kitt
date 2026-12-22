@@ -168,6 +168,7 @@ func TestOpenTicketOnGitHubAndWithoutOne(t *testing.T) {
 	if said, err := openTicket(lane); err != nil || said != "opened #412 on GitHub" || len(o.apps) != 0 || len(o.pages) != 1 {
 		t.Errorf("%q %v %+v", said, err, o)
 	}
+	useFakeProgram(t, "gh", fakeProgram{Replies: []fakeReply{{"", `{"number":3,"url":"https://github.com/Acme/App/pull/3","state":"OPEN","closingIssuesReferences":[]}`}}})
 	lane.State = &LaneState{}
 	if _, err := openTicket(lane); err == nil || !strings.Contains(err.Error(), "has no ticket") {
 		t.Errorf("no ticket: %v", err)
@@ -257,7 +258,7 @@ func TestProofOpensTheNewestSheet(t *testing.T) {
 		t.Errorf("an older sheet: %q %v", said, err)
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
-	if s := laneStatusOf(lane, cfg); s.Tracker != "linear" || s.Ticket == nil || s.Ticket.ID != "ENG-12" || s.Proof == nil ||
+	if s := laneStatusOf(lane, cfg, nil); s.Tracker != "linear" || s.Ticket == nil || s.Ticket.ID != "ENG-12" || s.Proof == nil ||
 		s.Proof.Sheet != 10 || !s.Proof.SheetOld || !s.Proof.Stale || s.Proof.Status != "pass" {
 		t.Errorf("status --json: %+v %+v", s, s.Proof)
 	}
@@ -328,16 +329,17 @@ func TestRowLinksFollowTheTracker(t *testing.T) {
 		t.Errorf("the run's page: %+v", a)
 	}
 
-	// A lane with a pull request and no ticket shows the PR in the ticket's place: a link to it.
+	// A lane whose pull request has no ticket says so, and the cell takes one; the PR keeps its own column.
 	in := contractInput()
 	for i := range in.Lanes {
 		if in.Lanes[i].View.Name == "eng-14-logout" {
 			in.Lanes[i].View.Branch, in.Lanes[i].View.PR.Branch = "tom/logout", "tom/logout"
+			in.Lanes[i].View.Linked = &linkedTicket{}
 		}
 	}
 	for _, s := range buildView(in).Sections {
 		for _, r := range s.Rows {
-			if c := r.Cells["ticket"]; r.ID == lin && (c.State != "pr" || c.Action != "linear-pr") {
+			if c := r.Cells["ticket"]; r.ID == lin && (c.Text != "no ticket" || c.Action != "set-ticket" || r.Cells["pr"].Action != "linear-pr") {
 				t.Errorf("no ticket, a PR: %+v", c)
 			}
 		}
