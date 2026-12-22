@@ -5,7 +5,7 @@ import type { TuiPlugin, TuiPluginModule } from '@opencode-ai/plugin/tui'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 
 import { duration, headline, overall } from '../core/parse'
-import { type Answer, createSteps, frontOf, MOST, openLabel, tail, ticketLabel, why } from '../core/steps'
+import { type Answer, createSteps, frontOf, MOST, openLabel, tail, why } from '../core/steps'
 import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../types'
 import { runIn, stream, TOOL } from './host'
 
@@ -597,7 +597,18 @@ const tui: TuiPlugin = async (api, options) => {
     </Row>
   )
 
-  const openTicket = async () => toast(await steps.open('ticket'))
+  const openTicket = async (id: string) => toast(await steps.openTicket(id))
+
+  /** A ticket's number as a link: a click opens it where kitt says the tracker is. */
+  const TicketLink = (props: { id: string }) => {
+    const [isOver, setOver] = createSignal(false)
+
+    return (
+      <box flexShrink={0} onMouseOver={() => setOver(true)} onMouseOut={() => setOver(false)} onMouseUp={() => void openTicket(props.id)}>
+        <text fg={isOver() ? theme().text : theme().primary}><u>{props.id}</u></text>
+      </box>
+    )
+  }
 
   const ticket = () => lane()?.ticket ?? null
 
@@ -610,7 +621,8 @@ const tui: TuiPlugin = async (api, options) => {
     return (
       <box flexDirection="column">
         <box flexDirection="row" justifyContent="space-between" gap={2}>
-          <box flexShrink={1} minWidth={0}>
+          <box flexDirection="row" flexShrink={1} minWidth={0} gap={1}>
+            <Show when={front().id !== ''}><TicketLink id={front().id} /></Show>
             <text fg={front().isMissing ? theme().textMuted : theme().text} wrapMode="none" truncate>{front().text}</text>
           </box>
           <box flexDirection="row" flexShrink={0} gap={1}>
@@ -631,7 +643,6 @@ const tui: TuiPlugin = async (api, options) => {
         <Key label="Retry failed" run={retry} />
         <Key label="Hand log to the agent" run={hand} />
       </Show>
-      <Show when={ticket()}>{its => <Key label={ticketLabel(its())} dim run={openTicket} />}</Show>
       <Show when={pr()}><Key label={openLabel(lane())} dim run={browse} /></Show>
       <Show when={props.hasHide}>
         <Key label="Hide" dim run={() => setHiddenPr(keyOf(pr() as PrWatchSnapshot))} />
@@ -813,9 +824,11 @@ const tui: TuiPlugin = async (api, options) => {
               </text>
               <Show when={ticket()}>
                 {its => (
-                  <text wrapMode="none" truncate>
-                    <span style={{ fg: theme().textMuted }}>Ticket  </span>{its().id} {its().title ?? ''}{its().state ? ` · ${its().state}` : ''}
-                  </text>
+                  <box flexDirection="row" gap={1}>
+                    <text fg={theme().textMuted}>Ticket </text>
+                    <TicketLink id={its().id} />
+                    <text wrapMode="none" truncate>{its().title ?? ''}{its().state ? ` · ${its().state}` : ''}</text>
+                  </box>
                 )}
               </Show>
               <Show when={ticket() === null && lane()?.tracker !== 'linear' ? open().issue : null}>
@@ -942,7 +955,7 @@ const tui: TuiPlugin = async (api, options) => {
     { name: 'prwatch.cancel', title: 'Cancel the failed key', enabled: () => halted() !== null, run: () => setHalted(null) },
     { name: 'prwatch.retry', title: 'Retry failed jobs', enabled: () => view().failed.length > 0, run: retry },
     { name: 'prwatch.hand', title: 'Hand the failing log to the agent', enabled: () => view().failed.length > 0, run: hand },
-    { name: 'prwatch.ticket', title: "Open the lane's ticket", enabled: () => ticket() !== null, run: openTicket },
+    { name: 'prwatch.ticket', title: "Open the lane's ticket", enabled: () => ticket() !== null, run: () => openTicket(ticket()?.id ?? '') },
     { name: 'prwatch.web', title: 'Open the PR where the repo\'s tracker is', enabled: () => pr() !== null, run: browse },
     { name: 'prwatch.switch', title: 'Switch to the default branch', enabled: () => view().isDone && view().dirty === 0, run: switchToBase },
   ]

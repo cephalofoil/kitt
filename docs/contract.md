@@ -32,7 +32,7 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
   },
   "status": { "text": "… up · 412-checkout", "tone": "warn" },   // "… " first: something runs now
   // A lane section's columns: icon, ticket (a link; the lane's name without one), state (the ticket's status), pr, status, title, proof, marks (icons).
-  "columns": [{ "id": "ticket", "title": "issue", "chars": 9 }],
+  "columns": [{ "id": "ticket", "title": "ticket", "chars": 16 }],   // a title may be "": the state column has none
   // Every registered repo, with lanes or without; under each the repo's open PRs
   // no lane holds (folded); last, your pull requests across GitHub.
   "sections": [{
@@ -41,7 +41,7 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
     "tracker": "github|linear",             // where the repo's tickets are (repo sections)
     "parent": "repo:shop", "folded": true,  // a sub-section (a repo's PRs) and whether it starts folded
     "empty": "no lanes yet · n starts one", // said instead of rows when there are none
-    "columns": null,                        // set when the section has columns of its own (repo-prs, mine, a Linear repo)
+    "columns": null,                        // set when the section has columns of its own (repo-prs, mine, a repo that hides its tickets' status)
     "rows": [ /* rows, below */ ]
   }],
   "legend": [{ "key": "enter", "label": "menu" }],

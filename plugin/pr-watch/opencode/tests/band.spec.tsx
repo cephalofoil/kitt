@@ -1,14 +1,20 @@
 /** @jsxImportSource @opentui/solid */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 
 import type { TuiPluginApi } from '@opencode-ai/plugin/tui'
 import { RGBA } from '@opentui/core'
 import { testRender } from '@opentui/solid'
 
-import plugin from '../tui'
+// The plugin takes the environment as it loads: this folder, first on its PATH, is
+// where the last test puts a kitt of its own.
+const bin = mkdtempSync(join(tmpdir(), 'pr-watch-bin-'))
+const path = process.env.PATH
+process.env.PATH = `${bin}${delimiter}${path}`
+
+const { default: plugin } = await import('../tui')
 
 // The band is drawn from a real repository in a temp folder; opencode itself is
 // stood in for by the few parts of its API the plugin touches.
@@ -77,7 +83,21 @@ beforeAll(() => {
   git('switch', '-q', '-c', 'feat/band')
 }, 30_000)
 
-afterAll(() => rmSync(repo, { recursive: true, force: true }))
+afterAll(async () => {
+  process.env.PATH = path
+  for (const folder of [repo, bin]) {
+    // Windows removes no folder a command still runs in: the plugin's last git may.
+    for (let tries = 0; ; tries += 1) {
+      try {
+        rmSync(folder, { recursive: true, force: true })
+        break
+      } catch (error) {
+        if (tries === 50) throw error
+        await Bun.sleep(100)
+      }
+    }
+  }
+}, 15_000)
 
 test('a commit by key: the message comes from a fork with no tools, the agent gets a note, no turn starts', async () => {
   writeFileSync(join(repo, 'a.txt'), 'a\n')
@@ -137,3 +157,41 @@ test('a key that stops is one line with two keys; resolving sends its few words,
   on.dispose()
   render.renderer.destroy()
 }, 30_000)
+
+test("the lane's ticket number is a link: a click opens it through kitt, and no button names a tracker", async () => {
+  // A kitt that knows one lane and notes what it was asked.
+  const asked = join(bin, 'asked.txt')
+
+  writeFileSync(join(bin, 'fake.js'), `
+    const argv = process.argv.slice(2).join(' ')
+    require('node:fs').appendFileSync(${JSON.stringify(asked)}, argv + '\\n')
+    if (argv === 'status --json') console.log(JSON.stringify({ v: 1, tracker: 'linear', proof: null,
+      ticket: { id: 'ENG-12', on: 'linear', title: 'Log in once', state: 'in progress', kind: 'progress' } }))
+  `)
+  // Compiled, since Windows starts no script by a bare name.
+  const built = Bun.spawnSync([process.execPath, 'build', '--compile', join(bin, 'fake.js'), '--outfile', join(bin, 'kitt')])
+  expect(built.exitCode).toBe(0)
+
+  const on = host(() => '')
+
+  try {
+    await plugin.tui(on.api, undefined, {} as never)
+
+    const render = await testRender(() => on.slots.session_prompt?.({}, { session_id: 's1' }) as never, { width: 100, height: 12 })
+    const band = await shown(render, /ENG-12 Log in once/)
+
+    expect(band).toContain('in progress')
+    expect(band).not.toMatch(/in Linear|on GitHub/)
+
+    const lines = band.split('\n')
+    const y = lines.findIndex(line => line.includes('ENG-12'))
+
+    await render.mockMouse.click((lines[y] ?? '').indexOf('ENG-12') + 1, y)
+    for (let tries = 0; tries < 100 && !readFileSync(asked, 'utf8').includes('open --ticket'); tries += 1) await Bun.sleep(50)
+    expect(readFileSync(asked, 'utf8')).toContain('open --ticket')
+
+    render.renderer.destroy()
+  } finally {
+    on.dispose()
+  }
+}, 60_000)

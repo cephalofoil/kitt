@@ -45,12 +45,12 @@
     },
     {
       "id": "ticket",
-      "title": "issue",
+      "title": "ticket",
       "chars": 16
     },
     {
       "id": "state",
-      "title": "ticket",
+      "title": "",
       "chars": 12
     },
     {
@@ -1740,12 +1740,12 @@
         },
         {
           "id": "ticket",
-          "title": "issue",
+          "title": "ticket",
           "chars": 10
         },
         {
           "id": "state",
-          "title": "ticket",
+          "title": "",
           "chars": 12
         },
         {
@@ -1939,48 +1939,6 @@
         }
       ],
       "tracker": "linear",
-      "columns": [
-        {
-          "id": "icon",
-          "title": "",
-          "chars": 2
-        },
-        {
-          "id": "ticket",
-          "title": "linear",
-          "chars": 16
-        },
-        {
-          "id": "state",
-          "title": "ticket",
-          "chars": 12
-        },
-        {
-          "id": "pr",
-          "title": "pr",
-          "chars": 7
-        },
-        {
-          "id": "status",
-          "title": "status",
-          "chars": 30
-        },
-        {
-          "id": "title",
-          "title": "summary",
-          "chars": 0
-        },
-        {
-          "id": "proof",
-          "title": "proof",
-          "chars": 12
-        },
-        {
-          "id": "marks",
-          "title": "",
-          "chars": 8
-        }
-      ],
       "rows": [
         {
           "id": "lane:app/eng-12",
@@ -2919,7 +2877,7 @@
         },
         {
           "id": "state",
-          "title": "ticket",
+          "title": "",
           "chars": 12
         },
         {
