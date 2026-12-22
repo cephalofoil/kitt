@@ -590,7 +590,7 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 | Shown | Key | What happens |
 |---|---|---|
-| the head line: the ticket of the repo's tracker first, with its status and the lane's proof, the PR and its status last; always there in a lane with a ticket or a proof | `t` `v` `3` | opens the ticket · opens the proof (the newest sheet, else the last run's page) · opens the PR; ticket and PR where the repo's tracker is, GitHub or Linear |
+| the head line: the ticket of the repo's tracker first, its number a link, with its status and the lane's proof, the PR and its status last; always there in a lane with a ticket or a proof | click the number · `v` `3` | opens the ticket · opens the proof (the newest sheet, else the last run's page) · opens the PR; ticket and PR where the repo's tracker is, GitHub or Linear |
 | the open PR's checks: one chip each, the failing step and log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide the checks |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |

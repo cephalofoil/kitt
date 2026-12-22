@@ -733,7 +733,6 @@ export default class Kitt extends View {
 
   rowEl(row, cols, f, p, sec) {
     const t = p.t, on = row.id === this.selected;
-    const st = row.cells.status;
     const el = h_flex().id(`row-${row.id}`).flex_none().h(ROW_H).px(8).gap(10).items_center().rounded(7).min_w(0).relative()
       .when(Boolean(sec && sec.parent), (e) => e.ml(24))
       .when(on, (e) => e.bg(t.selected))
@@ -744,8 +743,7 @@ export default class Kitt extends View {
         if (e && e.click_count === 2) this.openMenu(row);
         cx.notify();
       })
-      .on_mouse_down("right", (_e, cx) => { this.selected = row.id; this.openMenu(row); cx.notify(); })
-      .when(row.attention, (e) => e.child(div().absolute().left(0).top(7).bottom(7).w(3).rounded(2).bg(p.color((st && st.tone) || "bad"))));
+      .on_mouse_down("right", (_e, cx) => { this.selected = row.id; this.openMenu(row); cx.notify(); });
     return el.children(cols.map((c) => this.cellBox(c, this.cellEl(c.id, row, f, p))));
   }
 

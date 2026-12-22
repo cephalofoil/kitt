@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { duration, headline, overall } from '../pr-watch/core/parse'
 import type { Overall } from '../pr-watch/core/parse'
-import { type Answer, createState, createSteps, frontOf, MOST, openLabel, tail, ticketLabel, why } from '../pr-watch/core/steps'
+import { type Answer, createState, createSteps, frontOf, MOST, openLabel, tail, why } from '../pr-watch/core/steps'
 import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../pr-watch/types'
 
 const PANE = 'pr-watch'
@@ -280,8 +280,17 @@ async function browse($: EngineInterface, pr: PrWatchSnapshot) {
   $.ui.toast(await stepsFor($).openPr(pr.number), { timeoutMs: 8000 })
 }
 
-async function open($: EngineInterface, what: 'ticket' | 'proof') {
-  $.ui.toast(await stepsFor($).open(what), { timeoutMs: 8000 })
+async function openProof($: EngineInterface) {
+  $.ui.toast(await stepsFor($).openProof(), { timeoutMs: 8000 })
+}
+
+/** A ticket's number as a link: a click opens it where kitt says the tracker is. No key of its own. */
+function ticketLink($: EngineInterface, { Button, Text }: ReturnType<EngineInterface['ui']['resolve']>, id: string) {
+  return (
+    <Button key="ticket" plain onPress={async () => $.ui.toast(await stepsFor($).openTicket(id), { timeoutMs: 8000 })}>
+      <Text bold underline color="cyan">{id}</Text>
+    </Button>
+  )
 }
 
 /** The lane's proof in two or three words, as kitt's dashboard has them, and their colour. */
@@ -294,7 +303,8 @@ function proofWords(proof: NonNullable<PrWatchLane['proof']>): { text: string; c
 }
 
 /** The head line: the ticket first, what the lane has to show, and the PR last. */
-function headLine({ Box, Text }: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
+function headLine($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
+  const { Box, Text } = ui
   const front = frontOf(lane, pr)
   const now = pr === null ? null : overall(pr)
   const words = lane === null || lane.proof === null ? null : proofWords(lane.proof)
@@ -302,6 +312,7 @@ function headLine({ Box, Text }: ReturnType<EngineInterface['ui']['resolve']>, l
 
   return (
     <Box columnGap={1}>
+      {front.id !== '' && ticketLink($, ui, front.id)}
       <Box flexGrow={1} flexShrink={1}>
         <Text bold={!front.isMissing} dimColor={front.isMissing} wrap="truncate-end">{front.text}</Text>
       </Box>
@@ -317,32 +328,24 @@ function headLine({ Box, Text }: ReturnType<EngineInterface['ui']['resolve']>, l
   )
 }
 
-/** The lane's own line in the pane: its ticket and its proof, each with the key that opens it. */
-function laneLine($: EngineInterface, { Box, Button, Text }: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane) {
+/** The lane's own line in the pane: its ticket, a link, and its proof with the key that opens it. */
+function laneLine($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane) {
+  const { Box, Button, Text } = ui
   const { ticket, proof } = lane
   const words = proof === null ? null : proofWords(proof)
   const sheet = proof === null || proof.sheet === 0 ? '' : `sheet v${proof.sheet}${proof.sheet_old ? ', older than the last run' : ''}`
 
   return (
     <Box columnGap={1} flexWrap="wrap">
-      {ticket !== null && <Text bold>◆ {ticket.id}{ticket.title ? ` ${ticket.title}` : ''}</Text>}
+      {ticket !== null && ticketLink($, ui, ticket.id)}
+      {ticket !== null && Boolean(ticket.title) && <Text bold>{ticket.title}</Text>}
       {ticket !== null && Boolean(ticket.state) && <Text dimColor>· {ticket.state}</Text>}
       {ticket !== null && words !== null && <Text dimColor>·</Text>}
       {words !== null && <Text bold={words.color !== undefined} color={words.color}>{words.text}</Text>}
       {sheet !== '' && <Text dimColor>· {sheet}</Text>}
       <Text> </Text>
       {proof !== null && (
-        <Button key="proof" plain hotkey="v" label={proof.sheet > 0 ? 'Open proof sheet' : 'Open proof'} onPress={() => open($, 'proof')} />
-      )}
-      {ticket !== null && (
-        <Button
-          key="ticket"
-          plain
-          dimColor
-          hotkey="t"
-          label={ticketLabel(ticket)}
-          onPress={() => open($, 'ticket')}
-        />
+        <Button key="proof" plain hotkey="v" label={proof.sheet > 0 ? 'Open proof sheet' : 'Open proof'} onPress={() => openProof($)} />
       )}
     </Box>
   )
@@ -815,7 +818,7 @@ export const register: Register = (on, options) => {
             </Box>
           </Box>
         )}
-        {(hasPr || hasLane) && headLine(ui, lane, branchPr)}
+        {(hasPr || hasLane) && headLine($, ui, lane, branchPr)}
         {sheet > 0 && (
           <Box marginLeft={2}>
             <Text dimColor>sheet v{sheet}{lane?.proof?.sheet_old ? ', older than the last run' : ''}</Text>
@@ -861,11 +864,8 @@ export const register: Register = (on, options) => {
           <Box columnGap={2} flexWrap="wrap" marginLeft={2}>
             {hasPr && failed.length > 0 && <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />}
             {hasPr && failed.length > 0 && <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />}
-            {lane !== null && lane.ticket !== null && (
-              <Button key="ticket" plain dimColor hotkey="t" label={ticketLabel(lane.ticket)} onPress={() => open($, 'ticket')} />
-            )}
             {lane !== null && lane.proof !== null && (
-              <Button key="proof" plain dimColor hotkey="v" label={sheet > 0 ? 'Open proof sheet' : 'Open proof'} onPress={() => open($, 'proof')} />
+              <Button key="proof" plain dimColor hotkey="v" label={sheet > 0 ? 'Open proof sheet' : 'Open proof'} onPress={() => openProof($)} />
             )}
             {branchPr !== null && <Button key="web" plain dimColor hotkey="3" label={openLabel(lane)} onPress={() => browse($, branchPr)} />}
             {hasPr && <Button key="hide-pr" plain dimColor hotkey="x" label={hasLane ? 'Hide checks' : 'Hide'} onPress={() => update($, hiddenPr, () => keyOf(pr))} />}

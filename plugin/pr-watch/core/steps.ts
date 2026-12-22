@@ -33,12 +33,11 @@ export const tail = (ran: { stderr: string; stdout: string } | null, most: numbe
 export const openLabel = (lane: PrWatchLane | null): string =>
   lane === null ? 'Open in browser' : lane.tracker === 'linear' ? 'PR in Linear' : 'PR on GitHub'
 
-/** What the key that opens the ticket is called. */
-export const ticketLabel = (ticket: NonNullable<PrWatchLane['ticket']>): string =>
-  ticket.on === 'linear' ? 'Ticket in Linear' : 'Issue on GitHub'
-
-/** What the head line starts with: the ticket and what it is about. The PR ends the line. */
-export type Front = { text: string; isMissing: boolean; state: string; kind: string }
+/**
+ * What the head line starts with: the ticket's number, a link in every tracker, and
+ * what it is about. The PR ends the line. `id` is empty when there is no ticket.
+ */
+export type Front = { id: string; text: string; isMissing: boolean; state: string; kind: string }
 
 /**
  * The ticket is the one of the repo's tracker, which kitt names: a GitHub issue the
@@ -49,14 +48,14 @@ export function frontOf(lane: PrWatchLane | null, pr: PrWatchSnapshot | null): F
   const done = issue !== null && issue.total > 0 ? ` · ${issue.done}/${issue.total} done` : ''
 
   if (lane === null) {
-    return { text: issue === null ? (pr?.title ?? '') : `◆ #${issue.number} ${issue.title}${done}`, isMissing: false, state: '', kind: '' }
+    return { id: issue === null ? '' : `#${issue.number}`, text: issue === null ? (pr?.title ?? '') : `${issue.title}${done}`, isMissing: false, state: '', kind: '' }
   }
-  if (lane.ticket === null) return { text: `◇ no ticket${pr === null ? '' : ` · ${pr.title}`}`, isMissing: true, state: '', kind: '' }
+  if (lane.ticket === null) return { id: '', text: `◇ no ticket${pr === null ? '' : ` · ${pr.title}`}`, isMissing: true, state: '', kind: '' }
 
   const { id, title, state = '', kind = '' } = lane.ticket
   const about = title || pr?.title || ''
 
-  return { text: `◆ ${id}${about === '' ? '' : ` ${about}`}${issue !== null && id === `#${issue.number}` ? done : ''}`, isMissing: false, state, kind }
+  return { id, text: `${about}${issue !== null && id === `#${issue.number}` ? done : ''}`, isMissing: false, state, kind }
 }
 
 /** What the steps remember between calls: kept apart from them, so a host may make the steps anew for each call. */
@@ -436,9 +435,20 @@ export function createSteps(run: Run, host: Host, state = createState()) {
   /** The last line a kitt command wrote: what it opened, or why not. */
   const line = (ran: Ran | null): string => why(ran).replace(/^kitt: /, '')
 
-  /** Opens the lane's ticket or proof; kitt decides what and where. Answers with kitt's own line. */
-  async function open(what: 'ticket' | 'proof'): Promise<string> {
-    return line(await run(what === 'ticket' ? ['kitt', 'open', '--ticket'] : ['kitt', 'proof', 'open'], 30_000))
+  /** Opens the lane's proof; kitt decides what and where. Answers with kitt's own line. */
+  async function openProof(): Promise<string> {
+    return line(await run(['kitt', 'proof', 'open'], 30_000))
+  }
+
+  /** Opens what the head line's number names: the lane's ticket, or without kitt the issue the PR closes. */
+  async function openTicket(id: string): Promise<string> {
+    const ran = await run(['kitt', 'open', '--ticket'], 30_000)
+
+    if (ran?.exitCode === 0 || !id.startsWith('#')) return line(ran)
+
+    const gh = await run(['gh', 'issue', 'view', id.slice(1), '--web'])
+
+    return gh?.exitCode === 0 ? `opened issue ${id} on GitHub` : why(gh)
   }
 
   /** Opens the PR where the repo's tracker is, which kitt knows; in a repo without kitt, on GitHub. */
@@ -452,7 +462,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     return gh?.exitCode === 0 ? `opened PR #${number} on GitHub` : why(gh)
   }
 
-  return { text, loadGit, loadPr, loadLane, open, openPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
+  return { text, loadGit, loadPr, loadLane, openProof, openTicket, openPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
 }
 
 export type Steps = ReturnType<typeof createSteps>

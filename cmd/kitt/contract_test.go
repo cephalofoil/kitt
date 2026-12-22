@@ -188,8 +188,8 @@ func TestViewRowsAndActions(t *testing.T) {
 	for _, s := range v.Sections {
 		secs[s.ID] = s
 	}
-	if s := secs["repo:app"]; s.Tracker != "linear" || len(s.Columns) == 0 || s.Columns[1].Title != "linear" {
-		t.Errorf("a Linear repo's ticket column says linear: %+v", s)
+	if s := secs["repo:app"]; s.Tracker != "linear" || s.Columns != nil {
+		t.Errorf("a Linear repo has the columns every repo has: %+v", s)
 	}
 	if s, ok := secs["repo:docs"]; !ok || s.Empty == "" || len(s.Rows) != 0 {
 		t.Errorf("a repo without lanes is listed, empty: %+v", s)

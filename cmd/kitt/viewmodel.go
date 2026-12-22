@@ -272,7 +272,7 @@ type viewIn struct {
 // its proof, and last the marks as icons (dev servers, emulator, phone,
 // stack), as the CLI dashboard ends its rows.
 var laneColumns = []Column{
-	{"icon", "", 2}, {"ticket", "issue", 16}, {"state", "ticket", 12}, {"pr", "pr", 7}, {"status", "status", 30},
+	{"icon", "", 2}, {"ticket", "ticket", 16}, {"state", "", 12}, {"pr", "pr", 7}, {"status", "status", 30},
 	{"title", "summary", 0}, {"proof", "proof", 12}, {"marks", "", 8},
 }
 
@@ -287,32 +287,22 @@ var mineColumns = []Column{
 }
 
 // ticketColumns puts the ticket and its status in front of a list of pull
-// requests, after the icon. title says where the tickets are.
-func ticketColumns(cols []Column, title string, status bool) []Column {
-	add := []Column{{"ticket", title, 10}}
+// requests, after the icon. The status needs no title: it is a word of its own.
+func ticketColumns(cols []Column, status bool) []Column {
+	add := []Column{{"ticket", "ticket", 10}}
 	if status {
-		add = append(add, Column{"state", "ticket", 12})
+		add = append(add, Column{"state", "", 12})
 	}
 	return slices.Insert(slices.Clone(cols), 1, add...)
 }
 
-// trackerColumns are a repo's lane columns: the ticket column says where its
-// tickets are, and the status column is there when the repo shows it.
-func trackerColumns(tracker string, status bool) []Column {
-	if tracker != "linear" && status {
+// repoColumns are a repo's own lane columns, nil for the usual ones: a repo that
+// does not show its tickets' status has no column for it.
+func repoColumns(status bool) []Column {
+	if status {
 		return nil
 	}
-	var cols []Column
-	for _, c := range laneColumns {
-		switch {
-		case c.ID == "state" && !status:
-			continue
-		case c.ID == "ticket" && tracker == "linear":
-			c.Title = "linear"
-		}
-		cols = append(cols, c)
-	}
-	return cols
+	return slices.DeleteFunc(slices.Clone(laneColumns), func(c Column) bool { return c.ID == "state" })
 }
 
 func buildView(in viewIn) View {
@@ -348,7 +338,7 @@ func buildView(in viewIn) View {
 		}
 		tracker := cmp.Or(in.Trackers[name], "github")
 		_, hidden := in.NoStatus[name]
-		sec := &Section{ID: id, Kind: "repo", Title: name, Tracker: tracker, Columns: trackerColumns(tracker, !hidden), Rows: []Row{}}
+		sec := &Section{ID: id, Kind: "repo", Title: name, Tracker: tracker, Columns: repoColumns(!hidden), Rows: []Row{}}
 		sections[id] = sec
 		order = append(order, id)
 		return sec
@@ -383,11 +373,7 @@ func buildView(in viewIn) View {
 	prColsOf := map[string][]Column{}
 	for _, pr := range in.PRs {
 		prsOf[pr.Repo] = append(prsOf[pr.Repo], prRowOf(pr, in.Me, in.Trackers[pr.Repo]))
-		title := "issue"
-		if in.Trackers[pr.Repo] == "linear" {
-			title = "linear"
-		}
-		prColsOf[pr.Repo] = ticketColumns(prColumns, title, !in.NoStatus[pr.Repo])
+		prColsOf[pr.Repo] = ticketColumns(prColumns, !in.NoStatus[pr.Repo])
 	}
 	for _, id := range order {
 		sec := sections[id]
@@ -435,7 +421,7 @@ func buildView(in viewIn) View {
 			}
 			sec.Rows = append(sec.Rows, row)
 		}
-		sec.Columns = ticketColumns(mineColumns, "ticket", status)
+		sec.Columns = ticketColumns(mineColumns, status)
 		var parts []string
 		for _, why := range []string{"author", "assigned"} {
 			if count[why] > 0 {
