@@ -144,7 +144,9 @@ func act(opts map[string]string) actResult {
 		return actResult{Message: action.Why, Tone: toneWarn}
 	}
 	callArgs := append([]string{}, action.Args...)
-	if prompt := opts["prompt"]; prompt != "" && action.Ask != "" {
+	if prompt := opts["prompt"]; prompt != "" && action.ID == "set-ticket" {
+		callArgs = append(callArgs, strings.TrimSpace(prompt))
+	} else if prompt != "" && action.Ask != "" {
 		callArgs = append(callArgs, "--prompt", prompt)
 	} else if action.Ask != "" {
 		return actResult{Message: action.Ask + " (nothing typed)", Tone: toneWarn}

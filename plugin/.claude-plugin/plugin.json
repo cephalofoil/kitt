@@ -1,6 +1,6 @@
 {
   "name": "kitt",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "The agent side of kitt: the lane skill (ports, checks, proof), the prover agent that proves a change on the shared emulator, and pr-watch above the prompt (the branch PR with its checks, the lane's ticket and proof with keys that open them, uncommitted work with a commit-and-push key, and how far the branch is behind with a rebase key).",
   "types": "./pr-watch/types/index.d.ts",
   "author": {

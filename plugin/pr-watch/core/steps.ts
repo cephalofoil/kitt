@@ -31,7 +31,33 @@ export const tail = (ran: { stderr: string; stdout: string } | null, most: numbe
 
 /** What the key that opens the PR is called: kitt says where the repo's tracker is. */
 export const openLabel = (lane: PrWatchLane | null): string =>
-  lane === null ? 'Open in browser' : lane.tracker === 'linear' ? 'Open in Linear' : 'Open on GitHub'
+  lane === null ? 'Open in browser' : lane.tracker === 'linear' ? 'PR in Linear' : 'PR on GitHub'
+
+/** What the key that opens the ticket is called. */
+export const ticketLabel = (ticket: NonNullable<PrWatchLane['ticket']>): string =>
+  ticket.on === 'linear' ? 'Ticket in Linear' : 'Issue on GitHub'
+
+/** What the head line starts with: the ticket and what it is about. The PR ends the line. */
+export type Front = { text: string; isMissing: boolean; state: string; kind: string }
+
+/**
+ * The ticket is the one of the repo's tracker, which kitt names: a GitHub issue the
+ * PR mentions is not it in a Linear repo. Without kitt it is the issue the PR closes.
+ */
+export function frontOf(lane: PrWatchLane | null, pr: PrWatchSnapshot | null): Front {
+  const issue = pr?.issue ?? null
+  const done = issue !== null && issue.total > 0 ? ` · ${issue.done}/${issue.total} done` : ''
+
+  if (lane === null) {
+    return { text: issue === null ? (pr?.title ?? '') : `◆ #${issue.number} ${issue.title}${done}`, isMissing: false, state: '', kind: '' }
+  }
+  if (lane.ticket === null) return { text: `◇ no ticket${pr === null ? '' : ` · ${pr.title}`}`, isMissing: true, state: '', kind: '' }
+
+  const { id, title, state = '', kind = '' } = lane.ticket
+  const about = title || pr?.title || ''
+
+  return { text: `◆ ${id}${about === '' ? '' : ` ${about}`}${issue !== null && id === `#${issue.number}` ? done : ''}`, isMissing: false, state, kind }
+}
 
 /** What the steps remember between calls: kept apart from them, so a host may make the steps anew for each call. */
 export function createState() {

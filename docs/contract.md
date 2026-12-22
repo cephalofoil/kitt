@@ -67,7 +67,7 @@ A row:
 
 A cell with an `action` is a link: a click runs the row's action of that id (the ticket, the pull request, the proof). kitt picks it by the repo's tracker, so a UI never works out where a link goes; the action's `detail` or `label` says it.
 
-Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|lane (no ticket: the lane's name); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|sheet (a proof sheet and no run)|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
+Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|lane (no pull request, or the tracker has not answered: the lane's name)|none (a pull request without a ticket: `no ticket`, its action `set-ticket`; empty on a pull request's row while the tracker has not answered); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|sheet (a proof sheet and no run)|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
 
 The status column is the agent (`agent`), what the row waits for (`status`) and the git counts (`git`), drawn together. kitt decides the order: an agent that asks or is done, a merged or closed PR, conflicts, failing checks, requested changes, a failed proof, then draft, running checks, approval, reviewers, and before a PR: commits, changes, not started.
 
@@ -86,7 +86,7 @@ An action:
 }
 ```
 
-The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, else the last run's page), `proof-run` (the run's page, when there is a sheet too), `browser` (the web app).
+The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, else the last run's page), `proof-run` (the run's page, when there is a sheet too), `browser` (the web app). `set-ticket` asks for a ticket (`ask`) and gives it to the lane or, in a Linear repo, links the pull request to it.
 
 Tones: `fg dim muted accent good warn bad cyan magenta`. A UI maps them to its theme.
 
@@ -109,13 +109,17 @@ prints one JSON line `{"v":1, "ok", "message", "tone", "data"}` and exits 1 when
 
 ## A lane: `kitt status --json`
 
-For a UI beside the lane's agent (pr-watch), run in the lane's folder or with its name. It reads only this machine, so it can be asked often; it exits 1 outside a registered repo.
+For a UI beside the lane's agent (pr-watch), run in the lane's folder or with its name. The ticket is asked of the repo's tracker and kept on disk for two minutes, so it can be asked often; it exits 1 outside a registered repo.
 
 ```jsonc
 {
   "v": 1, "repo": "app", "lane": "eng-14-logout",
   "tracker": "github|linear",               // where the repo's pull requests open
-  "ticket": { "id": "ENG-14", "on": "github|linear" },   // or null
+  "ticket": {                               // or null: the lane's own, else its pull request's
+    "id": "ENG-14", "on": "github|linear",
+    "title": "Logout",                      // title, state and kind are "" while the tracker has not answered
+    "state": "in review", "kind": "backlog|todo|progress|review|done|canceled"
+  },
   "proof": {                                // or null: neither a run nor a sheet
     "status": "pass|fail|running",          // the last run's; "" when there is only a sheet
     "stale": false,                         // the code changed since the run

@@ -131,28 +131,50 @@ func (t TrackerCfg) linearTeam() string {
 // way Linear itself links the two. That one is for showing and opening only:
 // what kitt posts and ships goes by the lane's own ticket.
 func ticketOf(st *LaneState, branch, team string) *laneTicket {
+	if t := ownTicket(st); t != nil {
+		return t
+	}
 	if st != nil {
-		switch {
-		case st.Issue > 0:
-			t := &laneTicket{ID: "#" + strconv.Itoa(st.Issue), On: "github"}
-			// A pull request's lane holds the PR's address, not the issue's.
-			if strings.Contains(st.URL, "/issues/") {
-				t.URL = st.URL
-			}
-			return t
-		case st.Ticket != "":
-			t := &laneTicket{ID: st.Ticket, On: "linear"}
-			if isLinearPage(st.URL) {
-				t.URL = st.URL
-			}
-			return t
-		}
 		branch = cmp.Or(branch, st.Branch)
 	}
 	if id := ticketInBranch(branch, team); id != "" {
 		return &laneTicket{ID: id, On: "linear"}
 	}
 	return nil
+}
+
+// ownTicket is the ticket or issue a lane was made for, nil without one.
+func ownTicket(st *LaneState) *laneTicket {
+	switch {
+	case st == nil:
+		return nil
+	case st.Issue > 0:
+		t := &laneTicket{ID: "#" + strconv.Itoa(st.Issue), On: "github"}
+		// A pull request's lane holds the PR's address, not the issue's.
+		if strings.Contains(st.URL, "/issues/") {
+			t.URL = st.URL
+		}
+		return t
+	case st.Ticket != "":
+		t := &laneTicket{ID: st.Ticket, On: "linear"}
+		if isLinearPage(st.URL) {
+			t.URL = st.URL
+		}
+		return t
+	}
+	return nil
+}
+
+// shownTicket is the ticket a lane's row shows: its own, else the one the
+// tracker links to its pull request, else the one its branch names.
+func shownTicket(row LaneView, team string) *laneTicket {
+	if t := ownTicket(row.State); t != nil {
+		return t
+	}
+	if row.Linked.known() {
+		return &laneTicket{ID: row.Linked.ID, On: row.Linked.On, URL: row.Linked.URL}
+	}
+	return ticketOf(row.State, row.Branch, team)
 }
 
 // ticketInBranch is the team's ticket a branch names: tom/eng-12-login is ENG-12.
@@ -170,9 +192,14 @@ func ticketInBranch(branch, team string) string {
 // openTicket opens the lane's ticket and says what it opened.
 func openTicket(lane Lane) (string, error) {
 	cfg := loadRepoConfig(lane.Main, lane.Path)
-	t := ticketOf(lane.State, lane.Branch, cfg.Tracker.linearTeam())
+	team := cfg.Tracker.linearTeam()
+	row := LaneView{Lane: lane}
+	if ownTicket(lane.State) == nil {
+		row.Linked = laneLinked(lane, cfg)
+	}
+	t := shownTicket(row, team)
 	if t == nil {
-		return "", fail("%s has no ticket", lane.Name)
+		return "", fail("%s has no ticket: kitt ticket <issue> gives it one", lane.Name)
 	}
 	if t.On == "github" {
 		if t.URL != "" {

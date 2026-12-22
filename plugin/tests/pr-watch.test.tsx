@@ -350,11 +350,11 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
 // --- The lane: what kitt knows to open ---------------------------------------
 
-type Lane = { tracker: string; ticket: { id: string; on: string } | null; proof: Record<string, unknown> | null }
+type Lane = { tracker: string; ticket: { id: string; on: string; title?: string; state?: string; kind?: string } | null; proof: Record<string, unknown> | null }
 
 const LINEAR: Lane = {
   tracker: 'linear',
-  ticket: { id: 'ENG-12', on: 'linear' },
+  ticket: { id: 'ENG-12', on: 'linear', title: 'Log in once', state: 'in progress', kind: 'progress' },
   proof: { status: 'pass', stale: false, shots: 3, sheet: 2, sheet_old: true },
 }
 const GITHUB: Lane = {
@@ -406,12 +406,20 @@ async function laneBand($: any, on: any, lane: Lane | null, base: typeof world =
 test('a Linear lane: the band has its ticket and proof sheet, and every key opens through kitt', async ($, on) => {
   const { band, ran, toasts } = await laneBand($, on, LINEAR)
 
-  expect(await band.find({ type: 'Text', text: /ENG-12/ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: '◆ ENG-12 Log in once' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /#317 Long/ })).toBeUndefined()
+  expect(await band.find({ type: 'Text', text: 'in progress' })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /PR #375/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /proof ✓/ })).toBeDefined()
   expect(await band.find({ type: 'Text', text: /sheet v2, older than the last run/ })).toBeDefined()
   expect((await band.find({ type: 'Button', key: 'proof' }))?.props).toMatchObject({ hotkey: 'v', label: 'Open proof sheet' })
   expect((await band.find({ type: 'Button', key: 'ticket' }))?.props).toMatchObject({ hotkey: 't', label: 'Ticket in Linear' })
-  expect((await band.find({ type: 'Button', key: 'web' }))?.props).toMatchObject({ hotkey: '3', label: 'Open in Linear' })
+  expect((await band.find({ type: 'Button', key: 'web' }))?.props).toMatchObject({ hotkey: '3', label: 'PR in Linear' })
+
+  // Hiding takes the checks; the ticket and the PR stay.
+  await band.press({ key: 'hide-pr' })
+  expect(await band.find({ type: 'Button', key: 'hide-pr' })).toBeUndefined()
+  expect(await band.find({ type: 'Text', text: /PR #375/ })).toBeDefined()
 
   await band.press({ key: 'proof' })
   await band.press({ key: 'ticket' })
@@ -432,7 +440,17 @@ test('a GitHub lane: the same keys, named after GitHub; without a sheet the run 
   expect(await band.find({ type: 'Text', text: /sheet v/ })).toBeUndefined()
   expect((await band.find({ type: 'Button', key: 'proof' }))?.props).toMatchObject({ label: 'Open proof' })
   expect((await band.find({ type: 'Button', key: 'ticket' }))?.props).toMatchObject({ label: 'Issue on GitHub' })
-  expect((await band.find({ type: 'Button', key: 'web' }))?.props).toMatchObject({ label: 'Open on GitHub' })
+  expect((await band.find({ type: 'Button', key: 'web' }))?.props).toMatchObject({ label: 'PR on GitHub' })
+  await band.unmount()
+})
+
+test('a lane whose PR the tracker has no ticket for says so, and names no other issue', async ($, on) => {
+  const { band } = await laneBand($, on, { ...LINEAR, ticket: null, proof: null })
+
+  expect(await band.find({ type: 'Text', text: /◇ no ticket · / })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /#317 Long/ })).toBeUndefined()
+  expect(await band.find({ type: 'Text', text: /PR #375/ })).toBeDefined()
+  expect(await band.find({ type: 'Button', key: 'ticket' })).toBeUndefined()
   await band.unmount()
 })
 
@@ -460,7 +478,7 @@ const quiet = (argv: readonly string[]): { exitCode: number; stdout: string } =>
   return clean(argv)
 }
 
-test('a proof alone is enough for the band to show; a ticket alone is not', async ($, on) => {
+test('a lane shows its ticket and proof without a PR', async ($, on) => {
   const { band } = await laneBand($, on, LINEAR, quiet)
 
   expect(await band.find({ type: 'Button', key: 'proof' })).toBeDefined()
@@ -468,10 +486,11 @@ test('a proof alone is enough for the band to show; a ticket alone is not', asyn
   await band.unmount()
 })
 
-test('a ticket alone leaves the band away, and /pr-watch still has it', async ($, on) => {
+test('a ticket alone is enough for the band, and /pr-watch has it too', async ($, on) => {
   const { band } = await laneBand($, on, { ...LINEAR, proof: null }, quiet)
 
-  expect(await band.find({ type: 'Button', key: 'ticket' })).toBeUndefined()
+  expect(await band.find({ type: 'Button', key: 'ticket' })).toBeDefined()
+  expect(await band.find({ type: 'Button', key: 'web' })).toBeUndefined()
   await band.unmount()
 
   const pane = await $.ui.mount({

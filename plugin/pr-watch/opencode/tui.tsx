@@ -5,7 +5,7 @@ import type { TuiPlugin, TuiPluginModule } from '@opencode-ai/plugin/tui'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 
 import { duration, headline, overall } from '../core/parse'
-import { type Answer, createSteps, MOST, openLabel, tail, why } from '../core/steps'
+import { type Answer, createSteps, frontOf, MOST, openLabel, tail, ticketLabel, why } from '../core/steps'
 import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../types'
 import { runIn, stream, TOOL } from './host'
 
@@ -130,7 +130,7 @@ const tui: TuiPlugin = async (api, options) => {
 
   const [pr, setPr] = createSignal<PrWatchSnapshot | null>(null)
   const [git, setGit] = createSignal<PrWatchGit | null>(null)
-  // The kitt lane, for where its PR opens; null without kitt.
+  // The kitt lane, for its ticket and where its PR opens; null without kitt.
   const [lane, setLane] = createSignal<PrWatchLane | null>(null)
   const [isLoaded, setLoaded] = createSignal(false)
   const [hiddenPr, setHiddenPr] = createSignal<string | null>(null)
@@ -500,6 +500,8 @@ const tui: TuiPlugin = async (api, options) => {
       dirty,
       isDone,
       isOpen,
+      // The branch's own PR, whatever its state: it ends the head line.
+      own: isSame ? open : null,
       outgoing,
       hasPr: isSame && state !== 'merged' && state !== 'closed' && hiddenPr() !== keyOf(open),
       hasPush: now !== null && dirty === 0 && !isDone && !isBase && (outgoing > 0 || (!isOpen && now.ahead > 0)),
@@ -595,13 +597,42 @@ const tui: TuiPlugin = async (api, options) => {
     </Row>
   )
 
+  const openTicket = async () => toast(await steps.open('ticket'))
+
+  const ticket = () => lane()?.ticket ?? null
+
+  /** The ticket first, the PR last, as in every view of kitt. */
+  const Head = (props: { pr: PrWatchSnapshot | null; keys: JSX.Element }) => {
+    const front = () => frontOf(lane(), props.pr)
+    const head = () => (props.pr === null ? null : HEAD[overall(props.pr)])
+    const kind = () => theme()[front().kind === 'progress' ? 'warning' : front().kind === 'done' ? 'success' : front().kind === 'review' ? 'primary' : 'textMuted']
+
+    return (
+      <box flexDirection="column">
+        <box flexDirection="row" justifyContent="space-between" gap={2}>
+          <box flexShrink={1} minWidth={0}>
+            <text fg={front().isMissing ? theme().textMuted : theme().text} wrapMode="none" truncate>{front().text}</text>
+          </box>
+          <box flexDirection="row" flexShrink={0} gap={1}>
+            <Show when={front().state !== ''}><text fg={kind()}>{front().state}</text></Show>
+            <Show when={head()}>
+              {shown => <text fg={theme()[shown().color]}><b>{shown().mark} PR #{props.pr?.number}</b> {shown().word}</text>}
+            </Show>
+          </box>
+        </box>
+        <box flexDirection="row" flexWrap="wrap" gap={1}>{props.keys}</box>
+      </box>
+    )
+  }
+
   const PrKeys = (props: { hasHide?: boolean }) => (
     <>
       <Show when={view().failed.length > 0}>
         <Key label="Retry failed" run={retry} />
         <Key label="Hand log to the agent" run={hand} />
       </Show>
-      <Key label={openLabel(lane())} dim run={browse} />
+      <Show when={ticket()}>{its => <Key label={ticketLabel(its())} dim run={openTicket} />}</Show>
+      <Show when={pr()}><Key label={openLabel(lane())} dim run={browse} /></Show>
       <Show when={props.hasHide}>
         <Key label="Hide" dim run={() => setHiddenPr(keyOf(pr() as PrWatchSnapshot))} />
       </Show>
@@ -612,25 +643,15 @@ const tui: TuiPlugin = async (api, options) => {
     <box flexDirection="column" flexShrink={0} paddingLeft={2} paddingRight={2}>
       <Show when={doing()}>{busy => <text fg={theme().warning} wrapMode="none" truncate>● {busy()}</text>}</Show>
       <Show when={halted()}>{halt => <Stopped halt={halt()} />}</Show>
+      <Show when={view().hasPr || ticket() !== null}>
+        <Head pr={view().own} keys={<PrKeys hasHide={view().hasPr} />} />
+      </Show>
       <Show when={view().hasPr ? pr() : null}>
         {open => {
-          const head = () => HEAD[view().state ?? 'none']
           const skipped = () => open().checks.filter(check => check.state === 'skipped').length
-          const issue = () => open().issue
 
           return (
             <box flexDirection="column">
-              <Row keys={<PrKeys hasHide />}>
-                <text wrapMode="none" truncate>
-                  <span style={{ fg: theme()[head().color], bold: true }}>
-                    {head().mark} PR #{open().number}
-                  </span>
-                  <span style={{ fg: theme()[head().color] }}> {head().word}</span>
-                  <span style={{ fg: theme().textMuted }}> · </span>
-                  {issue() === null ? open().title : `#${issue()?.number} ${issue()?.title}`}
-                  {(issue()?.total ?? 0) > 0 ? ` · ${issue()?.done}/${issue()?.total} done` : ''}
-                </text>
-              </Row>
               <box flexDirection="row" flexWrap="wrap" columnGap={2} marginLeft={2}>
                 <For each={open().checks.filter(check => check.state !== 'skipped')}>
                   {check => (
@@ -790,7 +811,14 @@ const tui: TuiPlugin = async (api, options) => {
                 <span style={{ fg: theme()[head().color], bold: true }}>{head().word}</span>
                 <span style={{ fg: theme().textMuted }}>{open().isDraft ? ' · draft' : ''}</span>
               </text>
-              <Show when={open().issue}>
+              <Show when={ticket()}>
+                {its => (
+                  <text wrapMode="none" truncate>
+                    <span style={{ fg: theme().textMuted }}>Ticket  </span>{its().id} {its().title ?? ''}{its().state ? ` · ${its().state}` : ''}
+                  </text>
+                )}
+              </Show>
+              <Show when={ticket() === null && lane()?.tracker !== 'linear' ? open().issue : null}>
                 {issue => (
                   <text wrapMode="none" truncate>
                     <span style={{ fg: theme().textMuted }}>Issue   </span>#{issue().number} {issue().title}
@@ -914,6 +942,7 @@ const tui: TuiPlugin = async (api, options) => {
     { name: 'prwatch.cancel', title: 'Cancel the failed key', enabled: () => halted() !== null, run: () => setHalted(null) },
     { name: 'prwatch.retry', title: 'Retry failed jobs', enabled: () => view().failed.length > 0, run: retry },
     { name: 'prwatch.hand', title: 'Hand the failing log to the agent', enabled: () => view().failed.length > 0, run: hand },
+    { name: 'prwatch.ticket', title: "Open the lane's ticket", enabled: () => ticket() !== null, run: openTicket },
     { name: 'prwatch.web', title: 'Open the PR where the repo\'s tracker is', enabled: () => pr() !== null, run: browse },
     { name: 'prwatch.switch', title: 'Switch to the default branch', enabled: () => view().isDone && view().dirty === 0, run: switchToBase },
   ]

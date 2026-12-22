@@ -286,6 +286,16 @@ var mineColumns = []Column{
 	{"icon", "", 2}, {"ref", "pr", 22}, {"title", "title", 0}, {"role", "you", 10}, {"status", "status", 30},
 }
 
+// ticketColumns puts the ticket and its status in front of a list of pull
+// requests, after the icon. title says where the tickets are.
+func ticketColumns(cols []Column, title string, status bool) []Column {
+	add := []Column{{"ticket", title, 10}}
+	if status {
+		add = append(add, Column{"state", "ticket", 12})
+	}
+	return slices.Insert(slices.Clone(cols), 1, add...)
+}
+
 // trackerColumns are a repo's lane columns: the ticket column says where its
 // tickets are, and the status column is there when the repo shows it.
 func trackerColumns(tracker string, status bool) []Column {
@@ -370,8 +380,14 @@ func buildView(in viewIn) View {
 		sec.Rows = append(sec.Rows, laneRow(lane, in.Kinds, sec.Tracker))
 	}
 	prsOf := map[string][]Row{}
+	prColsOf := map[string][]Column{}
 	for _, pr := range in.PRs {
 		prsOf[pr.Repo] = append(prsOf[pr.Repo], prRowOf(pr, in.Me, in.Trackers[pr.Repo]))
+		title := "issue"
+		if in.Trackers[pr.Repo] == "linear" {
+			title = "linear"
+		}
+		prColsOf[pr.Repo] = ticketColumns(prColumns, title, !in.NoStatus[pr.Repo])
 	}
 	for _, id := range order {
 		sec := sections[id]
@@ -400,7 +416,7 @@ func buildView(in viewIn) View {
 		if rows := prsOf[sec.Title]; len(rows) > 0 {
 			v.Sections = append(v.Sections, Section{ID: "prs:" + sec.Title, Kind: "repo-prs", Parent: id, Folded: true,
 				Title: plural(len(rows), "open pull request", "open pull requests"), Subtitle: "no lane holds them · enter checks one out",
-				Columns: prColumns, Rows: rows})
+				Columns: prColsOf[sec.Title], Rows: rows})
 		}
 	}
 
@@ -409,7 +425,9 @@ func buildView(in viewIn) View {
 	if len(in.Mine) > 0 {
 		sec := Section{ID: "mine", Kind: "mine", Title: "your pull requests", Columns: mineColumns, Rows: []Row{}}
 		count := map[string]int{}
+		status := false
 		for _, m := range in.Mine {
+			status = status || !in.NoStatus[m.Repo]
 			row := mineRowOf(m, in.Me, in.Trackers[m.Repo])
 			count[m.Why]++
 			if row.Attention {
@@ -417,6 +435,7 @@ func buildView(in viewIn) View {
 			}
 			sec.Rows = append(sec.Rows, row)
 		}
+		sec.Columns = ticketColumns(mineColumns, "ticket", status)
 		var parts []string
 		for _, why := range []string{"author", "assigned"} {
 			if count[why] > 0 {
@@ -455,7 +474,7 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	if row.IsMain {
 		r.Kind = "main"
 	}
-	ticket := ticketOf(row.State, row.Branch, lane.Team)
+	ticket := shownTicket(row, lane.Team)
 	r.Cells["icon"] = laneIcon(row, ticket)
 	if !row.Managed {
 		r.Kind = "worktree"
@@ -498,10 +517,11 @@ func linkCells(r Row, links map[string]string) {
 		}
 		switch id {
 		case "ticket":
-			// Without a ticket the cell is the pull request, or only the lane's name.
-			if cell.State == "pr" {
-				action = links["pr"]
-			} else if cell.State == "lane" {
+			// Without a ticket the cell takes one, or is only the lane's name.
+			switch cell.State {
+			case "none":
+				action = "set-ticket"
+			case "lane":
 				continue
 			}
 		case "proof":
@@ -546,12 +566,63 @@ func ticketCell(row LaneView, ticket *laneTicket) Cell {
 	if ticket != nil {
 		return Cell{Text: ticket.ID, Tone: toneFg, State: ticket.On}
 	}
-	// No ticket: its pull request (a link to it), else the lane's name (the
-	// main checkout, work under a name), cut short.
-	if pr := lanePR(row); pr != nil {
-		return Cell{Text: fmt.Sprintf("PR #%d", pr.Number), Tone: toneFg, State: "pr"}
+	// A pull request the tracker has no ticket for says so: the pull request has
+	// its own column. Else it is the lane's name (the main checkout, work under
+	// a name), cut short.
+	if row.Linked != nil && lanePR(row) != nil {
+		return noTicketCell
 	}
 	return Cell{Text: shorten(row.Name, 16), Tone: toneFg, State: "lane"}
+}
+
+var noTicketCell = Cell{Text: "no ticket", Tone: toneDim, State: "none"}
+
+// ticketAction is the action that gives a lane, or a pull request, its ticket.
+func ticketAction(label string, args ...string) Action {
+	return Action{ID: "set-ticket", Label: label, Detail: "type the ticket this is for", Ask: "which ticket is it for?", Enabled: true,
+		Args: append([]string{"ticket"}, args...)}
+}
+
+// addPRTicket puts a pull request's ticket on its row: the one its tracker has
+// for it, "no ticket" when it says so, and nothing while it did not answer.
+// repo is "" for one kitt does not know.
+func addPRTicket(r *Row, t *linkedTicket, pr *PR, repo, tracker string) {
+	switch {
+	case t == nil:
+		r.Cells["ticket"] = Cell{Text: "", Tone: toneDim, State: "none"}
+		r.Cells["state"] = ticketStateCell(nil)
+	case !t.known():
+		r.Cells["ticket"] = noTicketCell
+		r.Cells["state"] = ticketStateCell(nil)
+		// On GitHub the pull request's text links its issue: that is written there.
+		if repo != "" && tracker == "linear" {
+			r.Actions = append(r.Actions, ticketAction("set the ticket", "--pr", fmt.Sprint(pr.Number), "--repo", repo))
+		}
+	default:
+		r.Cells["ticket"] = Cell{Text: t.ID, Tone: toneFg, State: t.On}
+		r.Cells["state"] = ticketStateCell(&t.State)
+		r.Actions = append(r.Actions, Action{ID: "issue", Key: "l", Label: ticketLabel(t.On), Detail: "open " + t.ID, Enabled: true,
+			Args: []string{"open", "--url", t.URL}})
+	}
+}
+
+func ticketLabel(on string) string {
+	if on == "linear" {
+		return "ticket in Linear"
+	}
+	return "issue on GitHub"
+}
+
+// linkedLine says a pull request's ticket in its menu, nothing without one.
+func linkedLine(t *linkedTicket) []string {
+	if !t.known() {
+		return nil
+	}
+	line := strings.TrimSpace(t.ID + " " + t.Title)
+	if t.State.Name != "" {
+		line += " · " + strings.ToLower(t.State.Name)
+	}
+	return []string{line}
 }
 
 // shorten cuts s to n runes, ending in ….
@@ -754,6 +825,9 @@ func laneActions(lane laneIn, ticket *laneTicket, tracker string) []Action {
 			list = append(list, on("issue", "l", "ticket in Linear", "open "+ticket.ID+" in Linear", "open", "--ticket", target))
 		}
 	}
+	if ownTicket(row.State) == nil && !row.IsMain {
+		list = append(list, ticketAction("set the ticket", "--lane", target))
+	}
 	if pr := lanePR(row); pr != nil {
 		list = append(list, prLinks(pr, row.Repo, tracker, "L", "PR ")...)
 	}
@@ -878,11 +952,13 @@ func prRowOf(pr prRow, me, tracker string) Row {
 	r.Cells["status"] = prStatus(pr.PR, me, me != "" && pr.PR.Author == me)
 	r.Attention = r.Cells["status"].State == "me"
 	r.Actions = prActions(pr.PR, pr.Repo, "", tracker)
-	linkCells(r, map[string]string{"number": prActionID(tracker), "pr": prActionID(tracker)})
+	addPRTicket(&r, pr.Linked, pr.PR, pr.Repo, tracker)
+	linkCells(r, map[string]string{"ticket": "issue", "number": prActionID(tracker), "pr": prActionID(tracker)})
 	lines := []string{pr.PR.Title, pr.PR.Branch + " · " + prText(LaneView{PR: pr.PR})}
 	if pr.PR.Author != "" {
 		lines[1] += " · by " + pr.PR.Author
 	}
+	lines = append(lines, linkedLine(pr.Linked)...)
 	r.Menu = &Menu{Title: "#" + number, Lines: lines, Kinds: []string{}, Actions: r.Actions}
 	return r
 }
@@ -918,11 +994,13 @@ func mineRowOf(m minePR, me, tracker string) Row {
 	r.Cells["status"] = prStatus(pr, me, m.Why != "review")
 	r.Attention = r.Cells["status"].State == "me"
 	r.Actions = prActions(pr, m.Repo, pr.Repo, tracker)
-	linkCells(r, map[string]string{"ref": prActionID(tracker), "pr": prActionID(tracker)})
+	addPRTicket(&r, m.Linked, pr, m.Repo, tracker)
+	linkCells(r, map[string]string{"ticket": "issue", "ref": prActionID(tracker), "pr": prActionID(tracker)})
 	lines := []string{pr.Title, pr.Repo + " · " + pr.Branch}
 	if m.Why == "review" && pr.Author != "" {
 		lines[1] += " · by " + pr.Author
 	}
+	lines = append(lines, linkedLine(m.Linked)...)
 	if m.Repo == "" {
 		lines = append(lines, "kitt does not know this repo: kitt repo add makes lanes of it")
 	}

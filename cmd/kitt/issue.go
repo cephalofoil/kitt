@@ -101,9 +101,13 @@ func findIssue(arg, repoFlag string) (RepoConfig, string, string, error) {
 	if cfg.TrackerErr != nil {
 		return none(cfg.TrackerErr)
 	}
-	t := ticketOf(lane.State, lane.Branch, cfg.Tracker.linearTeam())
+	row := LaneView{Lane: lane}
+	if ownTicket(lane.State) == nil {
+		row.Linked = laneLinked(lane, cfg)
+	}
+	t := shownTicket(row, cfg.Tracker.linearTeam())
 	if t == nil {
-		return none(fail("%s has no ticket: name the issue", lane.Name))
+		return none(fail("%s has no ticket: name the issue, or give the lane one with kitt ticket <issue>", lane.Name))
 	}
 	if (t.On == "linear") != cfg.Tracker.linear() {
 		return none(fail("%s is for %s, which is not in %s's tracker (%s)", lane.Name, t.ID, lane.Repo, cfg.Tracker.Kind))

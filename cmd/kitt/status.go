@@ -22,7 +22,7 @@ func cmdStatus(args []string) error {
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	if opts["json"] != "" {
-		return json.NewEncoder(os.Stdout).Encode(laneStatusOf(lane, cfg))
+		return json.NewEncoder(os.Stdout).Encode(laneStatusOf(lane, cfg, laneLinked(lane, cfg)))
 	}
 
 	kind := "lane"
@@ -95,6 +95,11 @@ type laneStatusJSON struct {
 type ticketStatusJSON struct {
 	ID string `json:"id"`
 	On string `json:"on"`
+	// Title, and State (the tracker's word) with its Kind, are "" while the
+	// tracker has not answered.
+	Title string `json:"title"`
+	State string `json:"state"`
+	Kind  string `json:"kind"`
 }
 
 type proofStatusJSON struct {
@@ -109,14 +114,22 @@ type proofStatusJSON struct {
 	SheetOld bool `json:"sheet_old"`
 }
 
-func laneStatusOf(lane Lane, cfg RepoConfig) laneStatusJSON {
+// laneStatusOf is a lane with its ticket as the tracker has it (laneLinked).
+func laneStatusOf(lane Lane, cfg RepoConfig, linked *linkedTicket) laneStatusJSON {
 	out := laneStatusJSON{V: viewVersion, Repo: lane.Repo, Lane: lane.Name, Tracker: cmp.Or(cfg.Tracker.Kind, "github")}
 	if !lane.Managed {
 		return out
 	}
 	team := cfg.Tracker.linearTeam()
-	if t := ticketOf(lane.State, lane.Branch, team); t != nil {
+	if t := shownTicket(LaneView{Lane: lane, Linked: linked}, team); t != nil {
 		out.Ticket = &ticketStatusJSON{ID: t.ID, On: t.On}
+		if ownTicket(lane.State) != nil {
+			out.Ticket.Title = lane.State.Title
+		}
+		if linked.known() && linked.ID == t.ID {
+			out.Ticket.Title = cmp.Or(linked.Title, out.Ticket.Title)
+			out.Ticket.State, out.Ticket.Kind = strings.ToLower(linked.State.Name), linked.State.Kind
+		}
 	}
 	var proof *ProofState
 	if lane.State != nil {

@@ -22,6 +22,8 @@ type ticketState struct {
 type issueState struct {
 	State  string // OPEN | CLOSED
 	Reason string // COMPLETED | NOT_PLANNED | REOPENED
+	Title  string
+	URL    string
 }
 
 var (
@@ -42,29 +44,31 @@ func githubIssueStates(repoPath string, numbers []int, maxAge time.Duration) map
 		return nil
 	}
 	key := fmt.Sprint(numbers)
+	// Lanes and pull requests ask for different issues of a repo: each list is kept.
+	slot := "gh:" + repoPath + key
 	ticketMu.Lock()
 	defer ticketMu.Unlock()
-	if c, ok := ticketCache["gh:"+repoPath]; ok && c.key == key && time.Since(c.at) < maxAge {
+	if c, ok := ticketCache[slot]; ok && c.key == key && time.Since(c.at) < maxAge {
 		return c.gh
 	}
 	owner, name, _ := strings.Cut(slug, "/")
 	var q strings.Builder
 	fmt.Fprintf(&q, "query { repository(owner: %q, name: %q) {", owner, name)
 	for _, n := range numbers {
-		fmt.Fprintf(&q, " i%d: issue(number: %d) { state stateReason }", n, n)
+		fmt.Fprintf(&q, " i%d: issue(number: %d) { state stateReason title url }", n, n)
 	}
 	q.WriteString(" } }")
 	out, err := runTimeout("", 20*time.Second, "gh", "api", "graphql", "-f", "query="+q.String())
 	got := parseIssueStates([]byte(out))
 	if err != nil || got == nil {
-		if c, ok := ticketCache["gh:"+repoPath]; ok {
+		if c, ok := ticketCache[slot]; ok {
 			return c.gh
 		}
 		return nil
 	}
-	c := ticketCache["gh:"+repoPath]
+	c := ticketCache[slot]
 	c.at, c.key, c.gh = time.Now(), key, got
-	ticketCache["gh:"+repoPath] = c
+	ticketCache[slot] = c
 	return got
 }
 
@@ -74,6 +78,8 @@ func parseIssueStates(data []byte) map[int]issueState {
 			Repository map[string]*struct {
 				State  string `json:"state"`
 				Reason string `json:"stateReason"`
+				Title  string `json:"title"`
+				URL    string `json:"url"`
 			} `json:"repository"`
 		} `json:"data"`
 	}
@@ -84,7 +90,7 @@ func parseIssueStates(data []byte) map[int]issueState {
 	for alias, is := range res.Data.Repository {
 		var n int
 		if _, err := fmt.Sscanf(alias, "i%d", &n); err == nil && is != nil {
-			out[n] = issueState{State: is.State, Reason: is.Reason}
+			out[n] = issueState{State: is.State, Reason: is.Reason, Title: is.Title, URL: is.URL}
 		}
 	}
 	return out
@@ -180,6 +186,14 @@ func ticketStateCell(ts *ticketState) Cell {
 	return Cell{Text: strings.ToLower(ts.Name), Tone: tone, State: ts.Kind}
 }
 
+// ownState is the lane's state when the lane has a ticket of its own, else nil.
+func ownState(st *LaneState) *LaneState {
+	if ownTicket(st) == nil {
+		return nil
+	}
+	return st
+}
+
 // fillTicketStates reads the ticket status of every lane of the repos that
 // show the column, one call per repo (GitHub) or one for all (Linear).
 func fillTicketStates(lanes []laneIn, repos []RepoRef, shown map[string]bool, trackers map[string]string) {
@@ -190,7 +204,7 @@ func fillTicketStates(lanes []laneIn, repos []RepoRef, shown map[string]bool, tr
 	numbers := map[string][]int{}
 	var tickets []string
 	for _, l := range lanes {
-		st := l.View.State
+		st := ownState(l.View.State)
 		if st == nil || !shown[l.View.Repo] || !l.View.Managed {
 			continue
 		}
@@ -208,8 +222,15 @@ func fillTicketStates(lanes []laneIn, repos []RepoRef, shown map[string]bool, tr
 	lin := linearTicketStates(tickets, 2*time.Minute)
 	for i := range lanes {
 		v := lanes[i].View
-		st := v.State
-		if st == nil || !shown[v.Repo] || !v.Managed {
+		if !shown[v.Repo] || !v.Managed {
+			continue
+		}
+		st := ownState(v.State)
+		if st == nil {
+			// Not made from a ticket: the state came with the one its tracker links to it.
+			if v.Linked.known() {
+				lanes[i].Ticket = &v.Linked.State
+			}
 			continue
 		}
 		if trackers[v.Repo] == "linear" && st.Ticket != "" {

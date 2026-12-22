@@ -31,10 +31,13 @@ type PR struct {
 	Conflicts bool
 	// Reviewers are the people (and teams) asked to review it.
 	Reviewers []string
-	// Repo is the GitHub repo (owner/name) and URL the PR's page: set on PRs
-	// read across repos (your pull requests).
+	// Repo is the GitHub repo (owner/name): set on PRs read across repos (your
+	// pull requests).
 	Repo string
-	URL  string
+	// URL is the PR's page on GitHub.
+	URL string
+	// Closes are the issues it closes when merged, as GitHub has them.
+	Closes []issueRef `json:"-"`
 }
 
 // LaneView is a lane with everything read live: its work tree, its agent, its
@@ -64,6 +67,9 @@ type LaneView struct {
 	// Shared are the apps every lane shares (one stack): their being up says
 	// nothing about this lane.
 	Shared []string
+	// Linked is the ticket the repo's tracker has for the lane's pull request or
+	// branch: nil when it was not asked or did not answer, without an ID when there is none.
+	Linked *linkedTicket
 }
 
 type prCache struct {
@@ -92,7 +98,7 @@ func openPRsOf(repoPath string, maxAge time.Duration) []*PR {
 	return open
 }
 
-const prFields = "number,title,state,isDraft,headRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests"
+const prFields = "number,url,title,state,isDraft,headRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests,closingIssuesReferences"
 
 func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 	prMu.Lock()
@@ -104,6 +110,7 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 
 	type item struct {
 		Number int    `json:"number"`
+		URL    string `json:"url"`
 		Title  string `json:"title"`
 		State  string `json:"state"`
 		Draft  bool   `json:"isDraft"`
@@ -117,6 +124,7 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 			Name  string `json:"name"`
 			Slug  string `json:"slug"`
 		} `json:"reviewRequests"`
+		Closes []issueRef `json:"closingIssuesReferences"`
 		Author struct {
 			Login string `json:"login"`
 			IsBot bool   `json:"is_bot"`
@@ -153,9 +161,9 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 		if _, seen := prs[it.Branch]; seen {
 			continue
 		}
-		pr := &PR{Number: it.Number, Title: it.Title, State: it.State, Head: it.Head, Draft: it.Draft,
+		pr := &PR{Number: it.Number, URL: it.URL, Title: it.Title, State: it.State, Head: it.Head, Draft: it.Draft,
 			Branch: it.Branch, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross,
-			Review: it.Review, Conflicts: it.Merge == "CONFLICTING"}
+			Review: it.Review, Conflicts: it.Merge == "CONFLICTING", Closes: it.Closes}
 		for _, who := range it.Asked {
 			if name := cmp.Or(who.Login, who.Slug, who.Name); name != "" {
 				pr.Reviewers = append(pr.Reviewers, name)
