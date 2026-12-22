@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// The status column says what a row waits for, and on whom, as guss's WAITING
-// does. State is "me" when it is on the person (they are counted as waiting
+// The status column says what a row waits for, and on whom.
+// State is "me" when it is on the person (they are counted as waiting
 // for you and drawn in colour), "ready" when the next step is theirs but
 // nothing is wrong, "merged" or "closed" when the PR is over, "wait" when it waits on
 // someone or something else, and "" when the agent's state says it all.

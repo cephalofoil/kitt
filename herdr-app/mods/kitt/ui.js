@@ -1,5 +1,5 @@
 // kitt's mod: the look. Small builders over gpui-kit, colours from theme() only
-// (the shape of Solvo Guss's board: proportional UI font, tiles, rounded rows,
+// (proportional UI font, tiles, rounded rows,
 // pills, key caps, ring spinners). Never .line_height(n) with a number: it is a
 // multiple, not px, and text vanishes.
 
