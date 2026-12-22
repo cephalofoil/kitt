@@ -140,6 +140,8 @@ An unknown key, an unknown kind or a Linear tracker without `team` is an error t
 
 Linear's links open in its desktop app when the machine has it, else in the browser. Opening a pull request needs no API key; a ticket does only when kitt has not kept its address. A lane made from a pull request has no ticket of its own: in a Linear repo kitt reads it from the branch name (`tom/eng-12-login` is ENG-12), to show, read and open it. Nothing is posted to a ticket found that way.
 
+**A pull request's ticket.** In a Linear repo the dashboard asks Linear which ticket each open pull request is linked to, and shows it (in the herdr app with its status), on lanes and on pull requests without one. The link is Linear's own: by the branch, by `Fixes ENG-12` in the pull request, or made by hand in Linear. A ticket the text only mentions does not count. Of several, the one the pull request closes is shown. A lane made from a ticket keeps that one; a pull request Linear has no ticket for says `no ticket`. It needs the API key, and an answer is kept for two minutes.
+
 `kitt-linear` (below) is Linear's own button: it hands the issue to `kitt new` with Linear's branch name and prompt, and needs no token. The tracker is kitt asking Linear itself, from the terminal or the dashboard, and moving the issue as well.
 
 ## From Linear

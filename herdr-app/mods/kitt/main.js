@@ -775,6 +775,8 @@ export default class Kitt extends View {
       case "ticket":
         // No ticket: the lane's name, cut short by kitt.
         if (cell.state === "lane") return div().id(`tk-${row.id}`).min_w(0).tooltip(`lane ${row.cells.name ? row.cells.name.text : ""}`).child(Mono(cell.text, t.foreground, f, TEXT.mono));
+        // A pull request Linear has no ticket for: said, but quietly.
+        if (cell.state === "none") return Text(cell.text, t.muted, TEXT.small);
         // No ticket, a pull request: "PR #514", a link to it.
         return this.linkCell(row, cell, cell.state === "pr" ? "no ticket · " : "", f, p);
       case "state": {

@@ -31,6 +31,8 @@ var (
 type prRow struct {
 	Repo string
 	PR   *PR
+	// Linked is its ticket in Linear, as on LaneView.
+	Linked *linkedTicket
 }
 
 type dash struct {
@@ -137,6 +139,11 @@ func load() tea.Msg {
 			}
 		}
 	}
+	of := make([]*LaneView, len(lanes))
+	for i := range lanes {
+		of[i] = &lanes[i]
+	}
+	fillLinked(linearTeams(loadGlobal().Repos), of, prs, nil)
 	phoneApp := false
 	for _, repo := range loadGlobal().Repos {
 		phoneApp = phoneApp || loadRepoConfig(repo.Path, "").expo() != nil
@@ -318,7 +325,12 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return start("checking out PR #"+number, "pr", number, "--repo", pr.Repo)
 		case "o":
 			return start("opening PR #"+number, "open", "--pr", number, "--repo", pr.Repo)
-		case "e", "g", "h", "i", "u", "d", "c", "p", "l", "L", "a", "x":
+		case "l":
+			if !pr.Linked.known() {
+				return say("PR #" + number + " has no ticket")
+			}
+			return start("opening "+pr.Linked.ID, "open", "--url", pr.Linked.URL)
+		case "e", "g", "h", "i", "u", "d", "c", "p", "L", "a", "x":
 			return say("PR #" + number + " has no lane yet: enter checks it out")
 		}
 		return d, nil
@@ -667,6 +679,8 @@ func laneTitle(row LaneView) string {
 	// A Linear lane has no title of its own: its ticket goes where an issue's number does.
 	if row.State != nil && row.State.Ticket != "" && row.State.Issue == 0 {
 		title = row.State.Ticket + " " + title
+	} else if ownTicket(row.State) == nil && row.Linked.known() {
+		title = row.Linked.ID + " " + title
 	}
 	return title
 }
@@ -803,7 +817,11 @@ func (d dash) View() string {
 			if pr.PR.Draft {
 				draft = dim.Render(" draft")
 			}
-			b.WriteString(pointer + dim.Render("◦ ") + label + cut(pr.PR.Title, min(70, max(20, width-60))) + " " +
+			title := pr.PR.Title
+			if pr.Linked.known() {
+				title = pr.Linked.ID + " " + title
+			}
+			b.WriteString(pointer + dim.Render("◦ ") + label + cut(title, min(70, max(20, width-60))) + " " +
 				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + draft + "\n")
 		}
 	}

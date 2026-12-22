@@ -19,6 +19,8 @@ type minePR struct {
 	PR   *PR
 	Why  string
 	Repo string
+	// Linked is its ticket in Linear, as on LaneView.
+	Linked *linkedTicket
 }
 
 type mineCache struct {

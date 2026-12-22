@@ -180,6 +180,14 @@ func ticketStateCell(ts *ticketState) Cell {
 	return Cell{Text: strings.ToLower(ts.Name), Tone: tone, State: ts.Kind}
 }
 
+// ownState is the lane's state when the lane has a ticket of its own, else nil.
+func ownState(st *LaneState) *LaneState {
+	if ownTicket(st) == nil {
+		return nil
+	}
+	return st
+}
+
 // fillTicketStates reads the ticket status of every lane of the repos that
 // show the column, one call per repo (GitHub) or one for all (Linear).
 func fillTicketStates(lanes []laneIn, repos []RepoRef, shown map[string]bool, trackers map[string]string) {
@@ -190,7 +198,7 @@ func fillTicketStates(lanes []laneIn, repos []RepoRef, shown map[string]bool, tr
 	numbers := map[string][]int{}
 	var tickets []string
 	for _, l := range lanes {
-		st := l.View.State
+		st := ownState(l.View.State)
 		if st == nil || !shown[l.View.Repo] || !l.View.Managed {
 			continue
 		}
@@ -208,8 +216,15 @@ func fillTicketStates(lanes []laneIn, repos []RepoRef, shown map[string]bool, tr
 	lin := linearTicketStates(tickets, 2*time.Minute)
 	for i := range lanes {
 		v := lanes[i].View
-		st := v.State
-		if st == nil || !shown[v.Repo] || !v.Managed {
+		if !shown[v.Repo] || !v.Managed {
+			continue
+		}
+		st := ownState(v.State)
+		if st == nil {
+			// Not made from a ticket: the state came with the one Linear links to it.
+			if v.Linked.known() {
+				lanes[i].Ticket = &v.Linked.State
+			}
 			continue
 		}
 		if trackers[v.Repo] == "linear" && st.Ticket != "" {

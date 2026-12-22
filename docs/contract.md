@@ -41,7 +41,7 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
     "tracker": "github|linear",             // where the repo's tickets are (repo sections)
     "parent": "repo:shop", "folded": true,  // a sub-section (a repo's PRs) and whether it starts folded
     "empty": "no lanes yet · n starts one", // said instead of rows when there are none
-    "columns": null,                        // set when the section has columns of its own (repo-prs, mine, a Linear repo)
+    "columns": null,                        // set when the section has columns of its own (repo-prs, mine, a Linear repo); with ticket and state for a Linear repo's pull requests
     "rows": [ /* rows, below */ ]
   }],
   "legend": [{ "key": "enter", "label": "menu" }],
@@ -67,7 +67,7 @@ A row:
 
 A cell with an `action` is a link: a click runs the row's action of that id (the ticket, the pull request, the proof). kitt picks it by the repo's tracker, so a UI never works out where a link goes; the action's `detail` or `label` says it.
 
-Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|lane (no ticket: the lane's name); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|sheet (a proof sheet and no run)|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
+Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|pr|lane (no ticket: the lane's name)|none (a pull request's row in a Linear repo: `no ticket`, or empty while Linear has not answered); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|sheet (a proof sheet and no run)|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
 
 The status column is the agent (`agent`), what the row waits for (`status`) and the git counts (`git`), drawn together. kitt decides the order: an agent that asks or is done, a merged or closed PR, conflicts, failing checks, requested changes, a failed proof, then draft, running checks, approval, reviewers, and before a PR: commits, changes, not started.
 
