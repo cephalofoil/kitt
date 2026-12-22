@@ -173,11 +173,22 @@ func treeOf(dir string) string {
 }
 
 func readJSON(path string, into any) error {
-	data, err := os.ReadFile(path)
+	var data []byte
+	err := whileReplaced(func() (err error) { data, err = os.ReadFile(path); return err })
 	if err != nil {
 		return err
 	}
 	return json.Unmarshal(data, into)
+}
+
+// whileReplaced runs one step on a file again for up to a second while another
+// process has it open or is just replacing it, which only Windows refuses.
+func whileReplaced(step func() error) error {
+	for end := time.Now().Add(time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if err := step(); err == nil || !inUse(err) || time.Now().After(end) {
+			return err
+		}
+	}
 }
 
 // writeJSON replaces the file in one step, so a reader never sees half of it.
@@ -193,7 +204,11 @@ func writeJSON(path string, value any) error {
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := whileReplaced(func() error { return os.Rename(tmp, path) }); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 func ago(t time.Time) string {

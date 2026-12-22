@@ -142,19 +142,33 @@ type ProofState struct {
 func statePath() string { return filepath.Join(configDir(), "state.json") }
 
 func loadState() State {
+	s, _ := readState()
+	return s
+}
+
+// readState is the state, empty when there is no file yet. A file that is
+// there and cannot be read is an error: it does not mean there are no lanes.
+func readState() (State, error) {
 	var s State
-	_ = readJSON(statePath(), &s)
+	err := readJSON(statePath(), &s)
+	if os.IsNotExist(err) {
+		err = nil
+	}
 	if s.Lanes == nil {
 		s.Lanes = map[string]*LaneState{}
 	}
-	return s
+	return s, err
 }
 
 // updateState reads, changes and writes the state under a lock, so two kitt
 // processes (a dashboard and an agent's `kitt proof`) never lose each other's write.
 func updateState(change func(*State)) error {
 	return locked("state", func() error {
-		s := loadState()
+		s, err := readState()
+		if err != nil {
+			// Written back, an empty state would forget every lane.
+			return fail("%s cannot be read, so nothing was changed: %v", statePath(), err)
+		}
 		change(&s)
 		return writeJSON(statePath(), s)
 	})
