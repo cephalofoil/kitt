@@ -87,9 +87,11 @@ type laneStatusJSON struct {
 	Repo string `json:"repo"`
 	Lane string `json:"lane"`
 	// Tracker is where the repo's pull requests (and its tickets) open: github or linear.
-	Tracker string            `json:"tracker"`
-	Ticket  *ticketStatusJSON `json:"ticket"`
-	Proof   *proofStatusJSON  `json:"proof"`
+	Tracker string `json:"tracker"`
+	// Pulls is the address a pull request's number is put behind to open it there, "" when unknown.
+	Pulls  string            `json:"pulls"`
+	Ticket *ticketStatusJSON `json:"ticket"`
+	Proof  *proofStatusJSON  `json:"proof"`
 }
 
 type ticketStatusJSON struct {
@@ -100,6 +102,8 @@ type ticketStatusJSON struct {
 	Title string `json:"title"`
 	State string `json:"state"`
 	Kind  string `json:"kind"`
+	// URL is the ticket's page, "" while kitt does not know it.
+	URL string `json:"url"`
 }
 
 type proofStatusJSON struct {
@@ -116,13 +120,13 @@ type proofStatusJSON struct {
 
 // laneStatusOf is a lane with its ticket as the tracker has it (laneLinked).
 func laneStatusOf(lane Lane, cfg RepoConfig, linked *linkedTicket) laneStatusJSON {
-	out := laneStatusJSON{V: viewVersion, Repo: lane.Repo, Lane: lane.Name, Tracker: cmp.Or(cfg.Tracker.Kind, "github")}
+	out := laneStatusJSON{V: viewVersion, Repo: lane.Repo, Lane: lane.Name, Tracker: cmp.Or(cfg.Tracker.Kind, "github"), Pulls: pullsPage(lane.Main, cfg.Tracker.linear())}
 	if !lane.Managed {
 		return out
 	}
 	team := cfg.Tracker.linearTeam()
 	if t := shownTicket(LaneView{Lane: lane, Linked: linked}, team); t != nil {
-		out.Ticket = &ticketStatusJSON{ID: t.ID, On: t.On}
+		out.Ticket = &ticketStatusJSON{ID: t.ID, On: t.On, URL: ticketPage(lane.Main, t, linked)}
 		if ownTicket(lane.State) != nil {
 			out.Ticket.Title = lane.State.Title
 		}

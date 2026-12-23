@@ -247,12 +247,39 @@ func askTicketPage(lane Lane, cfg RepoConfig, id string) (string, error) {
 
 // --- the pull request ----------------------------------------------------------------
 
+// pullsPage is what a pull request's number is put behind to have its page: on
+// Linear's review pages in a Linear repo, else on GitHub. "" without a GitHub remote.
+func pullsPage(path string, linear bool) string {
+	slug := remoteSlug(path)
+	switch {
+	case slug == "":
+		return ""
+	case linear:
+		return "https://linear.review/" + slug + "/pull/"
+	}
+	return "https://github.com/" + slug + "/pull/"
+}
+
+// ticketPage is a ticket's page as far as kitt knows it without asking, else "".
+func ticketPage(path string, t *laneTicket, linked *linkedTicket) string {
+	switch {
+	case t.URL != "":
+		return t.URL
+	case linked.known() && linked.ID == t.ID && linked.URL != "":
+		return linked.URL
+	}
+	if slug := remoteSlug(path); t.On == "github" && slug != "" {
+		return "https://github.com/" + slug + "/issues/" + strings.TrimPrefix(t.ID, "#")
+	}
+	return ""
+}
+
 // openPullRequest opens a repo's pull request where its tracker is: on Linear's
 // review page, or on GitHub (always with github). It says what it opened.
 func openPullRequest(repo RepoRef, number string, github bool) (string, error) {
 	if !github && loadRepoConfig(repo.Path, "").Tracker.linear() {
-		if slug := remoteSlug(repo.Path); slug != "" && isNumber(number) {
-			return "opened PR #" + number + " in Linear", openLink("https://linear.review/" + slug + "/pull/" + number)
+		if pulls := pullsPage(repo.Path, true); pulls != "" && isNumber(number) {
+			return "opened PR #" + number + " in Linear", openLink(pulls + number)
 		}
 	}
 	if _, err := run(repo.Path, "gh", "pr", "view", number, "--web"); err != nil {

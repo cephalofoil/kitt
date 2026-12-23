@@ -178,7 +178,7 @@ test("the lane's ticket number is a link: a click opens it through kitt, and no 
     await plugin.tui(on.api, undefined, {} as never)
 
     const render = await testRender(() => on.slots.session_prompt?.({}, { session_id: 's1' }) as never, { width: 100, height: 12 })
-    const band = await shown(render, /ENG-12 · in progress/)
+    const band = await shown(render, /◆ ENG-12  in progress/)
 
     expect(band).not.toContain('Log in once')
     expect(band).toMatch(/ENG-12 .* Open *$/m)

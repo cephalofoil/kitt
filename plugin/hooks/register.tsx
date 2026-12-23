@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { duration, headline, overall } from '../pr-watch/core/parse'
 import type { Overall } from '../pr-watch/core/parse'
-import { type Answer, createState, createSteps, MOST, namesOf, stageOf, tail, ticketOf, why } from '../pr-watch/core/steps'
+import { type Answer, createState, createSteps, MOST, namesOf, pagesOf, stageOf, tail, ticketOf, why } from '../pr-watch/core/steps'
 import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../pr-watch/types'
 
 const PANE = 'pr-watch'
@@ -276,28 +276,14 @@ async function hand($: EngineInterface, pr: PrWatchSnapshot) {
   })
 }
 
-async function browse($: EngineInterface, pr: PrWatchSnapshot) {
-  $.ui.toast(await stepsFor($).openPr(pr.number), { timeoutMs: 8000 })
-}
-
 async function openProof($: EngineInterface) {
   $.ui.toast(await stepsFor($).openProof(), { timeoutMs: 8000 })
 }
 
-/** A number as a link: a click opens it where kitt says the tracker is. No colour and no key of its own. */
-function numberLink({ Button, Text }: ReturnType<EngineInterface['ui']['resolve']>, key: 'ticket' | 'pr', label: string, open: () => Promise<unknown>) {
-  return (
-    <Button key={key} plain onPress={open}>
-      <Text underline>{label}</Text>
-    </Button>
-  )
+/** Text that is a hyperlink where its page is known: no button, so nothing lights up under the pointer. */
+function linked({ Link }: ReturnType<EngineInterface['ui']['resolve']>, page: string, text: string) {
+  return page === '' ? text : <Link href={page}>{text}</Link>
 }
-
-const ticketLink = ($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, id: string) =>
-  numberLink(ui, 'ticket', id, async () => $.ui.toast(await stepsFor($).openTicket(id), { timeoutMs: 8000 }))
-
-const prLink = ($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, pr: PrWatchSnapshot) =>
-  numberLink(ui, 'pr', `PR #${pr.number}`, () => browse($, pr))
 
 /** The lane's proof in two or three words, as kitt's dashboard has them, and their colour. */
 function proofWords(proof: NonNullable<PrWatchLane['proof']>): { text: string; color?: string } {
@@ -319,19 +305,22 @@ async function openPane($: EngineInterface): Promise<PrWatchSnapshot | null> {
   return pr
 }
 
-/** What the line starts with: the ticket, the PR, and where the work stands. */
-function headOf($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
+/** What the line starts with: the ticket, then the PR and where it stands in one colour. */
+function headOf(ui: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
   const { Box, Text } = ui
   const id = ticketOf(lane, pr)
+  const page = pagesOf(lane, pr)
   const { stage, text } = stageOf(lane, pr)
 
   return (
-    <Box columnGap={1}>
-      {id !== '' && ticketLink($, ui, id)}
-      {id === '' && lane !== null && <Text dimColor>no ticket</Text>}
-      {(id !== '' || lane !== null) && (pr !== null || text !== '') && <Text dimColor>·</Text>}
-      {pr !== null && prLink($, ui, pr)}
-      {text !== '' && (stage === 'ticket' ? <Text dimColor>{text}</Text> : <Text color={HEAD[stage].color}>{HEAD[stage].mark} {text}</Text>)}
+    <Box columnGap={2}>
+      {id !== '' && <Text bold>◆ {linked(ui, page.ticket, id)}</Text>}
+      {id === '' && lane !== null && <Text dimColor>◇ no ticket</Text>}
+      {pr === null || stage === 'ticket' ? (
+        text !== '' && <Text dimColor>{text}</Text>
+      ) : (
+        <Text bold color={HEAD[stage].color}>{HEAD[stage].mark} {linked(ui, page.pr, `PR #${pr.number}`)} {text}</Text>
+      )}
     </Box>
   )
 }
@@ -345,7 +334,7 @@ function laneLine($: EngineInterface, ui: ReturnType<EngineInterface['ui']['reso
 
   return (
     <Box columnGap={1} flexWrap="wrap">
-      {ticket !== null && ticketLink($, ui, ticket.id)}
+      {ticket !== null && <Text bold>◆ {linked(ui, ticket.url ?? '', ticket.id)}</Text>}
       {ticket !== null && Boolean(ticket.title) && <Text bold>{ticket.title}</Text>}
       {ticket !== null && Boolean(ticket.state) && <Text dimColor>· {ticket.state}</Text>}
       {ticket !== null && words !== null && <Text dimColor>·</Text>}
@@ -822,7 +811,7 @@ export const register: Register = (on, options) => {
         )}
         <Box columnGap={2}>
           <Box columnGap={3} flexWrap="wrap" flexGrow={1} flexShrink={1}>
-            {(branchPr !== null || hasLane) && headOf($, ui, lane, branchPr)}
+            {(branchPr !== null || hasLane) && headOf(ui, lane, branchPr)}
             {lane !== null && lane.proof !== null && (
               <Button key="proof" plain dimColor hotkey="v" label={proofWords(lane.proof).text} onPress={() => openProof($)} />
             )}
@@ -971,7 +960,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column" width={width}>
         {stop}
         <Box columnGap={1}>
-          {prLink($, ui, pr)}
+          <Text bold color={head.color}>{head.mark} {linked(ui, pagesOf(lane, pr).pr, `PR #${pr.number}`)}</Text>
           <Text bold wrap="truncate-end">{pr.title}</Text>
         </Box>
         <Box>

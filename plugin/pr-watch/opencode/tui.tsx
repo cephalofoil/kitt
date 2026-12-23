@@ -599,18 +599,14 @@ const tui: TuiPlugin = async (api, options) => {
 
   const openTicket = async (id: string) => toast(await steps.openTicket(id))
 
-  /** A number as a link: a click opens it where kitt says the tracker is. */
-  const NumberLink = (props: { label: string; run: () => unknown }) => {
-    const [isOver, setOver] = createSignal(false)
+  /** Text a click opens where kitt says the tracker is; nothing lights up under the pointer. */
+  const Opens = (props: { run: () => unknown; children: JSX.Element }) => (
+    <box flexShrink={0} onMouseUp={() => void props.run()}>{props.children}</box>
+  )
 
-    return (
-      <box flexShrink={0} onMouseOver={() => setOver(true)} onMouseOut={() => setOver(false)} onMouseUp={() => void props.run()}>
-        <text fg={isOver() ? theme().primary : theme().text}><u>{props.label}</u></text>
-      </box>
-    )
-  }
-
-  const TicketLink = (props: { id: string }) => <NumberLink label={props.id} run={() => openTicket(props.id)} />
+  const Ticket = (props: { id: string }) => (
+    <Opens run={() => openTicket(props.id)}><text fg={theme().text}><b>◆ {props.id}</b></text></Opens>
+  )
 
   const ticket = () => lane()?.ticket ?? null
 
@@ -625,14 +621,15 @@ const tui: TuiPlugin = async (api, options) => {
     }
 
     return (
-      <box flexDirection="row" flexShrink={0} gap={1}>
-        <Show when={id() !== ''} fallback={<Show when={lane() !== null}><text fg={theme().textMuted}>no ticket</text></Show>}>
-          <TicketLink id={id()} />
+      <box flexDirection="row" flexShrink={0} gap={2}>
+        <Show when={id() !== ''} fallback={<Show when={lane() !== null}><text fg={theme().textMuted}>◇ no ticket</text></Show>}>
+          <Ticket id={id()} />
         </Show>
-        <Show when={(id() !== '' || lane() !== null) && (view().own !== null || now().text !== '')}><text fg={theme().textMuted}>·</text></Show>
-        <Show when={view().own}>{own => <NumberLink label={`PR #${own().number}`} run={browse} />}</Show>
-        <Show when={now().text !== ''}>
-          <text fg={theme()[look()?.color ?? 'textMuted']}>{look() === null ? '' : `${look()?.mark} `}{now().text}</text>
+        <Show
+          when={look()}
+          fallback={<Show when={now().text !== ''}><text fg={theme().textMuted}>{now().text}</text></Show>}
+        >
+          {its => <Opens run={browse}><text fg={theme()[its().color]}><b>{its().mark} PR #{view().own?.number} {now().text}</b></text></Opens>}
         </Show>
       </box>
     )
@@ -751,7 +748,7 @@ const tui: TuiPlugin = async (api, options) => {
           return (
             <box flexDirection="column">
               <box flexDirection="row" gap={1}>
-                <NumberLink label={`PR #${open().number}`} run={browse} />
+                <Opens run={browse}><text fg={theme()[head().color]}><b>{head().mark} PR #{open().number}</b></text></Opens>
                 <text fg={theme().text} wrapMode="none" truncate><b>{open().title}</b></text>
               </box>
               <text>
@@ -763,7 +760,7 @@ const tui: TuiPlugin = async (api, options) => {
                 {its => (
                   <box flexDirection="row" gap={1}>
                     <text fg={theme().textMuted}>Ticket </text>
-                    <TicketLink id={its().id} />
+                    <Ticket id={its().id} />
                     <text wrapMode="none" truncate>{its().title ?? ''}{its().state ? ` · ${its().state}` : ''}</text>
                   </box>
                 )}
