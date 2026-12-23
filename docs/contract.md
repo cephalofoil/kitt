@@ -86,7 +86,7 @@ An action:
 }
 ```
 
-The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, else the last run's page), `proof-run` (the run's page, when there is a sheet too), `browser` (the web app). `set-ticket` asks for a ticket (`ask`) and gives it to the lane or, in a Linear repo, links the pull request to it.
+The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, its page when there is one, else the last run's page), `proof-run` (the run's page, when there is a sheet too), `browser` (the web app). `set-ticket` asks for a ticket (`ask`) and gives it to the lane or, in a Linear repo, links the pull request to it.
 
 Tones: `fg dim muted accent good warn bad cyan magenta`. A UI maps them to its theme.
 
@@ -133,7 +133,7 @@ For a UI beside the lane's agent (pr-watch), run in the lane's folder or with it
 
 ## An issue: `kitt issue --json`
 
-`kitt issue [issue|lane] [--repo r] --json` → `{v, id, on (github|linear), title, state, url, labels, description, comments: [{author, created, body, proof}]}`, newest comment last. `proof` marks a comment kitt posted for a proof.
+`kitt issue [issue|lane] [--repo r] --json` → `{v, id, on (github|linear), title, state, url, labels, description, comments: [{author, created, body, proof}]}`, newest comment last. `proof` marks a comment kitt posted for the change: a test card, a proof sheet or a proof's shots.
 
 ## Settings: `kitt config`
 

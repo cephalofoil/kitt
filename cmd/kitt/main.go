@@ -74,6 +74,11 @@ const usage = `kitt — lanes for parallel work
                                  or wipe it to the lane's migrations and seed (reset and use both make the lane its owner)
   kitt fork <slice> [--lane l]   a sub-worktree of the lane for one slice: branch <lane-branch>-<slice> from its tip,
         [--apps a,b] [--no-setup]  installed (hooks included) so commits run the repo's hooks; kitt rm removes it
+  kitt card init [lane]          start the lane's test card: what is new, how to try it, what was not checked
+  kitt card post [file.md]       put it on the ticket (or the pull request without one): one comment, edited from then on
+        [--lane l] [--dry-run] [--not-visible why]
+  kitt card pair <before.png> <after.png> [--crop x,y,w,h] [--out f.png]  two shots side by side as one picture for it
+  kitt card [lane]               where the lane's card is, and whether the code changed since
   kitt proof begin [--wait 10m] [--hosted] [--keep-db]  take the emulator (and the stack in single mode), load the lane's app
   kitt proof shot <label>        a screenshot into the proof
   kitt proof add <file> [label]  any other image into the proof
@@ -83,6 +88,7 @@ const usage = `kitt — lanes for parallel work
                                  (or moved to its next version); --issue names it when the lane has no ticket
   kitt proof sheet [spec|issue]  draw the sheet: panels (compare, feature, sequence), marks drawn onto the shots, the
         [--grid] [--out f.png]     acceptance criteria and the versions; --grid lays a pixel grid over every shot
+  kitt proof sheet html [spec|issue]  the sheet as one HTML file with its shots in it, to look through or publish
   kitt proof sheet marks <before.png> <after.png>  boxes around what differs between two shots, as marks
   kitt proof sheet grid <shot>   one shot with its pixel grid, for placing marks by hand
   kitt proof sheet post [spec|issue]  the sheet on the issue: one comment, edited on every new version
@@ -152,7 +158,7 @@ func main() {
 	}
 	commands := map[string]func([]string) error{
 		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "issue": cmdIssue, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
-		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
+		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "card": cmdCard, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"tracker": cmdTracker, "ticket": cmdTicket, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,

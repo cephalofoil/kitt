@@ -32,8 +32,8 @@ type issueComment struct {
 	Author  string    `json:"author"`
 	Created time.Time `json:"created"`
 	Body    string    `json:"body"`
-	// Proof: kitt posted it for a proof (a sheet, or loose shots). It says what
-	// was shown, not what was asked for.
+	// Proof: kitt posted it for the change (a test card, a proof sheet, or loose
+	// shots). It says what was shown, not what was asked for.
 	Proof bool `json:"proof"`
 }
 
@@ -157,7 +157,7 @@ func readIssue(cfg RepoConfig, dir, id string) (issueView, error) {
 		return issueView{}, fail("%s was read, its comments were not: %v", view.ID, err)
 	}
 	for _, c := range list {
-		view.Comments = append(view.Comments, issueComment{Author: c.Author, Created: c.Created, Body: c.Body, Proof: isProofComment(c.Body)})
+		view.Comments = append(view.Comments, issueComment{Author: c.Author, Created: c.Created, Body: c.Body, Proof: isProofComment(c.Body) || cardBranch(c.Body) != ""})
 	}
 	return view, nil
 }
@@ -192,7 +192,7 @@ func writeIssue(out io.Writer, v issueView) {
 			head += " · " + c.Created.Local().Format("2006-01-02 15:04")
 		}
 		if c.Proof {
-			head += " · a proof kitt posted, not part of the issue"
+			head += " · a test card or proof kitt posted, not part of the issue"
 		}
 		fmt.Fprintf(out, "\n--- %s\n\n%s\n", head, clean(c.Body))
 	}

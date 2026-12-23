@@ -5,7 +5,7 @@ import type { TuiPlugin, TuiPluginModule } from '@opencode-ai/plugin/tui'
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js'
 
 import { duration, headline, overall } from '../core/parse'
-import { type Answer, createSteps, frontOf, MOST, openLabel, tail, why } from '../core/steps'
+import { type Answer, createSteps, MOST, namesOf, stageOf, tail, ticketOf, why } from '../core/steps'
 import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../types'
 import { runIn, stream, TOOL } from './host'
 
@@ -599,187 +599,125 @@ const tui: TuiPlugin = async (api, options) => {
 
   const openTicket = async (id: string) => toast(await steps.openTicket(id))
 
-  /** A ticket's number as a link: a click opens it where kitt says the tracker is. */
-  const TicketLink = (props: { id: string }) => {
+  /** A number as a link: a click opens it where kitt says the tracker is. */
+  const NumberLink = (props: { label: string; run: () => unknown }) => {
     const [isOver, setOver] = createSignal(false)
 
     return (
-      <box flexShrink={0} onMouseOver={() => setOver(true)} onMouseOut={() => setOver(false)} onMouseUp={() => void openTicket(props.id)}>
-        <text fg={isOver() ? theme().text : theme().primary}><u>{props.id}</u></text>
+      <box flexShrink={0} onMouseOver={() => setOver(true)} onMouseOut={() => setOver(false)} onMouseUp={() => void props.run()}>
+        <text fg={isOver() ? theme().primary : theme().text}><u>{props.label}</u></text>
       </box>
     )
   }
+
+  const TicketLink = (props: { id: string }) => <NumberLink label={props.id} run={() => openTicket(props.id)} />
 
   const ticket = () => lane()?.ticket ?? null
 
-  /** The ticket first, the PR last, as in every view of kitt. */
-  const Head = (props: { pr: PrWatchSnapshot | null; keys: JSX.Element }) => {
-    const front = () => frontOf(lane(), props.pr)
-    const head = () => (props.pr === null ? null : HEAD[overall(props.pr)])
-    const kind = () => theme()[front().kind === 'progress' ? 'warning' : front().kind === 'done' ? 'success' : front().kind === 'review' ? 'primary' : 'textMuted']
+  /** What the line starts with: the ticket, the PR, and where the work stands. */
+  const Head = () => {
+    const id = () => ticketOf(lane(), view().own)
+    const now = () => stageOf(lane(), view().own)
+    const look = () => {
+      const { stage } = now()
+
+      return stage === 'ticket' ? null : HEAD[stage]
+    }
 
     return (
-      <box flexDirection="column">
-        <box flexDirection="row" justifyContent="space-between" gap={2}>
-          <box flexDirection="row" flexShrink={1} minWidth={0} gap={1}>
-            <Show when={front().id !== ''}><TicketLink id={front().id} /></Show>
-            <text fg={front().isMissing ? theme().textMuted : theme().text} wrapMode="none" truncate>{front().text}</text>
-          </box>
-          <box flexDirection="row" flexShrink={0} gap={1}>
-            <Show when={front().state !== ''}><text fg={kind()}>{front().state}</text></Show>
-            <Show when={head()}>
-              {shown => <text fg={theme()[shown().color]}><b>{shown().mark} PR #{props.pr?.number}</b> {shown().word}</text>}
-            </Show>
-          </box>
-        </box>
-        <box flexDirection="row" flexWrap="wrap" gap={1}>{props.keys}</box>
+      <box flexDirection="row" flexShrink={0} gap={1}>
+        <Show when={id() !== ''} fallback={<Show when={lane() !== null}><text fg={theme().textMuted}>no ticket</text></Show>}>
+          <TicketLink id={id()} />
+        </Show>
+        <Show when={(id() !== '' || lane() !== null) && (view().own !== null || now().text !== '')}><text fg={theme().textMuted}>·</text></Show>
+        <Show when={view().own}>{own => <NumberLink label={`PR #${own().number}`} run={browse} />}</Show>
+        <Show when={now().text !== ''}>
+          <text fg={theme()[look()?.color ?? 'textMuted']}>{look() === null ? '' : `${look()?.mark} `}{now().text}</text>
+        </Show>
       </box>
     )
   }
 
+  /** A part of the line: what is the case, and the key for it. */
+  const Part = (props: { color?: ReturnType<typeof theme>['info']; text: string; children: JSX.Element }) => (
+    <box flexDirection="row" flexShrink={0} gap={1}>
+      <Show when={props.text !== ''}><text fg={props.color ?? theme().info}>{props.text}</text></Show>
+      {props.children}
+    </box>
+  )
+
   const PrKeys = (props: { hasHide?: boolean }) => (
-    <>
-      <Show when={view().failed.length > 0}>
-        <Key label="Retry failed" run={retry} />
-        <Key label="Hand log to the agent" run={hand} />
-      </Show>
-      <Show when={pr()}><Key label={openLabel(lane())} dim run={browse} /></Show>
+    <Show when={view().failed.length > 0}>
+      <Key label="Retry failed" run={retry} />
+      <Key label="Hand log to the agent" run={hand} />
       <Show when={props.hasHide}>
         <Key label="Hide" dim run={() => setHiddenPr(keyOf(pr() as PrWatchSnapshot))} />
       </Show>
-    </>
+    </Show>
   )
+
+  const isShown = () =>
+    view().own !== null || ticket() !== null || view().dirty > 0 || view().hasPush || view().hasRebase
 
   const Band = () => (
     <box flexDirection="column" flexShrink={0} paddingLeft={2} paddingRight={2}>
       <Show when={doing()}>{busy => <text fg={theme().warning} wrapMode="none" truncate>● {busy()}</text>}</Show>
       <Show when={halted()}>{halt => <Stopped halt={halt()} />}</Show>
-      <Show when={view().hasPr || ticket() !== null}>
-        <Head pr={view().own} keys={<PrKeys hasHide={view().hasPr} />} />
-      </Show>
-      <Show when={view().hasPr ? pr() : null}>
-        {open => {
-          const skipped = () => open().checks.filter(check => check.state === 'skipped').length
-
-          return (
-            <box flexDirection="column">
-              <box flexDirection="row" flexWrap="wrap" columnGap={2} marginLeft={2}>
-                <For each={open().checks.filter(check => check.state !== 'skipped')}>
-                  {check => (
-                    <text>
-                      <span style={{ fg: theme()[check.state === 'pass' ? 'success' : check.state === 'fail' ? 'error' : check.state === 'running' ? 'warning' : 'textMuted'] }}>
-                        {GLYPH[check.state]}{' '}
-                      </span>
-                      <span style={{ fg: check.state === 'pass' ? theme().textMuted : theme().text, bold: check.state === 'fail' }}>
-                        {check.name.split(' — ')[0]}
-                      </span>
-                      <span style={{ fg: theme().textMuted }}>
-                        {check.state === 'queued' ? ' queued' : check.seconds === null ? '' : ` ${duration(check.seconds)}`}
-                      </span>
-                    </text>
-                  )}
-                </For>
-                <Show when={skipped() > 0}>
-                  <text fg={theme().textMuted}>– {skipped()} skipped</text>
-                </Show>
-              </box>
-              <For each={view().failed}>
-                {check => {
-                  const log = () => open().logs.find(one => one.jobId === check.jobId)
-
-                  return (
-                    <box flexDirection="column" marginLeft={2}>
-                      <text fg={theme().error} wrapMode="none" truncate>
-                        ✗ {check.name}
-                        {log() === undefined ? ' · log arrives when the run finishes' : log()?.step === '' ? '' : ` › ${log()?.step}`}
-                      </text>
-                      <For each={headline(log()?.lines ?? [], 2)}>
-                        {line => <text fg={theme().textMuted} wrapMode="none" truncate>    {line}</text>}
-                      </For>
-                    </box>
-                  )
-                }}
-              </For>
-            </box>
-          )
-        }}
-      </Show>
-      <Show when={view().dirty > 0 ? git() : null}>
-        {now => (
-          <Row keys={<Key label="Commit" command="prwatch.commit" run={commit} />}>
-            <text wrapMode="none" truncate>
-              <span style={{ fg: theme().info, bold: true }}>● {view().dirty} uncommitted</span>
-              <span style={{ fg: theme().textMuted }}>
-                {' · '}
-                {[now().modified > 0 ? `${now().modified} modified` : '', now().untracked > 0 ? `${now().untracked} new` : '']
-                  .filter(Boolean)
-                  .join(', ')}
-                {view().outgoing > 0 ? ` · ↑ ${view().outgoing} not pushed` : ''}
-              </span>
-            </text>
-          </Row>
-        )}
-      </Show>
-      <Show when={view().hasPush}>
-        <Row keys={<Key label={view().isOpen ? 'Push' : view().outgoing > 0 ? 'Push & open PR' : 'Open PR'} command="prwatch.push" run={push} />}>
-          <text wrapMode="none" truncate>
-            <span style={{ fg: theme().info, bold: true }}>
-              {view().outgoing > 0 ? `↑ ${plural(view().outgoing, 'commit')} not pushed` : '↑ pushed'}
-            </span>
-            <span style={{ fg: theme().textMuted }}>{view().isOpen ? '' : ' · no PR yet'}</span>
-          </text>
-        </Row>
-      </Show>
-      <Show when={view().isDone ? git() : null}>
-        {now => (
-          <Row
-            keys={
-              <Show when={view().dirty === 0}>
-                <Key label={`Switch to ${short(now().base)}`} run={switchToBase} />
-              </Show>
-            }
-          >
-            <text wrapMode="none" truncate>
-              <span style={{ fg: theme().secondary, bold: true }}>✓ PR #{pr()?.number} merged</span>
-              <span style={{ fg: theme().textMuted }}>
-                {' · this branch is done'}
-                {view().dirty === 0 ? '' : ' · commit or stash first to switch'}
-              </span>
-            </text>
-          </Row>
-        )}
-      </Show>
-      <Show when={view().hasRebase ? git() : null}>
-        {now => {
-          const files = () => now().conflicts ?? []
-
-          return (
-            <Row
-              keys={
-                <>
+      <Show when={isShown()}>
+        <box flexDirection="row" justifyContent="space-between" gap={2}>
+          <box flexDirection="row" flexWrap="wrap" flexShrink={1} minWidth={0} columnGap={3}>
+            <Show when={view().own !== null || ticket() !== null}><Head /></Show>
+            <Show when={view().dirty > 0}>
+              <Part text={`● ${view().dirty} uncommitted${view().outgoing > 0 ? `, ${view().outgoing} not pushed` : ''}`}>
+                <Key label="Commit" command="prwatch.commit" run={commit} />
+              </Part>
+            </Show>
+            <Show when={view().hasPush}>
+              <Part text={view().outgoing > 0 ? `↑ ${view().outgoing} not pushed` : ''}>
+                <Key label={view().isOpen ? 'Push' : view().outgoing > 0 ? 'Push & open PR' : 'Open PR'} command="prwatch.push" run={push} />
+              </Part>
+            </Show>
+            <Show when={view().hasRebase ? git() : null}>
+              {now => (
+                <Part color={theme().warning} text={`↓ ${now().behind} behind ${short(now().base)}`}>
+                  <Show when={(now().conflicts ?? []).length > 0}>
+                    <text fg={theme().error}>conflicts in {plural((now().conflicts ?? []).length, 'file')}</text>
+                  </Show>
                   <Key label="Rebase & push" command="prwatch.rebase" run={rebase} />
                   <Key label="Hide" dim run={() => setHiddenRebase(now().baseSha)} />
-                </>
-              }
-            >
-              <text wrapMode="none" truncate>
-                <span style={{ fg: theme().warning, bold: true }}>
-                  ↓ {now().behind} behind {short(now().base)}
-                </span>
-                <span style={{ fg: theme().textMuted }}> · </span>
-                <span style={{ fg: now().conflicts === null ? theme().textMuted : files().length === 0 ? theme().success : theme().error }}>
-                  {now().conflicts === null
-                    ? 'conflict check unavailable'
-                    : files().length === 0
-                      ? 'rebase looks clean'
-                      : `conflicts likely in ${plural(files().length, 'file')}: ` +
-                        files().slice(0, 2).map(path => path.split('/').pop()).join(', ') +
-                        (files().length > 2 ? ', …' : '')}
-                </span>
-              </text>
-            </Row>
-          )
-        }}
+                </Part>
+              )}
+            </Show>
+            <Show when={view().isDone && view().dirty === 0 ? git() : null}>
+              {now => <Key label={`Switch to ${short(now().base)}`} run={switchToBase} />}
+            </Show>
+          </box>
+          <Key label="Open" dim run={open} />
+        </box>
+      </Show>
+      <Show when={view().hasPr && view().failed.length > 0 ? pr() : null}>
+        {open => (
+          <box flexDirection="column" marginLeft={2}>
+            <For each={view().failed}>
+              {check => {
+                const log = () => open().logs.find(one => one.jobId === check.jobId)
+
+                return (
+                  <box flexDirection="column">
+                    <text fg={theme().error} wrapMode="none" truncate>
+                      ✗ {check.name}
+                      {log() === undefined ? ' · log arrives when the run finishes' : log()?.step === '' ? '' : ` › ${log()?.step}`}
+                    </text>
+                    <For each={headline(log()?.lines ?? [], 2)}>
+                      {line => <text fg={theme().textMuted} wrapMode="none" truncate>    {line}</text>}
+                    </For>
+                  </box>
+                )
+              }}
+            </For>
+            <box flexDirection="row" gap={1}><PrKeys hasHide /></box>
+          </box>
+        )}
       </Show>
     </box>
   )
@@ -812,11 +750,10 @@ const tui: TuiPlugin = async (api, options) => {
 
           return (
             <box flexDirection="column">
-              <text fg={theme()[head().color]} wrapMode="none" truncate>
-                <b>
-                  {head().mark} PR #{open().number} · {open().title}
-                </b>
-              </text>
+              <box flexDirection="row" gap={1}>
+                <NumberLink label={`PR #${open().number}`} run={browse} />
+                <text fg={theme().text} wrapMode="none" truncate><b>{open().title}</b></text>
+              </box>
               <text>
                 <span style={{ fg: theme().textMuted }}>Status  </span>
                 <span style={{ fg: theme()[head().color], bold: true }}>{head().word}</span>
@@ -850,6 +787,9 @@ const tui: TuiPlugin = async (api, options) => {
                       : ' · up to date'}
                 </span>
               </text>
+              <Show when={(behind() ?? 0) > 0 && (git()?.conflicts ?? []).length > 0}>
+                <text fg={theme().error} wrapMode="none" truncate>        conflicts likely in {namesOf(git()?.conflicts ?? [])}</text>
+              </Show>
               <text> </text>
               <Show when={open().checks.length === 0}>
                 <text fg={theme().textMuted}>  No checks reported yet.</text>

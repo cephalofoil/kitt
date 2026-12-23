@@ -1,6 +1,6 @@
 ---
 name: lane
-description: Work inside a kitt lane — a worktree with its own ports and a shared emulator. Use when `kitt env` works in the current directory, when asked to prove a change in the app, or when a dev server, Metro port or the emulator is involved in a repo that has a kitt.toml.
+description: Work inside a kitt lane — a worktree with its own ports and a shared emulator. Use when `kitt env` works in the current directory, when asked to hand over or prove a change in the app, or when a dev server, Metro port or the emulator is involved in a repo that has a kitt.toml.
 ---
 
 # Working in a kitt lane
@@ -95,24 +95,20 @@ A lane goes when its PR is merged, its tip is on the remote and its tree is clea
 - Never `--force` past another lane's hold on the stack or the emulator.
 - Never edit a linked env file (it is the main checkout's) or print its secrets.
 
-## Prove a change that is visible in the app: the prover
+## Hand it over: the test card
 
-The emulator is one device for all lanes, and a proof holds a hard lease on it: other lanes wait until it ends. `kitt focus` and `kitt up` leave only a soft one, which the next lane simply takes over.
+A lane ends with a pull request and a **test card**: one comment on the ticket that tells the person what is new, how to try it and what nobody has checked. They test it, usually on their own phone, and decide on the merge.
 
-Do not take the shots or draw the proof sheet yourself. The `kitt:prover` agent does it on a cheaper model: it reads every shot, draws the changes onto them and renders the issue's one **sheet**, with a verdict per acceptance criterion. Start it when the code is ready to be looked at and `kitt check` is green, in the foreground (it needs Bash and Read), and give it:
+```bash
+kitt card init         # starts the card's file and prints what belongs on it, and what this repo wants in pictures
+kitt card post         # puts it on the ticket, or on the pull request when there is no ticket
+kitt card              # where it is, and whether the code changed since
+```
 
-- the lane's path, the issue's id and the base branch (`origin/<base branch>`, which its diff is against),
-- each visible acceptance criterion, by name, with the states a shot must show for it: the normal case and every edge case you built (empty, error, long text, many items, a second user),
-- the screens you changed, each with one sentence on what changed for the person,
-- how to reach each state: the journey for `kitt prove`, or the steps through the app, with what they need first (signed in as whom, which data to create or seed, a deep link),
-- for a change to an existing screen or a bug, the base to prove against: `kitt fork` or a lane at the base, never a bare `git worktree`,
-- for a new version after a fix, what changed since the last proof.
+- Post it when the pull request is open, its checks are green and the review's findings are dealt with. After every later change, correct the card's file and post it again: it stays the same comment.
+- Write it in the ticket's language, for someone who has not read the code. What you did not check stands on the card as not checked.
+- **Pictures** follow the repo's `[proof] mode`, which `kitt card init` prints. `suggest`, the default: post the card without pictures; when the change is one to look at, tell the person in one line which picture you would add. Take it only when they say yes. `off`: none. `required`: one to three for a change that can be seen.
+- When you take pictures: `kitt proof begin`, go straight to the changed screen, `kitt proof shot <label>`, `kitt proof end --pass`. One to three pictures and ten minutes at most, login and data included. When it takes longer, end the proof, post the card without them and say so. For a web app take them with the browser tool. `kitt card pair before.png after.png --crop x,y,w,h` puts two side by side, cut to what changed.
+- `kitt proof begin` holds the one emulator until `kitt proof end`: other lanes wait. When another lane holds the stack, report that and go on without pictures.
 
-It changes no code, commits nothing and posts nothing. It reports a verdict per criterion and the rendered sheet's path.
-
-- **Mismatch**: it checks your handover against the diff and the issue before it takes the emulator. When it names a screen, a criterion or a state you left out, add it and start the prover again.
-- **Fail or partial**: fix what it names, commit, `kitt check`, then start the prover again. It makes the next version of the same sheet (v2, v3, ...).
-- **Stack held by <lane>**: report that and stop. Taking a stack from another agent's test is the person's decision.
-- **Pass**: read the sheet's PNG yourself, then show it to the person: its path and what it shows, per criterion. Post it with `kitt proof sheet post` only after the person says so. That uploads the sheet and posts or edits the issue's one proof comment.
-
-A sheet from a proof on a hosted database (`init --hosted`) shows real people's data and is never posted. Commits after a proof make it stale: prove again after the last change. Never run `kitt proof sheet prune` on your own: it deletes proof folders, and that is the person's call (or the repo's, with `[proof] prune`).
+Do not start the `kitt:prover` agent or draw a proof sheet on your own. The person asks for one with `/kitt:proof-sheet`, or in their own words; then use that skill.

@@ -248,6 +248,13 @@ func TestProofOpensTheNewestSheet(t *testing.T) {
 	if said, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.png") || said != "opened proof sheet v10 of one" {
 		t.Errorf("the newest sheet: %q %q %v", said, last(), err)
 	}
+	drawSheet(t, "ENG-12", time.Now(), "ENG-12-v10.html")
+	if _, err := openProof(lane, false); err != nil || last() != filepath.Join(dir, "ENG-12-v10.html") {
+		t.Errorf("a version's page comes before its PNG: %q %v", last(), err)
+	}
+	if err := os.Remove(filepath.Join(dir, "ENG-12-v10.html")); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := openProof(lane, true); err != nil || last() != filepath.Join(run, "index.html") {
 		t.Errorf("--run: the run's page: %q %v", last(), err)
 	}

@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { duration, headline, overall } from '../pr-watch/core/parse'
 import type { Overall } from '../pr-watch/core/parse'
-import { type Answer, createState, createSteps, frontOf, MOST, openLabel, tail, why } from '../pr-watch/core/steps'
+import { type Answer, createState, createSteps, MOST, namesOf, stageOf, tail, ticketOf, why } from '../pr-watch/core/steps'
 import type { PrWatchGit, PrWatchLane, PrWatchSnapshot } from '../pr-watch/types'
 
 const PANE = 'pr-watch'
@@ -284,14 +284,20 @@ async function openProof($: EngineInterface) {
   $.ui.toast(await stepsFor($).openProof(), { timeoutMs: 8000 })
 }
 
-/** A ticket's number as a link: a click opens it where kitt says the tracker is. No key of its own. */
-function ticketLink($: EngineInterface, { Button, Text }: ReturnType<EngineInterface['ui']['resolve']>, id: string) {
+/** A number as a link: a click opens it where kitt says the tracker is. No colour and no key of its own. */
+function numberLink({ Button, Text }: ReturnType<EngineInterface['ui']['resolve']>, key: 'ticket' | 'pr', label: string, open: () => Promise<unknown>) {
   return (
-    <Button key="ticket" plain onPress={async () => $.ui.toast(await stepsFor($).openTicket(id), { timeoutMs: 8000 })}>
-      <Text bold underline color="cyan">{id}</Text>
+    <Button key={key} plain onPress={open}>
+      <Text underline>{label}</Text>
     </Button>
   )
 }
+
+const ticketLink = ($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, id: string) =>
+  numberLink(ui, 'ticket', id, async () => $.ui.toast(await stepsFor($).openTicket(id), { timeoutMs: 8000 }))
+
+const prLink = ($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, pr: PrWatchSnapshot) =>
+  numberLink(ui, 'pr', `PR #${pr.number}`, () => browse($, pr))
 
 /** The lane's proof in two or three words, as kitt's dashboard has them, and their colour. */
 function proofWords(proof: NonNullable<PrWatchLane['proof']>): { text: string; color?: string } {
@@ -302,28 +308,30 @@ function proofWords(proof: NonNullable<PrWatchLane['proof']>): { text: string; c
   return { text: 'proof sheet' }
 }
 
-/** The head line: the ticket first, what the lane has to show, and the PR last. */
-function headLine($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
+/** Opens the full view, what /pr-watch and the line's Open both do. */
+async function openPane($: EngineInterface): Promise<PrWatchSnapshot | null> {
+  await Promise.all([refreshPr($), refreshLane($)])
+
+  const pr = await read($, snapshot)
+
+  await $.ui.open({ id: PANE, title: pr === null ? 'PR' : `PR #${pr.number}`, rows: pr === null ? 5 : 20 })
+
+  return pr
+}
+
+/** What the line starts with: the ticket, the PR, and where the work stands. */
+function headOf($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
   const { Box, Text } = ui
-  const front = frontOf(lane, pr)
-  const now = pr === null ? null : overall(pr)
-  const words = lane === null || lane.proof === null ? null : proofWords(lane.proof)
-  const color = { progress: 'yellow', review: 'cyan', done: 'green' }[front.kind]
+  const id = ticketOf(lane, pr)
+  const { stage, text } = stageOf(lane, pr)
 
   return (
     <Box columnGap={1}>
-      {front.id !== '' && ticketLink($, ui, front.id)}
-      <Box flexGrow={1} flexShrink={1}>
-        <Text bold={!front.isMissing} dimColor={front.isMissing} wrap="truncate-end">{front.text}</Text>
-      </Box>
-      {front.state !== '' && <Text color={color} dimColor={color === undefined}>{front.state}</Text>}
-      {words !== null && <Text color={words.color}>{words.text}</Text>}
-      {pr !== null && now !== null && (
-        <Text bold color={HEAD[now].color}>
-          {HEAD[now].mark} PR #{pr.number}
-        </Text>
-      )}
-      {now !== null && <Text color={HEAD[now].color}>{HEAD[now].word}</Text>}
+      {id !== '' && ticketLink($, ui, id)}
+      {id === '' && lane !== null && <Text dimColor>no ticket</Text>}
+      {(id !== '' || lane !== null) && (pr !== null || text !== '') && <Text dimColor>·</Text>}
+      {pr !== null && prLink($, ui, pr)}
+      {text !== '' && (stage === 'ticket' ? <Text dimColor>{text}</Text> : <Text color={HEAD[stage].color}>{HEAD[stage].mark} {text}</Text>)}
     </Box>
   )
 }
@@ -666,11 +674,7 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'pr-watch' }, async $ => {
-    await Promise.all([refreshPr($), refreshLane($)])
-
-    const pr = await read($, snapshot)
-
-    await $.ui.open({ id: PANE, title: pr === null ? 'PR' : `PR #${pr.number}`, rows: pr === null ? 5 : 20 })
+    const pr = await openPane($)
 
     return { text: pr === null ? 'pr-watch: this branch has no pull request.' : summary(pr) }
   })
@@ -785,10 +789,9 @@ export const register: Register = (on, options) => {
     const halt = await read($, halted)
 
     const lane = await read($, laneState)
-    // A lane always says what it is for and where its PR stands; hiding the PR takes its checks away.
+    // A lane always says what it is for and where its PR stands; Hide takes the failed checks away.
     const hasLane = lane !== null && (lane.ticket !== null || lane.proof !== null)
     const branchPr = pr !== null && git !== null && pr.branch === git.branch ? pr : null
-    const sheet = lane?.proof?.sheet ?? 0
 
     if (!hasPr && !isDone && dirty === 0 && !hasPush && !hasRebase && !hasLane && busy === null && halt === null) return next(e)
 
@@ -798,7 +801,6 @@ export const register: Register = (on, options) => {
     const { Box, Button, Text } = ui
     const width = Math.max(30, e.props.bodyColumns)
     const failed = hasPr ? pr.checks.filter(check => check.state === 'fail') : []
-    const skipped = hasPr ? pr.checks.filter(check => check.state === 'skipped').length : 0
     const files = git?.conflicts ?? []
 
     return (
@@ -818,35 +820,81 @@ export const register: Register = (on, options) => {
             </Box>
           </Box>
         )}
-        {(hasPr || hasLane) && headLine($, ui, lane, branchPr)}
-        {sheet > 0 && (
-          <Box marginLeft={2}>
-            <Text dimColor>sheet v{sheet}{lane?.proof?.sheet_old ? ', older than the last run' : ''}</Text>
+        <Box columnGap={2}>
+          <Box columnGap={3} flexWrap="wrap" flexGrow={1} flexShrink={1}>
+            {(branchPr !== null || hasLane) && headOf($, ui, lane, branchPr)}
+            {lane !== null && lane.proof !== null && (
+              <Button key="proof" plain dimColor hotkey="v" label={proofWords(lane.proof).text} onPress={() => openProof($)} />
+            )}
+            {git !== null && dirty > 0 && (
+              <Box columnGap={1}>
+                <Text color="cyan">● {dirty} uncommitted{outgoing > 0 ? `, ${outgoing} not pushed` : ''}</Text>
+                <Button
+                  key="commit"
+                  plain
+                  hotkey="c"
+                  label="Commit"
+                  onPress={() => act($, 'The person pressed Commit', () => commitKey($), ASK.commit)}
+                />
+              </Box>
+            )}
+            {hasPush && (
+              <Box columnGap={1}>
+                {outgoing > 0 && <Text color="cyan">↑ {outgoing} not pushed</Text>}
+                <Button
+                  key="push"
+                  plain
+                  hotkey="p"
+                  label={isOpen ? 'Push' : outgoing > 0 ? 'Push & open PR' : 'Open PR'}
+                  onPress={() =>
+                    isOpen
+                      ? act($, 'The person pressed Push', () => stepsFor($).push({}), ASK.push)
+                      : act($, 'The person pressed Push & open PR', () => shipKey($), ASK.ship)
+                  }
+                />
+              </Box>
+            )}
+            {hasRebase && (
+              <Box columnGap={1}>
+                <Text color="yellow">↓ {git.behind} behind {git.base.replace(/^origin\//, '')}</Text>
+                {files.length > 0 && <Text color="red">conflicts in {plural(files.length, 'file')}</Text>}
+                <Button
+                  key="rebase"
+                  plain
+                  hotkey="b"
+                  label="Rebase & push"
+                  onPress={() => {
+                    if (dirty === 0 && git.conflicts !== null && files.length === 0) {
+                      return act($, 'The person pressed Rebase & push', () => stepsFor($).rebase(), rebaseAsk(git.base))
+                    }
+                    // Which side wins differs every time: this one is Claude's from the start.
+                    if (files.length > 0) $.ui.log(`Rebase & push: conflicts likely in ${files.join(', ')}; Claude rebases by hand`)
+
+                    return void $.prompt.submit({ text: rebaseAsk(git.base), asUser: true })
+                  }}
+                />
+                <Button key="hide-rebase" plain dimColor hotkey="h" label="Hide" onPress={() => update($, hiddenRebase, () => git.baseSha)} />
+              </Box>
+            )}
+            {isDone && dirty === 0 && (
+              <Button
+                key="switch"
+                plain
+                hotkey="m"
+                label={`Switch to ${git.base.replace(/^origin\//, '')}`}
+                onPress={() => switchToBase($, git)}
+              />
+            )}
           </Box>
-        )}
-        {hasPr && (
-          <Box flexDirection="column">
-            <Box columnGap={2} flexWrap="wrap" marginLeft={2}>
-              {pr.checks
-                .filter(check => check.state !== 'skipped')
-                .map(check => (
-                  <Box>
-                    <Text color={COLOR[check.state]}>{GLYPH[check.state]} </Text>
-                    <Text bold={check.state === 'fail'} dimColor={check.state === 'pass'}>
-                      {check.name.split(' — ')[0]}
-                    </Text>
-                    <Text dimColor>
-                      {check.state === 'queued' ? ' queued' : check.seconds === null ? '' : ` ${duration(check.seconds)}`}
-                    </Text>
-                  </Box>
-                ))}
-              {skipped > 0 && <Text dimColor>– {skipped} skipped</Text>}
-            </Box>
+          <Button key="open" plain dimColor label="Open" onPress={() => openPane($)} />
+        </Box>
+        {failed.length > 0 && hasPr && (
+          <Box flexDirection="column" marginLeft={2}>
             {failed.map(check => {
               const log = pr.logs.find(one => one.jobId === check.jobId)
 
               return (
-                <Box flexDirection="column" marginLeft={2}>
+                <Box flexDirection="column">
                   <Text color="red" wrap="truncate-end">
                     ✗ {check.name}
                     {log === undefined ? ' · log arrives when the run finishes' : log.step === '' ? '' : ` › ${log.step}`}
@@ -858,106 +906,11 @@ export const register: Register = (on, options) => {
                 </Box>
               )
             })}
-          </Box>
-        )}
-        {(hasPr || hasLane) && (
-          <Box columnGap={2} flexWrap="wrap" marginLeft={2}>
-            {hasPr && failed.length > 0 && <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />}
-            {hasPr && failed.length > 0 && <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />}
-            {lane !== null && lane.proof !== null && (
-              <Button key="proof" plain dimColor hotkey="v" label={sheet > 0 ? 'Open proof sheet' : 'Open proof'} onPress={() => openProof($)} />
-            )}
-            {branchPr !== null && <Button key="web" plain dimColor hotkey="3" label={openLabel(lane)} onPress={() => browse($, branchPr)} />}
-            {hasPr && <Button key="hide-pr" plain dimColor hotkey="x" label={hasLane ? 'Hide checks' : 'Hide'} onPress={() => update($, hiddenPr, () => keyOf(pr))} />}
-          </Box>
-        )}
-        {git !== null && dirty > 0 && (
-          <Box columnGap={1}>
-            <Text bold color="cyan">● {dirty} uncommitted</Text>
-            <Text dimColor>
-              · {[git.modified > 0 ? `${git.modified} modified` : '', git.untracked > 0 ? `${git.untracked} new` : '']
-                .filter(Boolean)
-                .join(', ')}
-              {outgoing > 0 ? ` · ↑ ${outgoing} not pushed` : ''}
-            </Text>
-            <Text> </Text>
-            <Button
-              key="commit"
-              plain
-              hotkey="c"
-              label="Commit"
-              onPress={() => act($, 'The person pressed Commit', () => commitKey($), ASK.commit)}
-            />
-          </Box>
-        )}
-        {hasPush && (
-          <Box columnGap={1}>
-            <Text bold color="cyan">
-              {outgoing > 0 ? `↑ ${plural(outgoing, 'commit')} not pushed` : '↑ pushed'}
-            </Text>
-            {!isOpen && <Text dimColor>· no PR yet</Text>}
-            <Text> </Text>
-            <Button
-              key="push"
-              plain
-              hotkey="p"
-              label={isOpen ? 'Push' : outgoing > 0 ? 'Push & open PR' : 'Open PR'}
-              onPress={() =>
-                isOpen
-                  ? act($, 'The person pressed Push', () => stepsFor($).push({}), ASK.push)
-                  : act($, 'The person pressed Push & open PR', () => shipKey($), ASK.ship)
-              }
-            />
-          </Box>
-        )}
-        {isDone && (
-          <Box columnGap={1}>
-            <Text bold color="magenta">✓ PR #{pr.number} merged</Text>
-            <Text dimColor>· this branch is done</Text>
-            <Text> </Text>
-            {dirty === 0 ? (
-              <Button
-                key="switch"
-                plain
-                hotkey="m"
-                label={`Switch to ${git.base.replace(/^origin\//, '')}`}
-                onPress={() => switchToBase($, git)}
-              />
-            ) : (
-              <Text dimColor>commit or stash first to switch</Text>
-            )}
-          </Box>
-        )}
-        {hasRebase && (
-          <Box columnGap={1}>
-            <Text bold color="yellow">↓ {git.behind} behind {git.base.replace(/^origin\//, '')}</Text>
-            <Text dimColor>·</Text>
-            {git.conflicts === null && <Text dimColor>conflict check unavailable</Text>}
-            {git.conflicts !== null && files.length === 0 && <Text color="green">rebase looks clean</Text>}
-            {files.length > 0 && (
-              <Text color="red" wrap="truncate-end">
-                conflicts likely in {plural(files.length, 'file')}:{' '}
-                {files.slice(0, 2).map(path => path.split('/').pop()).join(', ')}
-                {files.length > 2 ? ', …' : ''}
-              </Text>
-            )}
-            <Text> </Text>
-            <Button
-              key="rebase"
-              plain
-              hotkey="b"
-              label="Rebase & push"
-              onPress={() => {
-                if (dirty === 0 && git.conflicts !== null && files.length === 0) {
-                  return act($, 'The person pressed Rebase & push', () => stepsFor($).rebase(), rebaseAsk(git.base))
-                }
-                // Which side wins differs every time: this one is Claude's from the start.
-                if (files.length > 0) $.ui.log(`Rebase & push: conflicts likely in ${files.join(', ')}; Claude rebases by hand`)
-
-                return void $.prompt.submit({ text: rebaseAsk(git.base), asUser: true })
-              }}
-            />
-            <Button key="hide-rebase" plain dimColor hotkey="h" label="Hide" onPress={() => update($, hiddenRebase, () => git.baseSha)} />
+            <Box columnGap={2}>
+              <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />
+              <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />
+              <Button key="hide-pr" plain dimColor hotkey="x" label="Hide" onPress={() => update($, hiddenPr, () => keyOf(pr))} />
+            </Box>
           </Box>
         )}
         </Box>
@@ -1012,13 +965,15 @@ export const register: Register = (on, options) => {
     const failed = pr.checks.filter(check => check.state === 'fail')
     const room = e.props.placement === 'dock' ? 6 : 3
     const behind = git !== null && git.branch === pr.branch ? git.behind : null
+    const clashes = git?.conflicts ?? []
 
     return (
       <Box flexDirection="column" width={width}>
         {stop}
-        <Text bold color={head.color} wrap="truncate-end">
-          {head.mark} PR #{pr.number} · {pr.title}
-        </Text>
+        <Box columnGap={1}>
+          {prLink($, ui, pr)}
+          <Text bold wrap="truncate-end">{pr.title}</Text>
+        </Box>
         <Box>
           <Text dimColor>Status  </Text>
           <Text bold color={head.color}>{head.word}</Text>
@@ -1042,6 +997,9 @@ export const register: Register = (on, options) => {
             </Text>
           )}
         </Box>
+        {behind !== null && behind > 0 && clashes.length > 0 && (
+          <Text color="red" wrap="truncate-end">        conflicts likely in {namesOf(clashes)}</Text>
+        )}
         {own}
         <Text> </Text>
         {pr.checks.length === 0 && <Text dimColor>  No checks reported yet.</Text>}
@@ -1083,7 +1041,6 @@ export const register: Register = (on, options) => {
         <Box columnGap={2} flexWrap="wrap">
           {failed.length > 0 && <Button key="retry" plain hotkey="1" label="Retry failed" onPress={() => retry($, pr)} />}
           {failed.length > 0 && <Button key="hand" plain hotkey="2" label="Hand log to Claude" onPress={() => hand($, pr)} />}
-          <Button key="web" plain hotkey="3" label={openLabel(lane)} onPress={() => browse($, pr)} />
           <Button key="refresh" plain hotkey="r" label="Refresh" onPress={() => refreshPr($)} />
         </Box>
       </Box>

@@ -312,7 +312,7 @@ func TestLaneRowShowsTicket(t *testing.T) {
 func TestIssuePrompt(t *testing.T) {
 	lane := Lane{State: &LaneState{Issue: 412, Title: "Empty state"}}
 	prompt := agentPrompt(lane, RepoConfig{}, "")
-	for _, want := range []string{"#412: Empty state", "gh issue view 412", "kitt check", "kitt proof end --pass", "gh pr create", "Closes #412", "Do not merge"} {
+	for _, want := range []string{"#412: Empty state", "gh issue view 412", "kitt check", "kitt card post", "gh pr create", "Closes #412", "Do not merge"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the issue prompt lacks %q", want)
 		}

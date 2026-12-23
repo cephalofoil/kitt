@@ -3,14 +3,14 @@
 <img width="2172" height="724" alt="Kitt-Logo mit kobaltblauen Ts" src="https://github.com/user-attachments/assets/0bbde4f9-62bc-4e15-ac01-c3796f27b836" />
 
 
-Parallel work on a repo as **lanes**: one worktree per ticket, each with its own ports, its own agent in [herdr](https://herdr.dev), and a proof that the change works in the app.
+Parallel work on a repo as **lanes**: one worktree per ticket, each with its own ports, its own agent in [herdr](https://herdr.dev), and at the end a test card that tells you what to try before you merge.
 
 Two parts:
 
 - `kitt`, a Go CLI: lanes, dev servers, the emulator, checks, proofs, and a dashboard.
 - `kitt`, a Claude Code plugin from the `wikon` marketplace, everything kitt brings to the agent in one install:
   - the `lane` skill tells an agent how to work in a lane;
-  - the `prover` agent proves its change on Sonnet and draws the proof sheet, which the person sees before it is posted;
+  - `/kitt:proof-sheet` draws a full proof sheet when you ask for one and hands it to you as a page (its `prover` agent takes the shots on Sonnet);
   - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
 
 ## Install
@@ -63,7 +63,7 @@ kitt issue 338                # read an issue from the repo's tracker, GitHub or
 
 The agent opens as soon as the worktree is there; the install runs after it, and a prompt waits for the install.
 
-An agent put on an issue is told where it ends: the change built and checked, seen working in the app and recorded as a proof, then a pull request that closes the issue and says what the proof shows. It does not merge. `[agent] prompt` in `kitt.toml` replaces that text; `{issue}`, `{title}` and `{url}` are filled in.
+An agent put on an issue is told where it ends: the change built and checked, a pull request that closes the issue, and a [test card](#the-test-card) on the ticket. It starts without asking first, names what it decided on the card, and does not merge. `[agent] prompt` in `kitt.toml` replaces that text; `{issue}`, `{title}` and `{url}` are filled in.
 
 The agent is Claude Code unless `[agent] kind` in `kitt.toml` says otherwise. `--with claude|opencode` on `kitt new`, `focus` and `agent` picks one for a lane, and the lane keeps it. In the dashboards' open dialog, tab switches between them. See [opencode](#opencode).
 
@@ -129,7 +129,7 @@ An unknown key, an unknown kind or a Linear tracker without `team` is an error t
 
 **`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` and the herdr app's backlog show the same issues and start a lane on one. An issue in another state is not in the list: type its whole key (`ENG-123`) as the filter, and it is looked up and shown with its state.
 
-**`kitt issue ENG-123`** prints one issue from the repo's tracker, GitHub or Linear: title, state, labels, URL, description and the comments, newest last. A comment kitt posted for a proof is marked as one. A lane's name stands for its issue, and no name for the lane you are in; `--json` gives the same as data. The plugin's `prover` agent checks its handover against the issue with it.
+**`kitt issue ENG-123`** prints one issue from the repo's tracker, GitHub or Linear: title, state, labels, URL, description and the comments, newest last. A test card or proof kitt posted is marked as one. A lane's name stands for its issue, and no name for the lane you are in; `--json` gives the same as data. The plugin's `prover` agent checks its handover against the issue with it.
 
 **Where links open.** Every link to a ticket or a pull request follows the tracker, in `kitt dash`, the herdr app, pr-watch and the shell:
 
@@ -213,13 +213,35 @@ Closes {ticket}
 """
 ```
 
-`{ticket}` is the Linear ticket (`ENG-123`) or the GitHub issue (`#412`), `{title}` and `{url}` the issue's, `{branch}` the lane's branch, `{checks}` the check lines just run with their results, `{proof}` the last proof's verdict, shots, note and age, or `no proof`. The default body is `Closes {ticket}`, the checks and the proof.
+`{ticket}` is the Linear ticket (`ENG-123`) or the GitHub issue (`#412`), `{title}` and `{url}` the issue's, `{branch}` the lane's branch, `{checks}` the check lines just run with their results, `{proof}` the last proof's verdict, shots, note and age, or `no proof`. The default body is `Closes {ticket}`, the checks and, when the lane has one, the proof.
 
 `kitt ship [lane]` runs `kitt check`, then pushes the branch once (`git push -u origin <branch>`) and opens `gh pr create --draft` into the lane's base: the branch given to `kitt new --base`, the lane a fork was made from, else the repo's base, so a stacked lane targets its parent. It refuses, pushing and opening nothing, when a check fails, tracked files have uncommitted changes (they would not be in the pull request) or the lane's proof is failed, still running or stale (the code changed since it); a lane with no proof needs none. `--force` ships anyway and the body ends with `shipped with --force: <what was ignored>`. `--dry-run` prints what it would do.
 
 When the branch has a pull request already, `kitt ship` opens no second one: it pushes once more only when the branch is ahead of origin's copy (a diverged branch is not pushed) and says what it found.
 
 **A draft stays a draft.** `kitt ship` never marks a pull request ready. `kitt ship --ready [lane]` does, for an existing pull request, and is the only path to `gh pr ready` in kitt. It is a person's step: agents and skills are expected never to pass it.
+
+## The test card
+
+A lane ends with a **test card**: one comment on the ticket that says what is new, how to try it, what was checked and what was not. It is for the person who decides on the merge. The lane's agent writes it; you can too.
+
+```
+kitt card init               # starts the card outside the repo and prints what belongs on it
+kitt card post               # puts it on the ticket; again: the same comment, edited
+kitt card post --dry-run     # prints it instead
+kitt card                    # where the lane's card is, and whether the code changed since
+kitt card pair before.png after.png --crop 0,400,1080,900   # two shots side by side, cut to what changed
+```
+
+It goes on the lane's ticket, Linear or GitHub, else on the ticket the tracker links to the pull request, else on the pull request itself. A ticket only the branch name suggests gets nothing. The last line names the branch, the pull request and the commit; by it kitt finds its own comment again when the lane was made anew. The text is at most 2500 characters, a line left from the template is refused, and so are uncommitted changes to tracked files.
+
+**Pictures** are Markdown images with a path relative to the card, at most three. Linear hosts them; GitHub takes none from kitt, so the card says they stay on your machine. One more than 2.6 times as high as wide is refused: nobody can read it in a ticket. A lane that ran on a hosted database posts none. How much a repo wants is `[proof] mode` in `kitt.toml`:
+
+| `mode` | |
+|---|---|
+| `"suggest"` (default) | the card comes without pictures; for a change worth looking at the agent names the one it would add, and you decide |
+| `"required"` | a card needs at least one, or `--not-visible "why"` |
+| `"off"` | a card with pictures is refused |
 
 ## Prove
 
@@ -249,7 +271,9 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 
 ## Proof sheets
 
-A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the kitt plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them, and the lane's own agent posts the sheet once the person has seen it; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
+For looking at a change in detail, when you ask for it: `/kitt:proof-sheet` in the lane's Claude Code session, with what it should show if you like. You get the sheet as a private HTML artifact, or as a file where the session cannot publish one. It is not part of a lane's normal end.
+
+A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the kitt plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
 
 ```
 kitt prove plan-week --no-post        # the run: shots into the lane's proof
@@ -257,11 +281,12 @@ kitt proof sheet init                 # the issue's sheet folder: shots copied i
 kitt proof sheet marks before.png after.png   # boxes around what differs, as marks to paste
 kitt proof sheet --grid               # the sheet with a pixel grid over every shot, to place marks by
 kitt proof sheet                      # draw it: <issue>-v<n>.png next to proof.json
+kitt proof sheet html                 # the sheet as one HTML file with its shots in it (drawing it writes this too)
 kitt proof sheet post                 # upload it and post, or edit, the issue's one proof comment
 kitt proof sheet prune --dry-run      # what would go: the proofs of done or canceled issues
 ```
 
-A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sheets/<issue>/`, with `proof.json`, a `shots/` folder and one PNG per version. Without an argument the commands work on the current lane's issue; they also take the spec, its folder or the issue (`ENG-123`, `#412`).
+A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sheets/<issue>/`, with `proof.json`, a `shots/` folder and per version one PNG (for the tracker) and one HTML page. The page holds its shots and fonts, fits its window, shows a shot at full size on a click, and is what `kitt proof open` and the dashboards open. Without an argument the commands work on the current lane's issue; they also take the spec, its folder or the issue (`ENG-123`, `#412`).
 
 **Panels.** `compare` puts the same screen before and after side by side with a numbered "What changed" list: every change to an existing screen, and a bug's symptom and fix. `feature` shows something new with numbered notes; `sequence` the steps of a flow with a chevron between them.
 
@@ -284,7 +309,7 @@ A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sh
 
 **Versions.** `kitt proof sheet init` after a new proof on a new commit moves the spec to the next version: v1 goes into `history` if there is none, a line for the new version is added (its note is the agent's to write), `after` and `verdict` become the new proof's, and the shots are copied in as `v<n>-*` next to the old ones. Each version renders to its own PNG; the sheet shows "Version n" and the last three versions. `post` edits the same comment, so the issue shows the latest sheet only. A comment deleted by hand is posted again.
 
-**Posting.** Linear hosts the PNG and the comment shows it inline: the verdict, summary, journey, subject and commit, the sheet, one line per criterion. GitHub cannot host it, so the comment says where the sheet is. kitt's own older proof comments on the issue are removed (only kitt's account's, only those that open with `**Proof`). A sheet made from a hosted-database proof (`init --hosted`) is never posted.
+**Posting.** Linear hosts the PNG and the comment shows it inline: the verdict, summary, journey, subject and commit, the sheet, one line per criterion. GitHub cannot host it, so the comment says where the sheet is. kitt's own older proof comments on the issue are removed (only kitt's account's, only those that open with `**Proof`; the test card stays). A sheet made from a hosted-database proof (`init --hosted`) is never posted.
 
 **Pruning.** `kitt proof sheet prune` removes a lane's proof folder and a sheet folder once the issue is done or canceled (the comment keeps the record). It keeps folders without an issue in their name, of open or unknown issues, of lanes that still exist, and sheets never posted. A person runs it; agents never do. With `prune = true` under `[proof]` in `kitt.toml`, `kitt rm` and `kitt rm --merged` prune the repo's proofs after removing lanes; it is off unless a repo turns it on.
 
@@ -352,6 +377,7 @@ reverse = [54321]            # ports besides the apps' own the device must reach
 # simulator = "iPhone 17"    # an iOS simulator by name or UDID; serial = an adb device
 
 [proof]
+mode = "suggest"             # pictures on the test card: "off", "suggest" (default) or "required"
 guide = "docs/proof.md"      # or the text itself: test accounts, how to reach a screen
 # prune = true               # kitt rm also removes the proofs of done or canceled issues (default false)
 # [proof.sheet]              # how proof sheets look: see Proof sheets
@@ -580,7 +606,14 @@ The board draws what `kitt serve` writes to `view.json` and runs what it offers 
 
 ## pr-watch
 
-Shown above the prompt when there is something to act on, and always in a lane with a ticket: what it is for, and where its PR stands.
+One line above the prompt, shown when there is something to act on, and always in a lane with a ticket:
+
+```
+ENG-12 · PR #380 ● checks running 2/5   ● 3 uncommitted c: Commit   ↓ 2 behind main b: Rebase & push h: Hide      Open
+ENG-12 · PR #380 ✓ merged   m: Switch to main      Open
+```
+
+It wraps where the window is narrow. Titles, every single check and the files a rebase would stop at are in the full view: **Open** at the right, or `/pr-watch`.
 
 A key runs its fixed steps itself, without a turn, and leaves Claude a note of what it did. While it runs, the band says what it is doing; during `kitt check`, the line the check last wrote. The one thing it needs a model for, a commit message or a PR's title and body, it asks of a fork of the session, which answers with text alone.
 
@@ -590,8 +623,9 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 | Shown | Key | What happens |
 |---|---|---|
-| the head line: the ticket of the repo's tracker first, its number a link, with its status and the lane's proof, the PR and its status last; always there in a lane with a ticket or a proof | click the number · `v` `3` | opens the ticket · opens the proof (the newest sheet, else the last run's page) · opens the PR; ticket and PR where the repo's tracker is, GitHub or Linear |
-| the open PR's checks: one chip each, the failing step and log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide the checks |
+| the ticket and the PR, both links, and one status: the ticket's until there is a PR, then its checks, then merged; always there in a lane with a ticket or a proof | click a number | opens the ticket or the PR where the repo's tracker is, GitHub or Linear |
+| the lane's proof, when it has one | `v` | opens the newest sheet, else the last run's page |
+| failed checks, under the line: the step and its log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide them |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |
 | commits not pushed, PR open | `p` | pushes (done by the mod; Claude is told); a refused push goes to Claude, who reads what the remote holds |
