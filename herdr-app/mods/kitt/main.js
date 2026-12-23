@@ -823,7 +823,7 @@ export default class Kitt extends View {
       .child(m);
   }
 
-  // STATUS, as guss draws it: the agent's state, then what the row waits for
+  // STATUS: the agent's state, then what the row waits for
   // (coloured when it is on you), then the git counts.
   statusEl(row, f, p) {
     const t = p.t, s = M.statusOf(row);
