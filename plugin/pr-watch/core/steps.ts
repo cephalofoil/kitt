@@ -1,4 +1,4 @@
-import { countBoxes, issueNumber, parseChecks, parseLog } from './parse'
+import { countBoxes, issueNumber, type Overall, overall, parseChecks, parseLog } from './parse'
 import type { PrWatchCheck, PrWatchGit, PrWatchIssue, PrWatchLane, PrWatchLog, PrWatchSnapshot } from '../types'
 
 // The fixed steps of pr-watch, with nothing of a host in them. The Claude Code
@@ -29,34 +29,45 @@ export const why = (ran: { stderr: string; stdout: string } | null): string =>
 export const tail = (ran: { stderr: string; stdout: string } | null, most: number): string =>
   `${ran?.stdout ?? ''}\n${ran?.stderr ?? ''}`.split(/\r?\n/).filter(line => line.trim() !== '').slice(-most).join('\n')
 
-/** What the key that opens the PR is called: kitt says where the repo's tracker is. */
-export const openLabel = (lane: PrWatchLane | null): string =>
-  lane === null ? 'Open in browser' : lane.tracker === 'linear' ? 'PR in Linear' : 'PR on GitHub'
-
 /**
- * What the head line starts with: the ticket's number, a link in every tracker, and
- * what it is about. The PR ends the line. `id` is empty when there is no ticket.
+ * The ticket the band starts with, "" for none. It is the one of the repo's tracker,
+ * which kitt names: a GitHub issue the PR mentions is not it in a Linear repo.
+ * Without kitt it is the issue the PR closes.
  */
-export type Front = { id: string; text: string; isMissing: boolean; state: string; kind: string }
+export function ticketOf(lane: PrWatchLane | null, pr: PrWatchSnapshot | null): string {
+  if (lane !== null) return lane.ticket?.id ?? ''
 
-/**
- * The ticket is the one of the repo's tracker, which kitt names: a GitHub issue the
- * PR mentions is not it in a Linear repo. Without kitt it is the issue the PR closes.
- */
-export function frontOf(lane: PrWatchLane | null, pr: PrWatchSnapshot | null): Front {
-  const issue = pr?.issue ?? null
-  const done = issue !== null && issue.total > 0 ? ` · ${issue.done}/${issue.total} done` : ''
-
-  if (lane === null) {
-    return { id: issue === null ? '' : `#${issue.number}`, text: issue === null ? (pr?.title ?? '') : `${issue.title}${done}`, isMissing: false, state: '', kind: '' }
-  }
-  if (lane.ticket === null) return { id: '', text: `◇ no ticket${pr === null ? '' : ` · ${pr.title}`}`, isMissing: true, state: '', kind: '' }
-
-  const { id, title, state = '', kind = '' } = lane.ticket
-  const about = title || pr?.title || ''
-
-  return { id, text: `${about}${issue !== null && id === `#${issue.number}` ? done : ''}`, isMissing: false, state, kind }
+  return pr === null || pr.issue === null ? '' : `#${pr.issue.number}`
 }
+
+export type Stage = 'ticket' | Overall
+
+/**
+ * Where the work stands, as one thing: the ticket's state until there is a PR, then
+ * the PR's checks, then merged. Each takes the place of the one before.
+ */
+export function stageOf(lane: PrWatchLane | null, pr: PrWatchSnapshot | null): { stage: Stage; text: string } {
+  if (pr === null) return { stage: 'ticket', text: lane?.ticket?.state ?? '' }
+
+  const stage = overall(pr)
+  const ran = pr.checks.filter(check => check.state !== 'skipped')
+  const ended = ran.filter(check => check.state === 'pass' || check.state === 'fail').length
+  const text = {
+    failed: 'checks failing',
+    running: `checks running ${ended}/${ran.length}`,
+    green: 'checks green',
+    none: 'no checks yet',
+    skipped: 'checks skipped',
+    merged: 'merged',
+    closed: 'closed',
+  }[stage]
+
+  return { stage, text: pr.isDraft && pr.state === 'OPEN' ? `draft, ${text}` : text }
+}
+
+/** The files a rebase would likely stop at, by name, the first few. */
+export const namesOf = (files: readonly string[]): string =>
+  files.slice(0, 3).map(path => path.split('/').pop()).join(', ') + (files.length > 3 ? ', …' : '')
 
 /** What the steps remember between calls: kept apart from them, so a host may make the steps anew for each call. */
 export function createState() {

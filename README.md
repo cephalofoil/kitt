@@ -606,7 +606,14 @@ The board draws what `kitt serve` writes to `view.json` and runs what it offers 
 
 ## pr-watch
 
-Shown above the prompt when there is something to act on, and always in a lane with a ticket: what it is for, and where its PR stands.
+One line above the prompt, shown when there is something to act on, and always in a lane with a ticket:
+
+```
+ENG-12 · PR #380 ● checks running 2/5   ● 3 uncommitted c: Commit   ↓ 2 behind main b: Rebase & push h: Hide
+ENG-12 · PR #380 ✓ merged   m: Switch to main
+```
+
+It wraps where the window is narrow. Titles, every single check and the files a rebase would stop at are in `/pr-watch`.
 
 A key runs its fixed steps itself, without a turn, and leaves Claude a note of what it did. While it runs, the band says what it is doing; during `kitt check`, the line the check last wrote. The one thing it needs a model for, a commit message or a PR's title and body, it asks of a fork of the session, which answers with text alone.
 
@@ -616,8 +623,9 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 | Shown | Key | What happens |
 |---|---|---|
-| the head line: the ticket of the repo's tracker first, its number a link, with its status and the lane's proof, the PR and its status last; always there in a lane with a ticket or a proof | click the number · `v` `3` | opens the ticket · opens the proof (the newest sheet, else the last run's page) · opens the PR; ticket and PR where the repo's tracker is, GitHub or Linear |
-| the open PR's checks: one chip each, the failing step and log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide the checks |
+| the ticket and the PR, both links, and one status: the ticket's until there is a PR, then its checks, then merged; always there in a lane with a ticket or a proof | click a number | opens the ticket or the PR where the repo's tracker is, GitHub or Linear |
+| the lane's proof, when it has one | `v` | opens the newest sheet, else the last run's page |
+| failed checks, under the line: the step and its log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide them |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |
 | commits not pushed, PR open | `p` | pushes (done by the mod; Claude is told); a refused push goes to Claude, who reads what the remote holds |
