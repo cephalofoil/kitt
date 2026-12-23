@@ -609,11 +609,11 @@ The board draws what `kitt serve` writes to `view.json` and runs what it offers 
 One line above the prompt, shown when there is something to act on, and always in a lane with a ticket:
 
 ```
-ENG-12 · PR #380 ● checks running 2/5   ● 3 uncommitted c: Commit   ↓ 2 behind main b: Rebase & push h: Hide
-ENG-12 · PR #380 ✓ merged   m: Switch to main
+ENG-12 · PR #380 ● checks running 2/5   ● 3 uncommitted c: Commit   ↓ 2 behind main b: Rebase & push h: Hide      Open
+ENG-12 · PR #380 ✓ merged   m: Switch to main      Open
 ```
 
-It wraps where the window is narrow. Titles, every single check and the files a rebase would stop at are in `/pr-watch`.
+It wraps where the window is narrow. Titles, every single check and the files a rebase would stop at are in the full view: **Open** at the right, or `/pr-watch`.
 
 A key runs its fixed steps itself, without a turn, and leaves Claude a note of what it did. While it runs, the band says what it is doing; during `kitt check`, the line the check last wrote. The one thing it needs a model for, a commit message or a PR's title and body, it asks of a fork of the session, which answers with text alone.
 

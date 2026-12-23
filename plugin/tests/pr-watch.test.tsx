@@ -373,6 +373,7 @@ const GITHUB: Lane = {
 async function laneBand($: any, on: any, lane: Lane | null, base: typeof world = world) {
   const ran: string[] = []
   const toasts: string[] = []
+  const opened: string[] = []
 
   on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
     const line = e.argv.join(' ')
@@ -390,7 +391,11 @@ async function laneBand($: any, on: any, lane: Lane | null, base: typeof world =
 
     return { value: undefined } as never
   })
-  on('ui.open', () => ({ value: { isPlaced: true as const } }))
+  on('ui.open', (_: unknown, e: { id: string }) => {
+    opened.push(e.id)
+
+    return { value: { isPlaced: true as const } }
+  })
   on('ui.log', () => ({ value: undefined }) as never)
   on('clock.now', () => ({ value: Date.parse('2026-10-03T20:05:00Z') }) as never)
   on('ui.render', () => h('Box', {}) as never)
@@ -406,11 +411,11 @@ async function laneBand($: any, on: any, lane: Lane | null, base: typeof world =
     props: { hasSurvey: false, isWorking: false, maxRows: 12, bodyColumns: 120 } as never,
   })
 
-  return { band, ran, toasts }
+  return { band, ran, toasts, opened }
 }
 
 test('a Linear lane: ticket and PR are plain links in one line, without the title, and open through kitt', async ($, on) => {
-  const { band, ran, toasts } = await laneBand($, on, LINEAR)
+  const { band, ran, toasts, opened } = await laneBand($, on, LINEAR)
 
   expect(await band.find({ type: 'Text', text: /Log in once|Long step/ })).toBeUndefined()
   // One status: with a PR it is the PR's, and the ticket's is gone.
@@ -421,6 +426,12 @@ test('a Linear lane: ticket and PR are plain links in one line, without the titl
   expect((await band.find({ type: 'Text', text: 'ENG-12' }))?.props).toEqual({ underline: true })
   expect((await band.find({ type: 'Button', key: 'ticket' }))?.props).toEqual({ key: 'ticket', label: 'ENG-12', plain: true })
   expect((await band.find({ type: 'Button', key: 'pr' }))?.props).toEqual({ key: 'pr', label: 'PR #375', plain: true })
+
+  // The full view is one click away, what /pr-watch opens.
+  const before = opened.length
+  expect((await band.find({ type: 'Button', key: 'open' }))?.props).toMatchObject({ label: 'Open' })
+  await band.press({ key: 'open' })
+  expect(opened.slice(before)).toEqual(['pr-watch'])
 
   // Hiding takes the checks; the ticket and the PR stay.
   await band.press({ key: 'hide-pr' })

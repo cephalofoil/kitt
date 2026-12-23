@@ -308,6 +308,17 @@ function proofWords(proof: NonNullable<PrWatchLane['proof']>): { text: string; c
   return { text: 'proof sheet' }
 }
 
+/** Opens the full view, what /pr-watch and the line's Open both do. */
+async function openPane($: EngineInterface): Promise<PrWatchSnapshot | null> {
+  await Promise.all([refreshPr($), refreshLane($)])
+
+  const pr = await read($, snapshot)
+
+  await $.ui.open({ id: PANE, title: pr === null ? 'PR' : `PR #${pr.number}`, rows: pr === null ? 5 : 20 })
+
+  return pr
+}
+
 /** What the line starts with: the ticket, the PR, and where the work stands. */
 function headOf($: EngineInterface, ui: ReturnType<EngineInterface['ui']['resolve']>, lane: PrWatchLane | null, pr: PrWatchSnapshot | null) {
   const { Box, Text } = ui
@@ -663,11 +674,7 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'pr-watch' }, async $ => {
-    await Promise.all([refreshPr($), refreshLane($)])
-
-    const pr = await read($, snapshot)
-
-    await $.ui.open({ id: PANE, title: pr === null ? 'PR' : `PR #${pr.number}`, rows: pr === null ? 5 : 20 })
+    const pr = await openPane($)
 
     return { text: pr === null ? 'pr-watch: this branch has no pull request.' : summary(pr) }
   })
@@ -813,70 +820,73 @@ export const register: Register = (on, options) => {
             </Box>
           </Box>
         )}
-        <Box columnGap={3} flexWrap="wrap">
-          {(branchPr !== null || hasLane) && headOf($, ui, lane, branchPr)}
-          {lane !== null && lane.proof !== null && (
-            <Button key="proof" plain dimColor hotkey="v" label={proofWords(lane.proof).text} onPress={() => openProof($)} />
-          )}
-          {git !== null && dirty > 0 && (
-            <Box columnGap={1}>
-              <Text color="cyan">● {dirty} uncommitted{outgoing > 0 ? `, ${outgoing} not pushed` : ''}</Text>
-              <Button
-                key="commit"
-                plain
-                hotkey="c"
-                label="Commit"
-                onPress={() => act($, 'The person pressed Commit', () => commitKey($), ASK.commit)}
-              />
-            </Box>
-          )}
-          {hasPush && (
-            <Box columnGap={1}>
-              {outgoing > 0 && <Text color="cyan">↑ {outgoing} not pushed</Text>}
-              <Button
-                key="push"
-                plain
-                hotkey="p"
-                label={isOpen ? 'Push' : outgoing > 0 ? 'Push & open PR' : 'Open PR'}
-                onPress={() =>
-                  isOpen
-                    ? act($, 'The person pressed Push', () => stepsFor($).push({}), ASK.push)
-                    : act($, 'The person pressed Push & open PR', () => shipKey($), ASK.ship)
-                }
-              />
-            </Box>
-          )}
-          {hasRebase && (
-            <Box columnGap={1}>
-              <Text color="yellow">↓ {git.behind} behind {git.base.replace(/^origin\//, '')}</Text>
-              {files.length > 0 && <Text color="red">conflicts in {plural(files.length, 'file')}</Text>}
-              <Button
-                key="rebase"
-                plain
-                hotkey="b"
-                label="Rebase & push"
-                onPress={() => {
-                  if (dirty === 0 && git.conflicts !== null && files.length === 0) {
-                    return act($, 'The person pressed Rebase & push', () => stepsFor($).rebase(), rebaseAsk(git.base))
+        <Box columnGap={2}>
+          <Box columnGap={3} flexWrap="wrap" flexGrow={1} flexShrink={1}>
+            {(branchPr !== null || hasLane) && headOf($, ui, lane, branchPr)}
+            {lane !== null && lane.proof !== null && (
+              <Button key="proof" plain dimColor hotkey="v" label={proofWords(lane.proof).text} onPress={() => openProof($)} />
+            )}
+            {git !== null && dirty > 0 && (
+              <Box columnGap={1}>
+                <Text color="cyan">● {dirty} uncommitted{outgoing > 0 ? `, ${outgoing} not pushed` : ''}</Text>
+                <Button
+                  key="commit"
+                  plain
+                  hotkey="c"
+                  label="Commit"
+                  onPress={() => act($, 'The person pressed Commit', () => commitKey($), ASK.commit)}
+                />
+              </Box>
+            )}
+            {hasPush && (
+              <Box columnGap={1}>
+                {outgoing > 0 && <Text color="cyan">↑ {outgoing} not pushed</Text>}
+                <Button
+                  key="push"
+                  plain
+                  hotkey="p"
+                  label={isOpen ? 'Push' : outgoing > 0 ? 'Push & open PR' : 'Open PR'}
+                  onPress={() =>
+                    isOpen
+                      ? act($, 'The person pressed Push', () => stepsFor($).push({}), ASK.push)
+                      : act($, 'The person pressed Push & open PR', () => shipKey($), ASK.ship)
                   }
-                  // Which side wins differs every time: this one is Claude's from the start.
-                  if (files.length > 0) $.ui.log(`Rebase & push: conflicts likely in ${files.join(', ')}; Claude rebases by hand`)
+                />
+              </Box>
+            )}
+            {hasRebase && (
+              <Box columnGap={1}>
+                <Text color="yellow">↓ {git.behind} behind {git.base.replace(/^origin\//, '')}</Text>
+                {files.length > 0 && <Text color="red">conflicts in {plural(files.length, 'file')}</Text>}
+                <Button
+                  key="rebase"
+                  plain
+                  hotkey="b"
+                  label="Rebase & push"
+                  onPress={() => {
+                    if (dirty === 0 && git.conflicts !== null && files.length === 0) {
+                      return act($, 'The person pressed Rebase & push', () => stepsFor($).rebase(), rebaseAsk(git.base))
+                    }
+                    // Which side wins differs every time: this one is Claude's from the start.
+                    if (files.length > 0) $.ui.log(`Rebase & push: conflicts likely in ${files.join(', ')}; Claude rebases by hand`)
 
-                  return void $.prompt.submit({ text: rebaseAsk(git.base), asUser: true })
-                }}
+                    return void $.prompt.submit({ text: rebaseAsk(git.base), asUser: true })
+                  }}
+                />
+                <Button key="hide-rebase" plain dimColor hotkey="h" label="Hide" onPress={() => update($, hiddenRebase, () => git.baseSha)} />
+              </Box>
+            )}
+            {isDone && dirty === 0 && (
+              <Button
+                key="switch"
+                plain
+                hotkey="m"
+                label={`Switch to ${git.base.replace(/^origin\//, '')}`}
+                onPress={() => switchToBase($, git)}
               />
-              <Button key="hide-rebase" plain dimColor hotkey="h" label="Hide" onPress={() => update($, hiddenRebase, () => git.baseSha)} />
-            </Box>
-          )}
-          {isDone && dirty === 0 && (
-            <Button
-              key="switch"
-              plain
-              hotkey="m"
-              label={`Switch to ${git.base.replace(/^origin\//, '')}`}
-              onPress={() => switchToBase($, git)}
-            />
-          )}
+            )}
+          </Box>
+          <Button key="open" plain dimColor label="Open" onPress={() => openPane($)} />
         </Box>
         {failed.length > 0 && hasPr && (
           <Box flexDirection="column" marginLeft={2}>

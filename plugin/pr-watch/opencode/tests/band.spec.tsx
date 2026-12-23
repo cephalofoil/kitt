@@ -181,6 +181,7 @@ test("the lane's ticket number is a link: a click opens it through kitt, and no 
     const band = await shown(render, /ENG-12 · in progress/)
 
     expect(band).not.toContain('Log in once')
+    expect(band).toMatch(/ENG-12 .* Open *$/m)
     expect(band).not.toMatch(/in Linear|on GitHub/)
 
     const lines = band.split('\n')

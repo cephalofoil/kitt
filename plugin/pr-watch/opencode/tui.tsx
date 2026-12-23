@@ -656,37 +656,45 @@ const tui: TuiPlugin = async (api, options) => {
     </Show>
   )
 
+  const isShown = () =>
+    view().own !== null || ticket() !== null || view().dirty > 0 || view().hasPush || view().hasRebase
+
   const Band = () => (
     <box flexDirection="column" flexShrink={0} paddingLeft={2} paddingRight={2}>
       <Show when={doing()}>{busy => <text fg={theme().warning} wrapMode="none" truncate>● {busy()}</text>}</Show>
       <Show when={halted()}>{halt => <Stopped halt={halt()} />}</Show>
-      <box flexDirection="row" flexWrap="wrap" columnGap={3}>
-        <Show when={view().own !== null || ticket() !== null}><Head /></Show>
-        <Show when={view().dirty > 0}>
-          <Part text={`● ${view().dirty} uncommitted${view().outgoing > 0 ? `, ${view().outgoing} not pushed` : ''}`}>
-            <Key label="Commit" command="prwatch.commit" run={commit} />
-          </Part>
-        </Show>
-        <Show when={view().hasPush}>
-          <Part text={view().outgoing > 0 ? `↑ ${view().outgoing} not pushed` : ''}>
-            <Key label={view().isOpen ? 'Push' : view().outgoing > 0 ? 'Push & open PR' : 'Open PR'} command="prwatch.push" run={push} />
-          </Part>
-        </Show>
-        <Show when={view().hasRebase ? git() : null}>
-          {now => (
-            <Part color={theme().warning} text={`↓ ${now().behind} behind ${short(now().base)}`}>
-              <Show when={(now().conflicts ?? []).length > 0}>
-                <text fg={theme().error}>conflicts in {plural((now().conflicts ?? []).length, 'file')}</text>
-              </Show>
-              <Key label="Rebase & push" command="prwatch.rebase" run={rebase} />
-              <Key label="Hide" dim run={() => setHiddenRebase(now().baseSha)} />
-            </Part>
-          )}
-        </Show>
-        <Show when={view().isDone && view().dirty === 0 ? git() : null}>
-          {now => <Key label={`Switch to ${short(now().base)}`} run={switchToBase} />}
-        </Show>
-      </box>
+      <Show when={isShown()}>
+        <box flexDirection="row" justifyContent="space-between" gap={2}>
+          <box flexDirection="row" flexWrap="wrap" flexShrink={1} minWidth={0} columnGap={3}>
+            <Show when={view().own !== null || ticket() !== null}><Head /></Show>
+            <Show when={view().dirty > 0}>
+              <Part text={`● ${view().dirty} uncommitted${view().outgoing > 0 ? `, ${view().outgoing} not pushed` : ''}`}>
+                <Key label="Commit" command="prwatch.commit" run={commit} />
+              </Part>
+            </Show>
+            <Show when={view().hasPush}>
+              <Part text={view().outgoing > 0 ? `↑ ${view().outgoing} not pushed` : ''}>
+                <Key label={view().isOpen ? 'Push' : view().outgoing > 0 ? 'Push & open PR' : 'Open PR'} command="prwatch.push" run={push} />
+              </Part>
+            </Show>
+            <Show when={view().hasRebase ? git() : null}>
+              {now => (
+                <Part color={theme().warning} text={`↓ ${now().behind} behind ${short(now().base)}`}>
+                  <Show when={(now().conflicts ?? []).length > 0}>
+                    <text fg={theme().error}>conflicts in {plural((now().conflicts ?? []).length, 'file')}</text>
+                  </Show>
+                  <Key label="Rebase & push" command="prwatch.rebase" run={rebase} />
+                  <Key label="Hide" dim run={() => setHiddenRebase(now().baseSha)} />
+                </Part>
+              )}
+            </Show>
+            <Show when={view().isDone && view().dirty === 0 ? git() : null}>
+              {now => <Key label={`Switch to ${short(now().base)}`} run={switchToBase} />}
+            </Show>
+          </box>
+          <Key label="Open" dim run={open} />
+        </box>
+      </Show>
       <Show when={view().hasPr && view().failed.length > 0 ? pr() : null}>
         {open => (
           <box flexDirection="column" marginLeft={2}>
