@@ -19,7 +19,7 @@ export type Host = {
 }
 
 const FIELDS =
-  'number,title,body,state,isDraft,headRefOid,headRefName,closingIssuesReferences,statusCheckRollup'
+  'number,url,title,body,state,isDraft,headRefOid,headRefName,closingIssuesReferences,statusCheckRollup'
 // How much of a diff a model is shown.
 export const MOST = 200_000
 
@@ -38,6 +38,16 @@ export function ticketOf(lane: PrWatchLane | null, pr: PrWatchSnapshot | null): 
   if (lane !== null) return lane.ticket?.id ?? ''
 
   return pr === null || pr.issue === null ? '' : `#${pr.issue.number}`
+}
+
+/** The pages the ticket and the PR open at, where the repo's tracker is; "" when not known. */
+export function pagesOf(lane: PrWatchLane | null, pr: PrWatchSnapshot | null): { ticket: string; pr: string } {
+  const issue = pr === null || pr.issue === null ? '' : pr.url.replace(/\/pull\/\d+$/, `/issues/${pr.issue.number}`)
+
+  return {
+    ticket: lane === null ? issue : (lane.ticket?.url ?? ''),
+    pr: pr === null ? '' : lane?.pulls ? `${lane.pulls}${pr.number}` : pr.url,
+  }
 }
 
 export type Stage = 'ticket' | Overall
@@ -202,6 +212,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
 
     const data = JSON.parse(ran) as {
       number: number
+      url?: string
       title: string
       body?: string
       state: PrWatchSnapshot['state']
@@ -224,6 +235,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
 
     return {
       number: data.number,
+      url: data.url ?? '',
       title: data.title,
       state: data.state,
       isDraft: data.isDraft === true,
@@ -437,7 +449,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     try {
       const lane = JSON.parse(said) as PrWatchLane & { v?: number }
 
-      return lane.v === 1 ? { tracker: lane.tracker, ticket: lane.ticket, proof: lane.proof } : null
+      return lane.v === 1 ? { tracker: lane.tracker, pulls: lane.pulls, ticket: lane.ticket, proof: lane.proof } : null
     } catch {
       return null
     }

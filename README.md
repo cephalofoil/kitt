@@ -609,8 +609,8 @@ The board draws what `kitt serve` writes to `view.json` and runs what it offers 
 One line above the prompt, shown when there is something to act on, and always in a lane with a ticket:
 
 ```
-ENG-12 · PR #380 ● checks running 2/5   ● 3 uncommitted c: Commit   ↓ 2 behind main b: Rebase & push h: Hide      Open
-ENG-12 · PR #380 ✓ merged   m: Switch to main      Open
+◆ ENG-12  ● PR #380 checks running 2/5   ● 3 uncommitted c: Commit   ↓ 2 behind main b: Rebase & push h: Hide      Open
+◆ ENG-12  ✓ PR #380 merged   m: Switch to main      Open
 ```
 
 It wraps where the window is narrow. Titles, every single check and the files a rebase would stop at are in the full view: **Open** at the right, or `/pr-watch`.
@@ -623,7 +623,7 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 | Shown | Key | What happens |
 |---|---|---|
-| the ticket and the PR, both links, and one status: the ticket's until there is a PR, then its checks, then merged; always there in a lane with a ticket or a proof | click a number | opens the ticket or the PR where the repo's tracker is, GitHub or Linear |
+| the ticket and the PR, their numbers hyperlinks, and one status: the ticket's until there is a PR, then its checks, then merged; always there in a lane with a ticket or a proof | the terminal's own click on a link (often ctrl+click) | opens the ticket or the PR where the repo's tracker is, GitHub or Linear |
 | the lane's proof, when it has one | `v` | opens the newest sheet, else the last run's page |
 | failed checks, under the line: the step and its log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide them |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |

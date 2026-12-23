@@ -224,6 +224,23 @@ func drawSheet(t *testing.T, issue string, at time.Time, names ...string) string
 	return dir
 }
 
+func TestTicketPage(t *testing.T) {
+	lane := linkLane(t, "", LaneState{Issue: 12})
+	if got := ticketPage(lane.Main, &laneTicket{ID: "#12", On: "github"}, nil); got != "https://github.com/Acme/App/issues/12" {
+		t.Errorf("a GitHub issue: %q", got)
+	}
+	if got := pullsPage(lane.Main, false); got != "https://github.com/Acme/App/pull/" {
+		t.Errorf("a GitHub repo's pull requests: %q", got)
+	}
+	eng := &laneTicket{ID: "ENG-1", On: "linear"}
+	if got := ticketPage(lane.Main, eng, &linkedTicket{ID: "ENG-1", URL: "https://linear.app/a/issue/ENG-1"}); got != "https://linear.app/a/issue/ENG-1" {
+		t.Errorf("as the tracker said: %q", got)
+	}
+	if got := ticketPage(lane.Main, eng, &linkedTicket{ID: "ENG-2", URL: "https://linear.app/a/issue/ENG-2"}); got != "" {
+		t.Errorf("another ticket's page: %q", got)
+	}
+}
+
 func TestProofOpensTheNewestSheet(t *testing.T) {
 	run := t.TempDir()
 	if err := os.WriteFile(filepath.Join(run, "index.html"), []byte("page"), 0o644); err != nil {
@@ -265,7 +282,7 @@ func TestProofOpensTheNewestSheet(t *testing.T) {
 		t.Errorf("an older sheet: %q %v", said, err)
 	}
 	cfg := loadRepoConfig(lane.Main, lane.Path)
-	if s := laneStatusOf(lane, cfg, nil); s.Tracker != "linear" || s.Ticket == nil || s.Ticket.ID != "ENG-12" || s.Proof == nil ||
+	if s := laneStatusOf(lane, cfg, nil); s.Tracker != "linear" || s.Pulls != "https://linear.review/Acme/App/pull/" || s.Ticket == nil || s.Ticket.ID != "ENG-12" || s.Proof == nil ||
 		s.Proof.Sheet != 10 || !s.Proof.SheetOld || !s.Proof.Stale || s.Proof.Status != "pass" {
 		t.Errorf("status --json: %+v %+v", s, s.Proof)
 	}

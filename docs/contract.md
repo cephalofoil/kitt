@@ -115,10 +115,12 @@ For a UI beside the lane's agent (pr-watch), run in the lane's folder or with it
 {
   "v": 1, "repo": "app", "lane": "eng-14-logout",
   "tracker": "github|linear",               // where the repo's pull requests open
+  "pulls": "https://linear.review/o/app/pull/",   // a pull request's number behind it is its page there; "" when unknown
   "ticket": {                               // or null: the lane's own, else its pull request's
     "id": "ENG-14", "on": "github|linear",
     "title": "Logout",                      // title, state and kind are "" while the tracker has not answered
-    "state": "in review", "kind": "backlog|todo|progress|review|done|canceled"
+    "state": "in review", "kind": "backlog|todo|progress|review|done|canceled",
+    "url": "https://linear.app/…"           // its page, "" while kitt does not know it
   },
   "proof": {                                // or null: neither a run nor a sheet
     "status": "pass|fail|running",          // the last run's; "" when there is only a sheet

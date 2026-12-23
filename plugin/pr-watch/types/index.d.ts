@@ -14,6 +14,8 @@ export type PrWatchIssue = { number: number; title: string; done: number; total:
 
 export type PrWatchSnapshot = {
   number: number
+  /** Its page on GitHub. */
+  url: string
   title: string
   state: 'OPEN' | 'MERGED' | 'CLOSED'
   isDraft: boolean
@@ -44,8 +46,10 @@ export type PrWatchGit = {
 /** What `kitt status --json` says of the lane (docs/contract.md): where its PR opens, its ticket, its proof. */
 export type PrWatchLane = {
   tracker: 'github' | 'linear'
+  /** A PR's number behind it is its page where the tracker is; missing or empty when kitt does not know. */
+  pulls?: string
   /** Title, state (the tracker's word) and kind are missing or empty while the tracker has not answered. */
-  ticket: { id: string; on: 'github' | 'linear'; title?: string; state?: string; kind?: string } | null
+  ticket: { id: string; on: 'github' | 'linear'; title?: string; state?: string; kind?: string; url?: string } | null
   proof: {
     /** The last run's: empty when the ticket has only a sheet. */
     status: 'pass' | 'fail' | 'running' | ''
