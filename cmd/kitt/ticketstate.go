@@ -167,7 +167,7 @@ func linearTicketStates(ids []string, maxAge time.Duration) map[string]ticketSta
 // whose name says review is review.
 func linearState(name, typ string) ticketState {
 	kind := map[string]string{"backlog": "backlog", "triage": "backlog", "unstarted": "todo", "started": "progress",
-		"completed": "done", "canceled": "canceled"}[typ]
+		"completed": "done", "canceled": "canceled", "duplicate": "canceled"}[typ]
 	if kind == "progress" && strings.Contains(strings.ToLower(name), "review") {
 		kind = "review"
 	}

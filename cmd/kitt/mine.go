@@ -21,6 +21,7 @@ type minePR struct {
 	Repo string
 	// Linked is its ticket, as on LaneView.
 	Linked *linkedTicket
+	Kin    *ticketKin
 }
 
 type mineCache struct {
@@ -42,7 +43,7 @@ const mineQuery = `query {
   review: search(query: "is:pr is:open archived:false review-requested:@me", type: ISSUE, first: 50) { nodes { ...pr } }
 }
 fragment pr on PullRequest {
-  number title url isDraft headRefName reviewDecision mergeable
+  number title url isDraft headRefName baseRefName reviewDecision mergeable
   repository { nameWithOwner }
   author { login }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
@@ -79,6 +80,7 @@ type mineNode struct {
 	URL      string `json:"url"`
 	Draft    bool   `json:"isDraft"`
 	Branch   string `json:"headRefName"`
+	Base     string `json:"baseRefName"`
 	Review   string `json:"reviewDecision"`
 	Merge    string `json:"mergeable"`
 	RepoInfo struct {
@@ -137,7 +139,7 @@ func parseMine(data []byte) (string, []minePR, error) {
 				continue
 			}
 			seen[key] = true
-			pr := &PR{Number: n.Number, Title: n.Title, State: "OPEN", Draft: n.Draft, Branch: n.Branch, Author: n.Author.Login,
+			pr := &PR{Number: n.Number, Title: n.Title, State: "OPEN", Draft: n.Draft, Branch: n.Branch, Base: n.Base, Author: n.Author.Login,
 				Review: n.Review, Conflicts: n.Merge == "CONFLICTING", Repo: n.RepoInfo.Name, URL: n.URL, Closes: n.Closes.Nodes}
 			if len(n.Commits.Nodes) > 0 && n.Commits.Nodes[0].Commit.Rollup != nil {
 				pr.Checks = map[string]string{"SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail", "PENDING": "running", "EXPECTED": "running"}[n.Commits.Nodes[0].Commit.Rollup.State]

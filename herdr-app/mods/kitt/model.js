@@ -58,7 +58,7 @@ export function normalizeView(raw) {
 
 function normalizeRow(r) {
   return {
-    id: str(r.id), kind: str(r.kind), attention: r.attention === true,
+    id: str(r.id), kind: str(r.kind), depth: Number(r.depth) || 0, attention: r.attention === true,
     cells: r.cells && typeof r.cells === "object" ? r.cells : {},
     marks: list(r.marks), actions: list(r.actions).map(normalizeAction),
     menu: r.menu ? normMenu(r.menu) : null,
@@ -69,8 +69,22 @@ export function normMenu(m) {
   if (!m) return null;
   return {
     title: str(m.title), lines: list(m.lines).map(str), kinds: list(m.kinds).map(str), usual: str(m.usual) || "claude",
-    actions: list(m.actions).map(normalizeAction),
+    actions: list(m.actions).map(normalizeAction), graph: normGraph(m.graph),
   };
+}
+
+/** What the row hangs together with, for its menu to draw; null without anything. */
+function normGraph(g) {
+  if (!g || typeof g !== "object") return null;
+  const node = (n) => ({
+    id: str(n && n.id), title: str(n && n.title), depth: Number(n && n.depth) || 0, self: Boolean(n && n.self),
+    state: (n && n.state) || {}, pr: str(n && n.pr), action: str(n && n.action),
+  });
+  const out = {
+    tree: list(g.tree).map(node), more: Number(g.more) || 0, blocked_by: list(g.blocked_by).map(node), blocks: list(g.blocks).map(node),
+    stack: list(g.stack).map(node), prs: list(g.prs).map(node), self: node(g.self), actions: list(g.actions).map(normalizeAction),
+  };
+  return out.tree.length + out.blocked_by.length + out.blocks.length + out.stack.length + out.prs.length ? out : null;
 }
 
 function normalizeAction(a) {
@@ -460,6 +474,37 @@ export function isClosed(sec, fold) {
 }
 
 /**
+ * What folds the rows under a row: by its ticket, so it stays folded when the
+ * ticket gets a lane or a pull request and its row another id.
+ */
+export function kidsId(sec, row) {
+  const ticket = row.cells && row.cells.ticket;
+  return `kids:${sec.id}/${(ticket && str(ticket.text)) || row.id}`;
+}
+
+/** The rows under each row that has any, by its id: { fold, closed, ids, waiting }. */
+export function kidsOf(sec, fold) {
+  const out = {};
+  sec.rows.forEach((row, i) => {
+    let end = i + 1;
+    while (end < sec.rows.length && sec.rows[end].depth > row.depth) end++;
+    if (end === i + 1) return;
+    const under = sec.rows.slice(i + 1, end), id = kidsId(sec, row);
+    out[row.id] = { fold: id, closed: Boolean(fold) && fold[id] === true, ids: under.map((r) => r.id), waiting: under.filter((r) => r.attention).length };
+  });
+  return out;
+}
+
+/** The folds that hide a row, to open before it can be shown. */
+export function hiddenBy(view, id, fold) {
+  for (const sec of view ? view.sections : []) {
+    if (!sec.rows.some((r) => r.id === id)) continue;
+    return Object.values(kidsOf(sec, fold)).filter((k) => k.closed && k.ids.includes(id)).map((k) => k.fold);
+  }
+  return [];
+}
+
+/**
  * The board as a flat list: a head per section, a column head and the rows of
  * an open one, its note. A section under a folded one is not there at all.
  * ids are the selectable rows in order; reveal maps a row id to the item to
@@ -477,11 +522,15 @@ export function boardEntries(view, fold) {
     items.push({ type: "head", sec, si, closed, child: Boolean(sec.parent) });
     if (closed) return;
     if (sec.rows.length) items.push({ type: "colhead", sec });
-    sec.rows.forEach((row, ri) => {
+    const kids = kidsOf(sec, fold);
+    const hidden = new Set(Object.values(kids).filter((k) => k.closed).flatMap((k) => k.ids));
+    const rows = sec.rows.filter((r) => !hidden.has(r.id));
+    const lines = rails(rows);
+    rows.forEach((row, ri) => {
       reveal[row.id] = ri === 0 ? head : items.length;
       secOf[row.id] = sec.id;
       ids.push(row.id);
-      items.push({ type: "row", sec, row });
+      items.push({ type: "row", sec, row, rails: lines[ri], kids: kids[row.id] || null, stem: Boolean(kids[row.id] && !kids[row.id].closed) });
     });
     if (sec.note) items.push({ type: "note", sec });
   });
@@ -489,20 +538,79 @@ export function boardEntries(view, fold) {
 }
 
 /**
- * What ← and → fold for the selected row: → opens the folded pull requests of
- * its repo (or the first folded repo), ← closes the section it is in.
- * { id, open } or null.
+ * What ← and → fold for the selected row: its own sub-issues first. Then →
+ * opens the folded pull requests of its repo (or the first folded repo), and ←
+ * closes the row it is under (select: where the selection goes), else the
+ * section it is in. { id, open, select } or null.
  */
-export function foldTarget(view, secId, fold, dir) {
+export function foldTarget(view, secId, fold, dir, rowId) {
   if (!view) return null;
   const secs = view.sections;
   const here = secs.find((s) => s.id === secId);
-  if (dir === "left") return here ? { id: here.id, open: false } : null;
+  const kids = here ? kidsOf(here, fold) : {}, own = kids[rowId];
+  if (own && own.closed === (dir === "right")) return { id: own.fold, open: own.closed, select: rowId };
+  if (dir === "left") {
+    // The nearest row above it that holds it: the last one in the list's order.
+    const up = here && here.rows.filter((r) => kids[r.id] && kids[r.id].ids.includes(rowId)).pop();
+    if (up) return { id: kids[up.id].fold, open: false, select: up.id };
+    return here ? { id: here.id, open: false } : null;
+  }
   const repo = here ? (here.parent || here.id) : "";
   const child = secs.find((s) => s.parent === repo && isClosed(s, fold));
   if (child) return { id: child.id, open: true };
   const top = secs.find((s) => !s.parent && s.rows.length && isClosed(s, fold));
   return top ? { id: top.id, open: true } : null;
+}
+
+/**
+ * The lines in front of nested rows, a list per row with one part a level:
+ * "tee" (more follow beside it), "end" (the last one), and for the levels above
+ * "line" (goes on past this row) or "none". rows need only their depth.
+ */
+export function rails(rows) {
+  return rows.map((row, i) => {
+    const out = [];
+    for (let level = 1; level <= row.depth; level++) {
+      let on = false;
+      for (let j = i + 1; j < rows.length && rows[j].depth >= level; j++) if (rows[j].depth === level) { on = true; break; }
+      out.push(level === row.depth ? (on ? "tee" : "end") : on ? "line" : "none");
+    }
+    return out;
+  });
+}
+
+// ---- the graph in a row's menu ---------------------------------------------------------
+
+export const NODE_H = 24;
+
+/** The most pull requests a ticket's list shows: the newest. */
+export const PRS_MAX = 5;
+
+/** The graph's height as main.js draws it: its parts, their gaps, its padding. */
+export function graphHeight(g) {
+  if (!g) return 0;
+  const parts = [];
+  if (g.tree.length) parts.push((g.tree.length + (g.more ? 1 : 0)) * NODE_H);
+  const side = Math.max(g.blocked_by.length, g.blocks.length);
+  if (side) parts.push(18 + side * NODE_H);
+  if (g.stack.length) parts.push(NODE_H);
+  if (g.prs.length) parts.push(18 + Math.min(g.prs.length, PRS_MAX) * NODE_H);
+  return parts.reduce((s, h) => s + h, 0) + (parts.length - 1) * 21 + 22;
+}
+
+/**
+ * Where a menu's graph goes: above the buttons when the window is high enough,
+ * else beside them when it is wide enough, else above and scrolled, or not at
+ * all when only a sliver would show. { place, width, height, graphH }.
+ */
+export function menuPlan(menuH, graphH, dims) {
+  const maxH = Math.min(dims.h - 60, 760), width = 680;
+  if (!graphH) return { place: "", width, height: Math.min(menuH, dims.h - 60, 720), graphH: 0 };
+  if (menuH + graphH + 12 <= maxH) return { place: "above", width, height: menuH + graphH + 12, graphH };
+  if (dims.w - 40 >= 1080) return { place: "side", width: 1080, height: Math.min(Math.max(menuH, graphH + 40), maxH), graphH: Math.min(graphH, maxH - 40) };
+  const left = maxH - menuH - 12;
+  if (left < 90) return { place: "", width, height: Math.min(menuH, maxH), graphH: 0 };
+  return { place: "above", width, height: maxH, graphH: left };
 }
 
 /** A PR cell ("#77 conflicts") as its number and its state's word. */
@@ -588,6 +696,18 @@ export function baseColor(colors, dark) {
   if (!cs.length) return colors.find(Boolean) || null;
   if (!dark) return cs[0];
   return cs.reduce((a, b) => (luminance(b) < luminance(a) ? b : a));
+}
+
+function parseHex(c) {
+  const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(withAlpha(c, "ff") || "");
+  return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null;
+}
+
+/** Colour a over b by share (1: all a), opaque; a as it is when either is no hex. */
+export function mix(a, b, share) {
+  const x = parseHex(a), y = parseHex(b);
+  if (!x || !y) return a;
+  return `#${x.map((v, i) => Math.round(v * share + y[i] * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** #rrggbb moved toward black by amount (0..1). */

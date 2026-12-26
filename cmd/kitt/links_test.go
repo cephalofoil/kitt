@@ -370,10 +370,10 @@ func TestRowLinksFollowTheTracker(t *testing.T) {
 	}
 
 	in = contractInput()
-	in.PRs = append(in.PRs, prRow{Repo: "app", PR: &PR{Number: 30, State: "OPEN"}})
+	in.PRs = append(in.PRs, prRow{Repo: "app", PR: &PR{Number: 39, State: "OPEN"}})
 	for _, s := range buildView(in).Sections {
 		for _, r := range s.Rows {
-			if r.ID == "pr:app#30" && (r.Cells["number"].Action != "linear-pr" || len(r.Actions) != 4) {
+			if r.ID == "pr:app#39" && (r.Cells["number"].Action != "linear-pr" || len(r.Actions) != 4) {
 				t.Errorf("a PR row of a Linear repo: %+v", r)
 			}
 			if r.ID == "mine:someone/tool#5" && r.Cells["ref"].Action != "github" {

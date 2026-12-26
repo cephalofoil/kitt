@@ -21,7 +21,7 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
     "lanes": 6,
     "needs_me": 1,                          // lanes whose agent waits for you (the toast counts these)
     "waiting": 4,                           // every row whose status is on you
-    "prs_without_lane": 4,                  // your pull requests no lane holds (the "mine" section)
+    "prs_without_lane": 4,                  // the rows of the "mine" section
     "emulator": "486-collection",           // the lane the emulator shows, or ""
     "stack": { "lane": "...", "reason": "..." },     // or null: the lane holding the shared stack
     "phone": { "state": "connected|not-connected|...", "lane": "...", "text": "...", "tone": "good" },  // or null
@@ -33,8 +33,9 @@ kitt decides; a UI shows what kitt says and sends back the ids kitt gave it (doc
   "status": { "text": "… up · 412-checkout", "tone": "warn" },   // "… " first: something runs now
   // A lane section's columns: icon, ticket (a link; the lane's name without one), state (the ticket's status), pr, status, title, proof, marks (icons).
   "columns": [{ "id": "ticket", "title": "ticket", "chars": 16 }],   // a title may be "": the state column has none
-  // Every registered repo, with lanes or without; under each the repo's open PRs
-  // no lane holds (folded); last, your pull requests across GitHub.
+  // Every registered repo: its lanes, your pull requests without one, your open tickets
+  // with neither; under it other people's open PRs (folded); last, your pull requests in
+  // repos kitt does not know, and those that ask your review.
   "sections": [{
     "id": "repo:shop", "kind": "repo|repo-prs|mine", "title": "shop", "subtitle": "", "note": "10 other worktrees · t shows them",
     "meta": [{ "text": "3 lanes", "tone": "dim" }, { "text": "1 waiting for you", "tone": "bad" }],  // beside the title: toned parts are pills
@@ -56,12 +57,33 @@ A row:
 ```jsonc
 {
   "id": "lane:shop/412-checkout",          // lane:<repo>/<name> | worktree:<repo>/<name> | pr:<repo>#<n> | mine:<owner/name>#<n>
-  "kind": "lane|main|worktree|pr|mine",
+  "kind": "lane|main|worktree|pr|mine|ticket",
+  "depth": 1,                               // left out when 0: under the row before it with a smaller depth, whose ticket is its ticket's parent
   "attention": true,                        // its status is on you (counted in waiting)
   "cells": { "<column id>": { "text": "...", "tone": "bad", "bold": true, "state": "blocked", "action": "issue" } },
   "marks": [{ "id": "up|partial|emulator|phone|lease|hosted", "glyph": "▲", "tone": "good", "label": "...", "text": "api, web" }],
   "menu": { "title": "412-checkout", "lines": ["..."], "kinds": ["claude", "codex"], "usual": "claude", "actions": [] },
   "actions": [ /* the row's direct keys: the same actions as in its menu */ ]
+}
+```
+
+What is yours stands in the repo's own section, once: a pull request you opened or are assigned, or one for a ticket that is assigned to you or in a lane, or for a sub-issue of such a ticket (someone else's says `by ana` in `kin`); and an open Linear ticket assigned to you that has no lane and no such pull request, as a `ticket` row (`ticket:<repo>/<id>`) whose menu has the ways to start a lane. Its `status` comes from every pull request Linear links to it, in any repo: `open in api` or `draft in api` (one this section does not list) | `2 sub-issues open` | `merged · done?` or `sub-issues done · done?` (state `ready`: all of it is through and only the ticket is still open; the menu starts on opening it) | `merged so far` (the same, but something still blocks it or a sub-issue was canceled) | `PR closed, not merged` | `no pull request yet` (in progress) | `not started`; `no lane yet` when Linear did not answer. `pr` is the newest of the ones the status is about, `#22 +1` with others. Every sub-issue of such a ticket has a row under it, whoever has it: its lane, its pull request, or a `ticket` row, for a finished one too (`state` says done or canceled, `status` is empty, `title` is dim; at most six finished ones a ticket). A ticket you only created is not listed otherwise. A release tool's pull request (release-please, changesets) stays with the others, whoever's token opened it.
+
+The other `ticket` row (`ticket:<section>/<id>`, the section's id) is a parent ticket that has no row in the section while two or more of its sub-issues do; it is no lane and no pull request, and the section's title does not count it. kitt decides the order: rows of one parent stand together, and a pull request comes after the one it is built on (its base is that one's branch).
+
+The `kin` cell is there when the row has one thing to say of what it hangs together with, to draw beside the title: `state` blocked (open tickets block its ticket) | stack (`on #607`) | children (`2 of 5 sub-issues done`, `1 of 2 sub-issues done · 1 canceled`) | parent (`part of ENG-20`, when it is not nested under it) | person (`by ana`). A pull request that is ready but built on an open one has the status `ready after #607`, not `ready to merge`.
+
+A menu may have a `graph` (Linear's parent, sub-issues and blocks; the stack in any repo), all of it for the menu to draw:
+
+```jsonc
+"graph": {
+  "tree": [{ "id": "ENG-20", "title": "...", "depth": 0, "self": false, "state": { /* as the state cell */ }, "pr": "#30 #31", "action": "ticket:ENG-20" }],
+  "more": 2,                                // sub-issues left out of a long tree
+  "blocked_by": [], "blocks": [],           // nodes; a finished blocker stays in, its state says so
+  "self": { "id": "ENG-22" },               // the row's own ticket, between the two
+  "stack": [{ "id": "#30", "self": true }], // the order the pull requests merge in
+  "prs": [{ "id": "#21", "state": { "state": "merged" } }], // every PR of the ticket, oldest first, when the row and the stack do not show them all
+  "actions": []                             // what a node's action runs through kitt act; not buttons of the menu
 }
 ```
 
