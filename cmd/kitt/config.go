@@ -71,6 +71,8 @@ type RepoConfig struct {
 	// ProofErr is what is wrong with [proof] mode, SheetErr with [proof.sheet].
 	ProofErr error `toml:"-"`
 	SheetErr error `toml:"-"`
+	// RulesErr is why the file [agent] rules names cannot be read.
+	RulesErr error `toml:"-"`
 	// shotsDir is what {shots} stands for while a journey runs.
 	shotsDir string
 	// dbVals are the database's own values, filled by withDB for {db:KEY}.
@@ -80,6 +82,8 @@ type RepoConfig struct {
 type AgentCfg struct {
 	Kind   string `toml:"kind"`
 	Prompt string `toml:"prompt"`
+	// Rules is a file in the repo that says how work is done here: it adds to the prompt, never replaces it.
+	Rules string `toml:"rules"`
 }
 
 type EmuCfg struct {
@@ -227,6 +231,7 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
 			cfg.ProofErr = checkProofMode(cfg.Proof.Mode)
 			cfg.SheetErr = checkSheet(cfg.Proof.Sheet, meta)
+			_, cfg.RulesErr = readRules(mainRoot, cfg.Agent.Rules)
 			break
 		}
 	}
