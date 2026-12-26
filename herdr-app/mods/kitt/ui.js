@@ -59,6 +59,58 @@ export function KeyCap(text, t, f, base) {
 export const Dot = (color, size = 7) => div().size(size).flex_none().rounded(size / 2).bg(color);
 export const Ring = (color, size = 7) => div().size(size).flex_none().rounded(size / 2).border(1.5).border_color(color);
 
+/** The colour of the lines that tie rows together: quiet, and opaque, so where two meet stays even. */
+export const lineColor = (p) => M.mix(p.t.muted, p.base, 0.52);
+
+const LINE = 1.5, BEND = 8;
+
+/**
+ * One level of the lines that tie nested rows to their parent (M.rails): h high,
+ * w wide, the upright under the middle of the parent's icon (x). A branch leaves
+ * the upright in a round bend and stops short of what it points at.
+ */
+export function Rail(kind, color, h, w = 18, x = 7) {
+  const mid = h / 2, left = x - LINE / 2;
+  const el = div().relative().flex_none().w(w).h(h);
+  if (kind === "none") return el;
+  const up = () => div().absolute().left(left).top(0).w(LINE).h(h).bg(color);
+  if (kind === "line") return el.child(up());
+  // The last branch is the upright's own end; the others leave it on the way.
+  const top = kind === "end" ? 0 : mid - BEND;
+  const bend = div().absolute().left(left).top(top).w(w - left - 3).h(mid + LINE / 2 - top)
+    .border_l(LINE).border_b(LINE).border_color(color).rounded_bl(BEND);
+  return kind === "end" ? el.child(bend) : el.child(up()).child(bend);
+}
+
+/** An icon with nested rows under it: the upright starts just below it. */
+export function Stem(icon, color, h, size = 14) {
+  const from = h / 2 + size / 2 + 3;
+  return div().relative().flex_none().w(size).h(h).flex().items_center().child(icon)
+    .child(div().absolute().left(size / 2 - LINE / 2).top(from).w(LINE).h(h - from).bg(color));
+}
+
+/**
+ * The lines between n nodes (h high each) in a column and the one node beside
+ * them; out: from the one to the many.
+ */
+export function Fan(n, color, h, out, w = 30) {
+  const mid = (n * h) / 2, x = w / 2, half = LINE / 2, gap = 3;
+  const bar = (left, top, bw) => div().absolute().left(left).top(top - half).w(bw).h(LINE).bg(color);
+  let el = div().relative().flex_none().w(w).h(n * h).child(bar(out ? gap : x - half, mid, x - gap + half));
+  for (let i = 0; i < n; i++) {
+    const y = i * h + h / 2, high = Math.abs(mid - y);
+    if (high < 1) { el = el.child(bar(out ? x : gap, y, x - gap)); continue; }
+    // From the node to the middle, round where it turns.
+    const above = y < mid;
+    let arm = div().absolute().left(out ? x - half : gap).top(above ? y - half : mid).w(x - gap + half).h(high + half).border_color(color);
+    arm = above ? arm.border_t(LINE) : arm.border_b(LINE);
+    arm = out ? arm.border_l(LINE) : arm.border_r(LINE);
+    arm = out ? (above ? arm.rounded_tl(BEND) : arm.rounded_bl(BEND)) : above ? arm.rounded_tr(BEND) : arm.rounded_br(BEND);
+    el = el.child(arm);
+  }
+  return el;
+}
+
 /** A letter on a coloured tile; the letter takes what reads best on it. */
 export function Tile(letter, color, t, size = 20) {
   return h_flex().size(size).flex_none().rounded(5).bg(color).items_center().justify_center()

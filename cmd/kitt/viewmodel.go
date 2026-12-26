@@ -54,7 +54,8 @@ type ViewHeader struct {
 	// row whose status is on the person (an agent, failing checks, a review).
 	NeedsMe int `json:"needs_me"`
 	Waiting int `json:"waiting"`
-	// PRsWithoutLane counts your pull requests no lane holds.
+	// PRsWithoutLane counts the rows of the "mine" section: pull requests of
+	// yours elsewhere, and those that ask your review.
 	PRsWithoutLane int `json:"prs_without_lane"`
 	// Emulator is the lane the emulator shows, "" when it is free.
 	Emulator string `json:"emulator"`
@@ -131,7 +132,10 @@ type Section struct {
 // Row is one line of a section. Its ID stays the same across refreshes.
 type Row struct {
 	ID   string `json:"id"`
-	Kind string `json:"kind"` // lane | main | worktree | pr | mine
+	Kind string `json:"kind"` // lane | main | worktree | pr | mine | ticket
+	// Depth nests the row under the one before it with a smaller depth: its
+	// ticket is a sub-issue of that one's.
+	Depth int `json:"depth,omitempty"`
 	// Attention is set when the row wants the person (its agent waits).
 	Attention bool            `json:"attention"`
 	Cells     map[string]Cell `json:"cells"`
@@ -175,6 +179,8 @@ type Menu struct {
 	Title string `json:"title"`
 	// Lines say what the row is, under the title.
 	Lines []string `json:"lines"`
+	// Graph is what the row's ticket and pull request hang together with, nil when nothing.
+	Graph *Graph `json:"graph,omitempty"`
 	// Kinds are the agent kinds the openings can be had with, and Usual the
 	// one they start as; an opening with a Kind is shown only for that kind.
 	Kinds   []string `json:"kinds"`
@@ -238,6 +244,7 @@ type laneIn struct {
 	// proof sheet of the lane's ticket.
 	Team  string
 	Sheet *drawnSheet
+	Kin   *ticketKin
 }
 
 type viewIn struct {
@@ -249,9 +256,13 @@ type viewIn struct {
 	Trackers map[string]string
 	// NoStatus are the repos that leave out the ticket status column.
 	NoStatus map[string]bool
+	// Bases are the repos' base branches.
+	Bases map[string]string
 	// Mine are your open pull requests no lane holds, Me your GitHub login.
 	Mine []minePR
 	Me   string
+	// Yours are the open tickets assigned to you.
+	Yours []yoursIn
 	// Phone is the header's phone line, nil when no repo has a phone app.
 	Phone *HeaderPhone
 	// Kinds are the agent kinds installed (claude first).
@@ -328,8 +339,11 @@ func buildView(in viewIn) View {
 
 	// Every registered repo has its section, with lanes or without; a repo
 	// only lanes name (gone from the list) follows them.
+	stack, own := stacksOf(in), yoursOf(in)
 	sections := map[string]*Section{}
 	hidden := map[string]int{}
+	// fams are, by section, what the order of its rows needs, a row each.
+	fams := map[string][]famItem{}
 	var order []string
 	repoSection := func(name string) *Section {
 		id := "repo:" + name
@@ -345,6 +359,21 @@ func buildView(in viewIn) View {
 	}
 	for _, name := range in.Repos {
 		repoSection(name)
+	}
+	// put adds a row to a section, with what its place among the others depends on.
+	put := func(sec *Section, r Row, it famItem) {
+		sec.Rows, fams[sec.ID] = append(sec.Rows, r), append(fams[sec.ID], it)
+	}
+	var strays []laneIn
+	addLane := func(lane laneIn) {
+		row, sec := lane.View, repoSection(lane.View.Repo)
+		r := laneRow(lane, in.Kinds, sec.Tracker)
+		var pr *PR
+		if row.Managed && !row.IsMain {
+			pr = row.PR
+		}
+		it := addKin(&r, stack, row.Repo, sec.Tracker, linearID(shownTicket(row, lane.Team)), lane.Kin, pr)
+		put(sec, r, it)
 	}
 	for _, lane := range in.Lanes {
 		row := lane.View
@@ -367,27 +396,75 @@ func buildView(in viewIn) View {
 		if !row.Managed && !in.ShowAll {
 			continue
 		}
-		sec.Rows = append(sec.Rows, laneRow(lane, in.Kinds, sec.Tracker))
+		if row.Managed {
+			addLane(lane)
+		} else {
+			strays = append(strays, lane)
+		}
 	}
 	prsOf := map[string][]Row{}
 	prColsOf := map[string][]Column{}
 	for _, pr := range in.PRs {
-		prsOf[pr.Repo] = append(prsOf[pr.Repo], prRowOf(pr, in.Me, in.Trackers[pr.Repo]))
+		r := prRowOf(pr, in.Me, in.Trackers[pr.Repo])
+		it := addKin(&r, stack, pr.Repo, in.Trackers[pr.Repo], pr.Linked.id(), pr.Kin, pr.PR)
+		if own.has(pr) {
+			// The lanes have no column for who: said when it is someone else's.
+			if kin := r.Cells["kin"].State; pr.PR.Author != "" && pr.PR.Author != in.Me && (kin == "" || kin == "parent") {
+				r.Cells["kin"] = Cell{Text: "by " + pr.PR.Author, Tone: toneDim, State: "person"}
+			}
+			put(repoSection(pr.Repo), r, it)
+			continue
+		}
+		fams["prs:"+pr.Repo] = append(fams["prs:"+pr.Repo], it)
+		prsOf[pr.Repo] = append(prsOf[pr.Repo], r)
 		prColsOf[pr.Repo] = ticketColumns(prColumns, !in.NoStatus[pr.Repo])
+	}
+	// Your tickets nothing above shows yet, those only left to close after the
+	// others, and last the worktrees that are no lanes.
+	mineLeft := slices.Clone(in.Yours)
+	slices.SortStableFunc(mineLeft, func(a, b yoursIn) int {
+		_, _, x := ticketStatus(a.Kin)
+		_, _, y := ticketStatus(b.Kin)
+		return cmp.Compare(btoi(x), btoi(y))
+	})
+	for _, t := range mineLeft {
+		if !own.placed[t.Ticket.ID] {
+			r := yoursRow(t, in.Kinds)
+			it := addKin(&r, stack, t.Repo, "linear", t.Ticket.ID, t.Kin, nil)
+			put(repoSection(t.Repo), r, it)
+		}
+	}
+	for _, lane := range strays {
+		addLane(lane)
 	}
 	for _, id := range order {
 		sec := sections[id]
-		lanes, waiting := 0, 0
+		lanes, waiting, prs, tickets := 0, 0, 0, 0
 		for _, r := range sec.Rows {
-			if r.Kind == "lane" {
+			switch r.Kind {
+			case "lane":
 				lanes++
+			case "pr":
+				prs++
+			case "ticket":
+				if s := r.Cells["state"].State; s != "done" && s != "canceled" {
+					tickets++
+				}
 			}
 			if r.Attention {
 				waiting++
 			}
 		}
 		v.Header.Waiting += waiting
-		sec.Meta = []Cell{{Text: plural(lanes, "lane", "lanes"), Tone: toneDim}}
+		sec.Rows = nestRows(id, sec.Rows, fams[id], stack, in, sec.Title)
+		counts := []string{plural(lanes, "lane", "lanes")}
+		if prs > 0 {
+			counts = append(counts, plural(prs, "pull request", "pull requests"))
+		}
+		if tickets > 0 {
+			counts = append(counts, plural(tickets, "ticket", "tickets"))
+		}
+		sec.Meta = []Cell{{Text: strings.Join(counts, " · "), Tone: toneDim}}
 		if waiting > 0 {
 			sec.Meta = append(sec.Meta, Cell{Text: fmt.Sprintf("%d waiting for you", waiting), Tone: toneBad})
 		}
@@ -401,20 +478,31 @@ func buildView(in viewIn) View {
 		// The repo's open pull requests no lane holds, folded under it.
 		if rows := prsOf[sec.Title]; len(rows) > 0 {
 			v.Sections = append(v.Sections, Section{ID: "prs:" + sec.Title, Kind: "repo-prs", Parent: id, Folded: true,
-				Title: plural(len(rows), "open pull request", "open pull requests"), Subtitle: "no lane holds them · enter checks one out",
-				Columns: prColsOf[sec.Title], Rows: rows})
+				Title: plural(len(rows), "other open pull request", "other open pull requests"), Subtitle: "no lane holds them · enter checks one out",
+				Columns: prColsOf[sec.Title], Rows: nestRows("prs:"+sec.Title, rows, fams["prs:"+sec.Title], stack, in, sec.Title)})
 		}
 	}
 
-	// Your pull requests, on any repo, that no lane holds.
-	v.Header.PRsWithoutLane = len(in.Mine)
-	if len(in.Mine) > 0 {
-		sec := Section{ID: "mine", Kind: "mine", Title: "your pull requests", Columns: mineColumns, Rows: []Row{}}
+	// Your pull requests the repos above do not list, and those that ask your review.
+	listed := map[string]bool{}
+	for _, p := range in.PRs {
+		listed[prKey(p.Repo, p.PR)] = true
+	}
+	mine := slices.DeleteFunc(slices.Clone(in.Mine), func(m minePR) bool {
+		return m.Repo != "" && listed[prKey(m.Repo, m.PR)] && (m.Why != "review" || own.has(prRow{Repo: m.Repo, PR: m.PR, Linked: m.Linked, Kin: m.Kin}))
+	})
+	v.Header.PRsWithoutLane = len(mine)
+	if len(mine) > 0 {
+		sec := Section{ID: "mine", Kind: "mine", Title: "pull requests elsewhere", Columns: mineColumns, Rows: []Row{}}
 		count := map[string]int{}
 		status := false
-		for _, m := range in.Mine {
+		for _, m := range mine {
 			status = status || !in.NoStatus[m.Repo]
 			row := mineRowOf(m, in.Me, in.Trackers[m.Repo])
+			if m.Repo != "" {
+				// These are of many repos: each says what it hangs together with, none is nested.
+				addKin(&row, stack, m.Repo, in.Trackers[m.Repo], m.Linked.id(), m.Kin, m.PR)
+			}
 			count[m.Why]++
 			if row.Attention {
 				v.Header.Waiting++
@@ -434,7 +522,7 @@ func buildView(in viewIn) View {
 		if n := count["review"]; n > 0 {
 			sec.Meta = append(sec.Meta, Cell{Text: plural(n, "asks your review", "ask your review"), Tone: toneWarn})
 		}
-		sec.Subtitle = "open on GitHub, without a lane"
+		sec.Subtitle = "yours in other repos, and those that ask your review"
 		v.Sections = append(v.Sections, sec)
 	}
 	return v

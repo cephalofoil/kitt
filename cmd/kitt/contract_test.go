@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,10 +62,19 @@ func contractInput() viewIn {
 			{View: fromPR, Openings: openings, Usual: "claude", Team: "ENG", Sheet: &drawnSheet{Path: "/proofs/app/sheets/ENG-14/ENG-14-v2.png", Version: 2, At: ran.Add(-time.Hour)}},
 		},
 		PRs: []prRow{{Repo: "shop", PR: &PR{Number: 80, Title: "Bump deps", State: "OPEN", Checks: "pass", Branch: "deps/bump", Author: "ana",
-			Reviewers: []string{"me"}, Review: "REVIEW_REQUIRED"}}},
+			Reviewers: []string{"me"}, Review: "REVIEW_REQUIRED"}},
+			// Two sub-issues of one ticket, the newer built on the older.
+			familyPR(31, "eng-22-b", "eng-21-a", 22), familyPR(30, "eng-21-a", "main", 21)},
+		Bases:    map[string]string{"shop": "main", "app": "main"},
 		Repos:    []string{"shop", "app", "docs"},
 		Trackers: map[string]string{"shop": "github", "app": "linear"},
 		Me:       "me",
+		Yours: []yoursIn{{Repo: "app", Ticket: kinTicket{ID: "ENG-40", Title: "Dark mode", URL: "https://linear.app/acme/issue/ENG-40", State: ticketState{"Todo", "todo"}},
+			Openings: openings, Usual: "claude"},
+			{Repo: "app", Ticket: kinTicket{ID: "ENG-41", Title: "Bigger buttons", URL: "https://linear.app/acme/issue/ENG-41", State: ticketState{"In Progress", "progress"}}, Openings: openings, Usual: "claude",
+				Kin: &ticketKin{Self: kinTicket{ID: "ENG-41", State: ticketState{"In Progress", "progress"}}, PRs: []linkedPR{
+					{Number: 21, Repo: "app", Title: "Buttons on the start page", URL: "https://github.com/acme/app/pull/21", State: "merged"},
+					{Number: 22, Repo: "app", Title: "Buttons everywhere else", URL: "https://github.com/acme/app/pull/22", State: "merged"}}}}},
 		Mine: []minePR{
 			{PR: &PR{Number: 81, Title: "Faster images", State: "OPEN", Checks: "pass", Conflicts: true, Branch: "fast-images", Author: "me", Repo: "acme/shop"}, Why: "author", Repo: "shop"},
 			{PR: &PR{Number: 5, Title: "Typo in the README", State: "OPEN", Branch: "typo", Author: "me", Repo: "someone/tool"}, Why: "author"},
@@ -77,6 +87,21 @@ func contractInput() viewIn {
 		Status:   StatusLine{Text: "", Tone: toneFg},
 		Sources:  []Source{{Name: "github", OK: true}},
 	}
+}
+
+// familyPR is a pull request for a sub-issue of ENG-20, which ENG-9 blocks when it is ENG-22.
+func familyPR(number int, branch, base string, issue int) prRow {
+	t := func(n int, name, kind string) kinTicket {
+		id := fmt.Sprintf("ENG-%d", n)
+		return kinTicket{ID: id, Title: "Ticket " + id, URL: "https://linear.app/acme/issue/" + id, State: ticketState{name, kind}}
+	}
+	parent, self := t(20, "In Progress", "progress"), t(issue, "In Progress", "progress")
+	kin := &ticketKin{Self: self, Parent: &parent, Siblings: []kinTicket{t(21, "In Progress", "progress"), t(22, "In Progress", "progress"), t(23, "Done", "done")}}
+	if issue == 22 {
+		kin.BlockedBy = []kinTicket{t(8, "Done", "done"), t(9, "Todo", "todo")}
+	}
+	return prRow{Repo: "app", PR: &PR{Number: number, Title: self.Title, State: "OPEN", Checks: "pass", Branch: branch, Base: base, Author: "me"},
+		Linked: &linkedTicket{ID: self.ID, On: "linear", Title: self.Title, URL: self.URL, State: self.State}, Kin: kin}
 }
 
 func TestViewContract(t *testing.T) {

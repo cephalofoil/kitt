@@ -127,10 +127,12 @@ func gather(withPRs bool) viewIn {
 	phoneApp := false
 	in.Trackers = map[string]string{}
 	in.NoStatus = map[string]bool{}
+	in.Bases = map[string]string{}
 	bySlug := map[string]string{}
 	for _, repo := range global.Repos {
 		cfg := loadRepoConfig(repo.Path, "")
 		links[repo.Name] = linkRepo{cfg.Tracker.linearTeam(), repo.Path}
+		in.Bases[repo.Name] = cfg.Base
 		in.Trackers[repo.Name] = cmp.Or(cfg.Tracker.Kind, "github")
 		if !cfg.Tracker.showStatus() {
 			in.NoStatus[repo.Name] = true
@@ -167,6 +169,14 @@ func gather(withPRs bool) viewIn {
 			of[i] = &in.Lanes[i].View
 		}
 		fillLinked(links, of, in.PRs, in.Mine)
+		in.Yours = readYours(global.Repos, links)
+		fillKin(links, in.Lanes, in.PRs, in.Mine, in.Yours)
+		addSubs(&in)
+		for i := range in.Yours {
+			t := &in.Yours[i]
+			t.Openings, t.Chosen = newOpeningsFor(t.Ticket.ID, t.Repo, blockingLease(t.Repo, ""), true)
+			t.Usual = repoUsualKind(t.Repo)
+		}
 		fillTicketStates(in.Lanes, global.Repos, shown, in.Trackers)
 	}
 	if phoneApp {

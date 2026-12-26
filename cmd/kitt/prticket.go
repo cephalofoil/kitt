@@ -75,7 +75,7 @@ func (n linkedNode) ticket() linkedTicket {
 type linkedAnswer struct {
 	until time.Time
 	key   string
-	got   map[string]linkedTicket
+	got   any // a map by key, of what its kind reads
 	ok    bool
 }
 
@@ -84,9 +84,14 @@ var (
 	linkedCache = map[string]linkedAnswer{}
 )
 
-// askLinked is ask's answer for the wanted keys, kept for a while. ok is false
-// when Linear did not answer: then got is what it last said for the same keys.
-func askLinked(kind string, want []string, ask func(*linearTracker, []string, map[string]linkedTicket) error) (got map[string]linkedTicket, ok bool) {
+func askLinked(kind string, want []string, ask func(*linearTracker, []string, map[string]linkedTicket) error) (map[string]linkedTicket, bool) {
+	return askTracker(kind, want, linkedBatch, ask)
+}
+
+// askTracker is ask's answer for the wanted keys, batch of them a query, kept
+// for a while. ok is false when Linear did not answer: then got is what it last
+// said for the same keys.
+func askTracker[T any](kind string, want []string, batch int, ask func(*linearTracker, []string, map[string]T) error) (got map[string]T, ok bool) {
 	want = slices.Compact(slices.Sorted(slices.Values(want)))
 	if len(want) == 0 {
 		return nil, true
@@ -96,13 +101,15 @@ func askLinked(kind string, want []string, ask func(*linearTracker, []string, ma
 	key := strings.Join(want, "\n")
 	last := linkedCache[kind]
 	if last.key == key && time.Now().Before(last.until) {
-		return last.got, last.ok
+		got, _ = last.got.(map[string]T)
+		return got, last.ok
 	}
-	now := linkedAnswer{key: key, got: map[string]linkedTicket{}, ok: true}
+	got = map[string]T{}
+	now := linkedAnswer{key: key, got: got, ok: true}
 	apiKey, _, err := linearKey()
-	for part := range slices.Chunk(want, linkedBatch) {
+	for part := range slices.Chunk(want, batch) {
 		if err == nil {
-			err = ask(newLinear(apiKey, ""), part, now.got)
+			err = ask(newLinear(apiKey, ""), part, got)
 		}
 	}
 	now.until = time.Now().Add(linkedMaxAge)
@@ -113,7 +120,8 @@ func askLinked(kind string, want []string, ask func(*linearTracker, []string, ma
 		}
 	}
 	linkedCache[kind] = now
-	return now.got, now.ok
+	got, _ = now.got.(map[string]T)
+	return got, now.ok
 }
 
 // linearTicketsOfPRs are the tickets Linear links to the pull requests, by the
@@ -173,16 +181,8 @@ func pickLinked(nodes []linkedAttachment) *linkedTicket {
 // so they are filtered for.
 func linearTicketsNamed(ids []string) (map[string]linkedTicket, bool) {
 	return askLinked("named", ids, func(l *linearTracker, part []string, got map[string]linkedTicket) error {
-		var filters []map[string]any
-		for _, id := range part {
-			team, n, _ := strings.Cut(id, "-")
-			number, err := strconv.Atoi(n)
-			if err != nil {
-				continue
-			}
-			filters = append(filters, map[string]any{"team": map[string]any{"key": map[string]any{"eq": team}}, "number": map[string]any{"eq": number}})
-		}
-		if len(filters) == 0 {
+		filter := namedFilter(part)
+		if filter == nil {
 			return nil
 		}
 		var out struct {
@@ -191,7 +191,7 @@ func linearTicketsNamed(ids []string) (map[string]linkedTicket, bool) {
 			} `json:"issues"`
 		}
 		if err := l.do(`query($filter: IssueFilter) { issues(first: 50, filter: $filter) { nodes { `+linkedFields+` } } }`,
-			map[string]any{"filter": map[string]any{"or": filters}}, &out); err != nil {
+			map[string]any{"filter": filter}, &out); err != nil {
 			return err
 		}
 		for _, n := range out.Issues.Nodes {
@@ -199,6 +199,23 @@ func linearTicketsNamed(ids []string) (map[string]linkedTicket, bool) {
 		}
 		return nil
 	})
+}
+
+// namedFilter is the IssueFilter of the tickets with the given ids, nil without any.
+func namedFilter(ids []string) map[string]any {
+	var filters []map[string]any
+	for _, id := range ids {
+		team, n, _ := strings.Cut(id, "-")
+		number, err := strconv.Atoi(n)
+		if err != nil {
+			continue
+		}
+		filters = append(filters, map[string]any{"team": map[string]any{"key": map[string]any{"eq": team}}, "number": map[string]any{"eq": number}})
+	}
+	if len(filters) == 0 {
+		return nil
+	}
+	return map[string]any{"or": filters}
 }
 
 // linkWant is one row that wants its ticket: the pull request's address and the

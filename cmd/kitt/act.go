@@ -174,7 +174,7 @@ func findAction(rowID, id string) (*Row, *Action) {
 				if row.ID != rowID {
 					continue
 				}
-				for _, list := range [][]Action{row.Actions, menuActions(row.Menu)} {
+				for _, list := range [][]Action{row.Actions, menuActions(row.Menu), graphActions(row.Menu)} {
 					for j := range list {
 						if list[j].ID == id {
 							return row, &list[j]
@@ -195,6 +195,14 @@ func menuActions(m *Menu) []Action {
 		return nil
 	}
 	return m.Actions
+}
+
+// graphActions are what the nodes of a menu's graph open.
+func graphActions(m *Menu) []Action {
+	if m == nil || m.Graph == nil {
+		return nil
+	}
+	return m.Graph.Actions
 }
 
 // runAct runs a kitt call as its own process, says what runs while it does, and

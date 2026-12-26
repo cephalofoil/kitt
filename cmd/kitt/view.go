@@ -21,6 +21,8 @@ type PR struct {
 	// Checks is pass, fail, running, or empty when the PR reports none.
 	Checks string
 	Branch string
+	// Base is the branch it goes to: another pull request's when it is built on that.
+	Base   string
 	Author string
 	Bot    bool
 	Cross  bool
@@ -98,7 +100,7 @@ func openPRsOf(repoPath string, maxAge time.Duration) []*PR {
 	return open
 }
 
-const prFields = "number,url,title,state,isDraft,headRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests,closingIssuesReferences"
+const prFields = "number,url,title,state,isDraft,headRefName,baseRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests,closingIssuesReferences"
 
 func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 	prMu.Lock()
@@ -115,6 +117,7 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 		State  string `json:"state"`
 		Draft  bool   `json:"isDraft"`
 		Branch string `json:"headRefName"`
+		Base   string `json:"baseRefName"`
 		Head   string `json:"headRefOid"`
 		Cross  bool   `json:"isCrossRepository"`
 		Review string `json:"reviewDecision"`
@@ -162,7 +165,7 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 			continue
 		}
 		pr := &PR{Number: it.Number, URL: it.URL, Title: it.Title, State: it.State, Head: it.Head, Draft: it.Draft,
-			Branch: it.Branch, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross,
+			Branch: it.Branch, Base: it.Base, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross,
 			Review: it.Review, Conflicts: it.Merge == "CONFLICTING", Closes: it.Closes}
 		for _, who := range it.Asked {
 			if name := cmp.Or(who.Login, who.Slug, who.Name); name != "" {

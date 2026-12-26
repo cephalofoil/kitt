@@ -32,8 +32,14 @@ var (
 type prRow struct {
 	Repo string
 	PR   *PR
-	// Linked is its ticket, as on LaneView.
+	// Linked is its ticket, as on LaneView, and Kin what that hangs together with.
 	Linked *linkedTicket
+	Kin    *ticketKin
+	// Depth and Head are its place among the others (familyOrder): Head is the
+	// parent ticket whose line comes before this row.
+	Depth int
+	Head  *kinTicket
+	Under *PR
 }
 
 type dash struct {
@@ -144,9 +150,11 @@ func load() tea.Msg {
 		}
 	}
 	repos := loadGlobal().Repos
-	links, shown, trackers := map[string]linkRepo{}, map[string]bool{}, map[string]string{}
+	links, shown, trackers, bases := map[string]linkRepo{}, map[string]bool{}, map[string]string{}, map[string]string{}
 	for _, repo := range repos {
-		tracker := loadRepoConfig(repo.Path, "").Tracker
+		cfg := loadRepoConfig(repo.Path, "")
+		tracker := cfg.Tracker
+		bases[repo.Name] = cfg.Base
 		links[repo.Name] = linkRepo{tracker.linearTeam(), repo.Path}
 		shown[repo.Name], trackers[repo.Name] = tracker.showStatus(), cmp.Or(tracker.Kind, "github")
 	}
@@ -157,8 +165,10 @@ func load() tea.Msg {
 	fillLinked(links, of, prs, nil)
 	items := make([]laneIn, len(lanes))
 	for i, lane := range lanes {
-		items[i].View = lane
+		items[i].View, items[i].Team = lane, links[lane.Repo].team
 	}
+	fillKin(links, items, prs, nil, nil)
+	prs = nestPRs(viewIn{Lanes: items, PRs: prs, Bases: bases})
 	fillTicketStates(items, repos, shown, trackers)
 	tickets := map[string]ticketState{}
 	for _, item := range items {
@@ -864,6 +874,9 @@ func (d dash) View() string {
 	if len(d.prs) > 0 {
 		b.WriteString("\n  " + dim.Render("open pull requests · enter checks one out as a lane") + "\n")
 		for i, pr := range d.prs {
+			if pr.Head != nil {
+				b.WriteString("  " + dim.Render("◦ ") + magenta.Render(pr.Head.ID) + " " + cut(pr.Head.Title, min(70, max(20, width-60))) + "\n")
+			}
 			pointer := "  "
 			label := cut(fmt.Sprintf("#%d", pr.PR.Number), 6)
 			if len(rows)+i == d.cursor {
@@ -878,6 +891,15 @@ func (d dash) View() string {
 			title := pr.PR.Title
 			if pr.Linked.known() {
 				title = pr.Linked.ID + " " + title
+			}
+			if pr.Depth > 0 {
+				title = strings.Repeat("  ", pr.Depth-1) + "└ " + title
+			}
+			if open := pr.Kin.openBlockers(); len(open) > 0 {
+				draft += yellow.Render(" blocked by " + open[0].ID)
+			}
+			if pr.Under != nil {
+				draft += dim.Render(fmt.Sprintf(" on #%d", pr.Under.Number))
 			}
 			b.WriteString(pointer + dim.Render("◦ ") + label + cut(title, min(70, max(20, width-60))) + " " +
 				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + draft + linkedWord(pr.Linked) + "\n")
