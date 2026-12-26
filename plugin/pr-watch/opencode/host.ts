@@ -9,7 +9,8 @@ export const TOOL = {
   rebase: 'pr_watch_rebase_and_push',
 } as const
 
-const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' }
+// Read at each call: what the environment is then counts, not what it was as this file loaded.
+const env = () => ({ ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' })
 
 /** Runs commands in the directory `cwd` names at the time of the call. */
 export function runIn(cwd: () => string): Run {
@@ -17,7 +18,7 @@ export function runIn(cwd: () => string): Run {
     try {
       const child = Bun.spawn([...argv], {
         cwd: cwd(),
-        env: ENV,
+        env: env(),
         stdin: 'ignore',
         stdout: 'pipe',
         stderr: 'pipe',
@@ -45,7 +46,7 @@ export async function stream(
   timeoutMs: number,
 ): Promise<Ran | null> {
   try {
-    const child = Bun.spawn([...argv], { cwd, env: ENV, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, windowsHide: true })
+    const child = Bun.spawn([...argv], { cwd, env: env(), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: timeoutMs, windowsHide: true })
     const errors = new Response(child.stderr).text()
     const decoder = new TextDecoder()
     let stdout = ''
