@@ -132,6 +132,8 @@ let last: { key: string; overall: Overall } | null = null
 // The main loop's turns under way: git is not moved under a turn that is working.
 const running = new Set<string>()
 let isActing = false
+// Where the repo's rules for a lane are, asked once a session: an agent started without a prompt learns of them here.
+let rulesHint: Promise<string | null> | null = null
 // Why a key's own steps stopped: it rides along with the few words Claude is then sent.
 let stopped: string | null = null
 
@@ -591,6 +593,7 @@ async function switchToBase($: EngineInterface, git: PrWatchGit) {
 
 export const register: Register = (on, options) => {
   isAutoRebase = options.autoRebase === true
+  rulesHint = null
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -686,6 +689,15 @@ export const register: Register = (on, options) => {
     if (/\bkitt\b/.test(command)) void refreshLane($)
 
     return ran
+  })
+
+  on('prompt.compose', async ($, e, next) => {
+    const composed = await next(e)
+
+    rulesHint ??= stepsFor($).rulesHint().catch(() => null)
+    const hint = await rulesHint
+
+    return hint === null ? composed : { sections: [...composed.sections, { id: 'kitt:rules', text: hint, scope: 'session' as const }] }
   })
 
   on('turn.start', ($, e, next) => {

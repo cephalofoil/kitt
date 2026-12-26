@@ -65,6 +65,15 @@ The agent opens as soon as the worktree is there; the install runs after it, and
 
 An agent put on an issue is told where it ends: the change built and checked, a pull request that closes the issue, and a [test card](#the-test-card) on the ticket. It starts without asking first, names what it decided on the card, and does not merge. `[agent] prompt` in `kitt.toml` replaces that text; `{issue}`, `{title}` and `{url}` are filled in.
 
+**Rules of the repo.** How work is done in a repo ("the checks run in CI, not here") goes into one file, which `kitt.toml` names:
+
+```toml
+[agent]
+rules = "docs/lane-rules.md"
+```
+
+It adds to what kitt tells the agent and does not replace it; where the two differ, the repo's rules win. What is to be done stays in the ticket. Every lane's agent is pointed to it, whether the lane is for an issue, a Linear ticket or a pull request, and reads it with `kitt rules`. An agent started without a prompt hears of it from the kitt plugin, in Claude Code and in opencode. The file is always the main checkout's: change it there once and the lanes already at work read the new text, and a pull request cannot bring rules of its own. When the file is missing, kitt says so when it makes a lane for a pull request or starts an agent, and in the settings.
+
 The agent is Claude Code unless `[agent] kind` in `kitt.toml` says otherwise. `--with claude|opencode` on `kitt new`, `focus` and `agent` picks one for a lane, and the lane keeps it. In the dashboards' open dialog, tab switches between them. See [opencode](#opencode).
 
 In the dashboard, one row per lane: the apps it has changed files of, the agent's state, uncommitted and behind counts, the PR and its checks, the last proof, which dev servers answer, and which lane the emulator shows.

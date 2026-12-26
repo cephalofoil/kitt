@@ -74,6 +74,34 @@ const unopened = (argv: readonly string[]): { exitCode: number; stdout: string }
   return clean(argv)
 }
 
+const PROMPT = { model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] }
+
+test("the repo's rules for a lane are in the system prompt, asked for once", async ($, on) => {
+  let asked = 0
+
+  on('process.run', (_, e) => {
+    const isHint = e.argv.join(' ') === 'kitt rules --hint'
+    if (isHint) asked += 1
+
+    return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, exitCode: 0, stdout: isHint ? 'run `kitt rules`\n' : '' } }
+  })
+  on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'hello', scope: 'shared' as const }] }))
+
+  await $.prompt.compose(PROMPT)
+  const { sections } = await $.prompt.compose(PROMPT)
+
+  expect(sections.map(one => one.id)).toEqual(['intro', 'kitt:rules'])
+  expect(sections[1]?.text).toBe('run `kitt rules`')
+  expect(asked).toBe(1)
+})
+
+test('without rules, or with a kitt too old to say, the system prompt stays as it is', async ($, on) => {
+  on('process.run', () => ({ value: { stderr: 'unknown command', isStdoutTruncated: false, isStderrTruncated: false, exitCode: 2, stdout: '' } }))
+  on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'hello', scope: 'shared' as const }] }))
+
+  expect((await $.prompt.compose(PROMPT)).sections.map(one => one.id)).toEqual(['intro'])
+})
+
 test('checks are read from the rollup', async () => {
   const checks = parseChecks(ROLLUP, Date.parse('2026-10-03T20:00:41Z'))
 

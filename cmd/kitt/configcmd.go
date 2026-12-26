@@ -66,6 +66,7 @@ var configSchema = []Field{
 	{Key: "checks", Type: "string[]", Section: "general", Label: "Checks", Help: "the repo's own checks, after the apps' (kitt check)", Example: "bun run lint"},
 	{Key: "agent.kind", Type: "enum", Choices: []string{"claude", "opencode"}, Section: "agent", Label: "Agent", Help: "what a lane's agent starts as", Default: "claude"},
 	{Key: "agent.prompt", Type: "text", Section: "agent", Label: "Prompt", Help: "what an agent put on an issue is told; {issue}, {title} and {url} are filled", Default: "kitt's: through to a pull request and a test card"},
+	{Key: "agent.rules", Type: "string", Section: "agent", Label: "Rules", Help: "a file in the repo that says how work is done here; every lane's agent reads it on top of the prompt", Example: "docs/lane-rules.md"},
 	{Key: "emulator.platform", Type: "enum", Choices: []string{"", "android", "ios"}, Section: "device", Label: "Platform", Help: "which device kitt drives", Default: "the one running (Android first)"},
 	{Key: "emulator.serial", Type: "string", Section: "device", Label: "Android serial", Help: "the emulator's adb serial, when several run", Example: "emulator-5554"},
 	{Key: "emulator.simulator", Type: "string", Section: "device", Label: "iOS simulator", Help: "the simulator's name or UDID", Example: "iPhone 16"},
@@ -285,7 +286,7 @@ func repoSettings(repo RepoRef) *RepoSettings {
 	cfg := loadRepoConfig(repo.Path, "")
 	eff := map[string]any{
 		"name": cfg.Name, "base": cfg.Base, "lanes": cfg.Lanes, "branch_prefix": cfg.BranchPrefix, "link": orEmpty(cfg.Link),
-		"setup": orEmpty(cfg.Setup), "checks": orEmpty(cfg.Checks), "agent.kind": cfg.Agent.Kind, "agent.prompt": cfg.Agent.Prompt,
+		"setup": orEmpty(cfg.Setup), "checks": orEmpty(cfg.Checks), "agent.kind": cfg.Agent.Kind, "agent.prompt": cfg.Agent.Prompt, "agent.rules": cfg.Agent.Rules,
 		"emulator.platform": cfg.Emulator.Platform, "emulator.serial": cfg.Emulator.Serial, "emulator.simulator": cfg.Emulator.Simulator,
 		"emulator.reverse": orEmptyInts(cfg.Emulator.Reverse), "device.port": cfg.Device.port(), "stack.mode": cfg.Stack.Mode,
 		"stack.lease_ttl": cfg.Stack.LeaseTTL, "stack.keep": orEmpty(cfg.Stack.Keep), "tracker.kind": cfg.Tracker.Kind, "tracker.team": cfg.Tracker.Team,
@@ -346,6 +347,7 @@ func configIssues(cfg RepoConfig) []ConfigIssue {
 	add("test.unit", cfg.TestErr)
 	add("ship.title", cfg.ShipErr)
 	add("journey", cfg.JourneyErr)
+	add("agent.rules", cfg.RulesErr)
 	add("proof.mode", cfg.ProofErr)
 	add("proof.sheet", cfg.SheetErr)
 	if len(cfg.Apps) == 0 {

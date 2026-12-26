@@ -57,6 +57,7 @@ const usage = `kitt — lanes for parallel work
                                  (in Linear's desktop app when there is one); --github always opens it on GitHub
   kitt open --ticket [lane]      open the lane's issue on GitHub or its ticket in Linear
   kitt env [lane]                the lane's ports
+  kitt rules [lane]              how this repo wants work done in a lane ([agent] rules in kitt.toml)
   kitt status [lane] [--json]    the lane's ports, who holds the stack, and the database its env files point at;
                                  --json: its tracker, ticket and proof (docs/contract.md)
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
@@ -159,7 +160,7 @@ func main() {
 	commands := map[string]func([]string) error{
 		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "issue": cmdIssue, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "card": cmdCard, "adopt": cmdAdopt, "link": cmdLink,
-		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
+		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "rules": cmdRules, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
 		"tracker": cmdTracker, "ticket": cmdTicket, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 		"serve": cmdServe, "view": cmdView, "act": cmdAct, "config": cmdConfig, "restore": cmdRestore,

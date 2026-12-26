@@ -458,6 +458,11 @@ export function createSteps(run: Run, host: Host, state = createState()) {
   /** The last line a kitt command wrote: what it opened, or why not. */
   const line = (ran: Ran | null): string => why(ran).replace(/^kitt: /, '')
 
+  /** The sentence that points the agent to the repo's rules for a lane; null without rules, or outside a lane. */
+  async function rulesHint(): Promise<string | null> {
+    return (await text(['kitt', 'rules', '--hint'])) || null
+  }
+
   /** Opens the lane's proof; kitt decides what and where. Answers with kitt's own line. */
   async function openProof(): Promise<string> {
     return line(await run(['kitt', 'proof', 'open'], 30_000))
@@ -485,7 +490,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     return gh?.exitCode === 0 ? `opened PR #${number} on GitHub` : why(gh)
   }
 
-  return { text, loadGit, loadPr, loadLane, openProof, openTicket, openPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
+  return { text, loadGit, loadPr, loadLane, rulesHint, openProof, openTicket, openPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
 }
 
 export type Steps = ReturnType<typeof createSteps>

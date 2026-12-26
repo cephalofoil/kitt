@@ -16,6 +16,12 @@ kitt status     # the same, plus who holds the stack and which database the lane
 
 `kitt status` works in any lane and in the main checkout. There is no other status command; do not guess one.
 
+```bash
+kitt rules      # how this repo wants work done in a lane
+```
+
+Read them before you start and again before you hand over: they are the main checkout's file and may have changed meanwhile. Where they differ from this skill or from the prompt kitt gave you, the repo's rules win. A repo without rules says so.
+
 Use those ports. Never assume 8081, 8000 or 3000: they belong to the main checkout.
 
 `kitt who` says whether the repo runs one stack at a time (`single`) and which lane holds it. In the single mode there is one stack: run `kitt claim --wait 10m` before you drive the app, `kitt release` when you are done, and never `kitt up` another lane's app.

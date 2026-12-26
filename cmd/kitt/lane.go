@@ -488,7 +488,7 @@ func cmdNew(args []string) error {
 					return err
 				}
 				if opts["blank"] == "" {
-					prompt = agentPrompt(lane, cfg, prompt)
+					prompt = withRules(lane, agentPrompt(lane, cfg, prompt))
 				}
 				if err := promptAgent(lane, pane, prompt); err != nil {
 					return err
@@ -659,7 +659,7 @@ func cmdNew(args []string) error {
 		}
 		// --blank leaves out the issue (or stored) prompt; a prompt given still goes.
 		if opts["blank"] == "" {
-			prompt = agentPrompt(lane, cfg, prompt)
+			prompt = withRules(lane, agentPrompt(lane, cfg, prompt))
 		}
 		if err := promptAgent(lane, pane, prompt); err != nil {
 			return err
@@ -721,6 +721,7 @@ func startAgent(lane Lane, cfg RepoConfig, prompt string) error {
 // openAgent starts an agent in the lane's shell pane unless one is already
 // there, and returns the pane it is in.
 func openAgent(lane Lane, cfg RepoConfig) (string, error) {
+	noteRules(lane)
 	workspace, err := herdrOpen(lane, false)
 	if err != nil || workspace == "" {
 		return "", fail("could not open %s in %s: %v", lane.Name, herdrName(), err)
@@ -784,14 +785,15 @@ func anotherAgent(lane Lane, cfg RepoConfig) (string, error) {
 }
 
 // agentPrompt is what a lane's agent is told: the prompt given, else the one
-// the lane was made with, else for an issue lane, the issue.
+// the lane was made with, else for an issue lane, the issue. What kitt hands
+// over points to the repo's rules; words a person types stay as typed.
 func agentPrompt(lane Lane, cfg RepoConfig, prompt string) string {
 	if prompt != "" || lane.State == nil {
 		return prompt
 	}
 	// What the agent was given when the lane was made (Linear's prompt) is given again.
 	if lane.State.Prompt != "" {
-		return lane.State.Prompt
+		return withRules(lane, lane.State.Prompt)
 	}
 	if lane.State.Issue == 0 {
 		return ""
@@ -800,7 +802,7 @@ func agentPrompt(lane Lane, cfg RepoConfig, prompt string) string {
 	if prompt == "" {
 		prompt = issuePrompt
 	}
-	return fillPrompt(prompt, strconv.Itoa(lane.State.Issue), lane.State.Title, lane.State.URL, "")
+	return withRules(lane, fillPrompt(prompt, strconv.Itoa(lane.State.Issue), lane.State.Title, lane.State.URL, ""))
 }
 
 // fillPrompt puts an issue into a prompt template: {issue} and {ticket} are its id.

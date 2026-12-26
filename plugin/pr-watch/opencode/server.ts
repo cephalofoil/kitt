@@ -14,6 +14,7 @@ const said = (out: Answer): string => ('deny' in out ? out.deny : out.result)
 
 const server: Plugin = async ({ directory }) => {
   const steps = createSteps(runIn(() => directory), { tools: TOOL })
+  let rulesHint: Promise<string | null> | null = null
 
   return {
     // Merging is held until the person says yes, whoever asked for it and however
@@ -23,6 +24,14 @@ const server: Plugin = async ({ directory }) => {
       const rules = typeof before === 'string' ? { '*': before } : { '*': 'allow' as const, ...before }
 
       config.permission = { ...config.permission, bash: { ...rules, ...Object.fromEntries(MERGE.map(one => [one, 'ask' as const])) } }
+    },
+
+    // The repo's rules for work in a lane: an agent started without a prompt learns of them here.
+    'experimental.chat.system.transform': async (_, output) => {
+      rulesHint ??= steps.rulesHint()
+      const hint = await rulesHint
+
+      if (hint !== null) output.system.push(hint)
     },
 
     tool: {
