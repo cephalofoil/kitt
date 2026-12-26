@@ -110,6 +110,8 @@ An action:
 
 The actions that open something: `issue` (the ticket, in either tracker), `github` (the pull request on GitHub), `linear-pr` (the pull request in Linear, only in a Linear repo; `github` then has no key), `proof` (the newest proof sheet, its page when there is one, else the last run's page), `proof-run` (the run's page, when there is a sheet too), `browser` (the web app). `set-ticket` asks for a ticket (`ask`) and gives it to the lane or, in a Linear repo, links the pull request to it.
 
+A `status` cell also has `on`, whose turn it is: `you` (answer, test, merge, close) | `lane` (fix, finish) | `ci` | `others` (a reviewer, another pull request, sub-issues). It is left out when it is nobody's: merged, closed, not started. `on` and `state` differ on purpose: failing checks of your own pull request are coloured as yours (`me`), and the lane's to fix. `kitt overview` prints the view by it.
+
 Tones: `fg dim muted accent good warn bad cyan magenta`. A UI maps them to its theme.
 
 ## Acting: `kitt act`
