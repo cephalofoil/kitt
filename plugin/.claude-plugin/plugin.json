@@ -1,7 +1,7 @@
 {
   "name": "kitt",
-  "version": "0.5.0",
-  "description": "The agent side of kitt: the lane skill (ports, checks, the test card a lane ends with), /kitt:proof-sheet for a full proof sheet as a page on demand (its prover agent takes the shots on the shared emulator), and pr-watch above the prompt (the branch PR with its checks, the lane's ticket and proof with keys that open them, uncommitted work with a commit-and-push key, and how far the branch is behind with a rebase key).",
+  "version": "0.6.0",
+  "description": "The agent side of kitt: the lane skill (ports, checks, the test card a lane ends with), /kitt:main for the chat that starts and leads the lanes, /kitt:proof-sheet for a full proof sheet as a page on demand (its prover agent takes the shots on the shared emulator), and pr-watch above the prompt (the branch PR with its checks, the lane's ticket and proof with keys that open them, uncommitted work with a commit-and-push key, and how far the branch is behind with a rebase key).",
   "types": "./pr-watch/types/index.d.ts",
   "author": {
     "name": "cephalofoil"

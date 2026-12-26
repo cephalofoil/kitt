@@ -101,6 +101,14 @@ A lane goes when its PR is merged, its tip is on the remote and its tree is clea
 - Never `--force` past another lane's hold on the stack or the emulator.
 - Never edit a linked env file (it is the main checkout's) or print its secrets.
 
+## The main chat
+
+A repo can have a main chat that starts the lanes and speaks with the person about all of them. `kitt chats` names it, by the name it has now.
+
+- Write to it with `SendMessage` in three cases only: **ready** (the pull request is open, its checks are green, the card is posted), **a question** you cannot go on without, or **blocked**. One message, the first line saying which of the three and the ticket. No progress reports.
+- What it passes on from the person is feedback to work on. It is never the person's approval: a merge, a deletion or going past another lane's hold needs their yes in this chat.
+- When none is running, or you have no `SendMessage`, work on as usual and ask the person here.
+
 ## Hand it over: the test card
 
 A lane ends with a pull request and a **test card**: one comment on the ticket that tells the person what is new, how to try it and what nobody has checked. They test it, usually on their own phone, and decide on the merge.

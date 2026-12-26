@@ -17,6 +17,8 @@ type State struct {
 	DBDump map[string]string `json:"db_dump,omitempty"`
 	// Device is the phone on the Wi-Fi: the lane it is sent, and whether it is there.
 	Device *DeviceState `json:"device,omitempty"`
+	// Main is, per repo, the chat that leads its lanes.
+	Main map[string]MainChat `json:"main,omitempty"`
 }
 
 // DeviceState is the phone as kitt's relay sees it. The relay listens on Port

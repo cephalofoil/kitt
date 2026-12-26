@@ -8,7 +8,7 @@ import type { TuiPluginApi } from '@opencode-ai/plugin/tui'
 import { RGBA } from '@opentui/core'
 import { testRender } from '@opentui/solid'
 
-// The plugin takes the environment as it loads: this folder, first on its PATH, is
+// The plugin runs its commands in this environment: this folder, first on the PATH, is
 // where the last test puts a kitt of its own.
 const bin = mkdtempSync(join(tmpdir(), 'pr-watch-bin-'))
 const path = process.env.PATH

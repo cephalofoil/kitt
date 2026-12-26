@@ -29,6 +29,8 @@ const usage = `kitt — lanes for parallel work
         [--host ip] [--repo r]     · without starting servers · without the phone's address; no number: what is on it
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
   kitt overview [repo] [--fresh] where everything stands and whose turn it is, a line each: the dashboard as text (--all: every repo)
+  kitt chats [repo] [--json]     who to write to: the main chat and the chat in each lane, by the names they have now
+  kitt main                      make the Claude Code chat this runs in the repo's main chat (/kitt:main does it)
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
   kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
   kitt issue [issue|lane] [--repo r] [--json]  one issue from the repo's tracker, GitHub or Linear: title, state, URL, description
@@ -159,7 +161,7 @@ func main() {
 		return
 	}
 	commands := map[string]func([]string) error{
-		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "issue": cmdIssue, "ls": cmdLs, "overview": cmdOverview, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
+		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "issue": cmdIssue, "ls": cmdLs, "overview": cmdOverview, "chats": cmdChats, "main": cmdMain, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
 		"emu": cmdEmu, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "card": cmdCard, "adopt": cmdAdopt, "link": cmdLink,
 		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "rules": cmdRules, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,

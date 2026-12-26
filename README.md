@@ -10,6 +10,7 @@ Two parts:
 - `kitt`, a Go CLI: lanes, dev servers, the emulator, checks, proofs, and a dashboard.
 - `kitt`, a Claude Code plugin from the `wikon` marketplace, everything kitt brings to the agent in one install:
   - the `lane` skill tells an agent how to work in a lane;
+  - `/kitt:main` makes a chat the main one: it starts the lanes and leads them with you ([The main chat](#the-main-chat));
   - `/kitt:proof-sheet` draws a full proof sheet when you ask for one and hands it to you as a page (its `prover` agent takes the shots on Sonnet);
   - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
 
@@ -117,6 +118,21 @@ The dashboard opens with the kitt wordmark and, beside it, three facts: how many
 | `text` | no logo |
 
 The tube is drawn with Unicode sextants (U+1FB00 and up). A font without them shows boxes there; the wordmark uses only block elements and draws everywhere.
+
+## The main chat
+
+One chat can lead the lanes with you. Open Claude Code in the repo's main checkout and type `/kitt:main`, with the tickets to start if you like.
+
+| Who | does what |
+|---|---|
+| the main chat | starts lanes for the tickets and pull requests you name, bundles the lanes' questions, passes your feedback to the right lane, sets a ticket to done after the merge when its pull request does all of it. It writes no product code |
+| a lane's chat | builds one ticket and brings its pull request to the merge. You can write to it directly at any time |
+| kitt | knows where everything stands (`kitt overview`) and which chat is which (`kitt chats`) |
+| you | test and merge |
+
+The order is the ticket, and how work is done is `kitt rules`: there are no order files. The chats write to each other with Claude Code's own messages, and kitt gives them the names. A lane writes only when it is ready, has a question or is blocked. A message from a chat never counts as your approval. Without a main chat a lane works on as usual and asks you in its own chat.
+
+A new chat can take over at any time: `/kitt:main` there, and it starts from `kitt overview`. A lane run by opencode has no messages to other chats: it asks you in its own.
 
 ## Trackers
 
@@ -688,6 +704,7 @@ The Claude Code plugin is one folder, `plugin/`, and the marketplace installs al
 plugin/
   .claude-plugin/  the manifest: the plugin kitt, its option autoRebase
   skills/lane/     the lane skill (kitt:lane)
+  skills/main/     the main chat (/kitt:main)
   agents/          the prover agent (kitt:prover)
   hooks/           the Claude Code mod: pr-watch's band, keys and tools
   tests/           the mod's tests, for `claude plugin test plugin`
