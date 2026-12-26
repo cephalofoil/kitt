@@ -1,21 +1,22 @@
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, expect, type Mock, spyOn, test } from 'bun:test'
 
-let answer: { exitCode: number; stdout: string; stderr: string } | null = null
-const ran: string[] = []
+import plugin from '../server'
 
-mock.module('../host', () => ({
-  TOOL: { commit: 'c', push: 'p', rebase: 'r' },
-  runIn: () => async (argv: readonly string[]) => {
-    ran.push(argv.join(' '))
+// Only the program is faked, and put back after each test: a mocked module
+// would stay for the other test files, whichever of them runs next.
+let answer = { exitCode: 0, stdout: '' }
+let spawn: Mock<typeof Bun.spawn>
 
-    return answer
-  },
-}))
-
-const { default: plugin } = await import('../server')
+beforeEach(() => {
+  spawn = spyOn(Bun, 'spawn').mockImplementation((() => ({
+    stdout: new Response(answer.stdout).body,
+    stderr: new Response('').body,
+    exited: Promise.resolve(answer.exitCode),
+  })) as never)
+})
 
 afterEach(() => {
-  ran.length = 0
+  spawn.mockRestore()
 })
 
 async function systemOf(times: number): Promise<string[]> {
@@ -31,14 +32,14 @@ async function systemOf(times: number): Promise<string[]> {
 }
 
 test("the repo's rules for a lane are in the system prompt, asked for once", async () => {
-  answer = { exitCode: 0, stdout: 'run `kitt rules`\n', stderr: '' }
+  answer = { exitCode: 0, stdout: 'run `kitt rules`\n' }
 
   expect(await systemOf(2)).toEqual(['base', 'run `kitt rules`'])
-  expect(ran).toEqual(['kitt rules --hint'])
+  expect(spawn.mock.calls.map(([argv]) => argv as unknown)).toEqual([['kitt', 'rules', '--hint']])
 })
 
 test('without rules the system prompt stays as it is', async () => {
-  answer = { exitCode: 0, stdout: '', stderr: '' }
+  answer = { exitCode: 0, stdout: '' }
 
   expect(await systemOf(1)).toEqual(['base'])
 })
