@@ -401,9 +401,7 @@ func serve() error {
 	publish := func(fresh bool) {
 		if fresh {
 			// A refresh asked for reads GitHub and the tracker again, not their caches.
-			prMu.Lock()
-			prByDir = map[string]prCache{}
-			prMu.Unlock()
+			forgetPRs()
 			forgetLinked()
 		}
 		v := buildView(gather(true))

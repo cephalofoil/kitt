@@ -1369,7 +1369,7 @@ func unsafeToRemove(lane Lane, cfg RepoConfig) string {
 	if ahead == "0" || ahead == "" {
 		return ""
 	}
-	if pr := prOf(lane.Main, lane.Branch); pr != nil && pr.State == "MERGED" && pr.Head == lane.Head {
+	if pr := prOf(lane); pr != nil && pr.State == "MERGED" && pr.Head == lane.Head {
 		return ""
 	}
 	if unpushed, err := run(lane.Path, "git", "rev-list", "--count", "@{upstream}..HEAD"); err == nil && unpushed == "0" {

@@ -59,13 +59,14 @@ func cmdRmMerged(repoName string, dryRun bool) error {
 	if _, err := runTimeout(repo.Path, 60*time.Second, "git", "fetch", "--quiet", "--prune", "origin"); err != nil {
 		fmt.Printf("fetch failed (%v): judging by the last known remote state\n", err)
 	}
-	prs := prsOf(repo.Path, 0)
+	lanes := lanesOf(repo, loadState())
+	prs := lanePRs(repo.Path, lanes, 0)
 	if len(prs) == 0 {
 		return fail("no pull requests read from GitHub (is gh signed in?): nothing is removed on a guess")
 	}
 
 	removed, kept := 0, 0
-	for _, lane := range lanesOf(repo, loadState()) {
+	for _, lane := range lanes {
 		if lane.IsMain || !lane.Managed {
 			continue
 		}
