@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"strconv"
 	"strings"
@@ -40,6 +41,8 @@ type PR struct {
 	URL string
 	// Closes are the issues it closes when merged, as GitHub has them.
 	Closes []issueRef `json:"-"`
+	// Closed is when it was merged or closed, zero while it is open.
+	Closed time.Time `json:"-"`
 }
 
 // LaneView is a lane with everything read live: its work tree, its agent, its
@@ -87,7 +90,7 @@ var (
 
 // prsOf reads a repo's pull requests, keyed by head branch, and keeps them for
 // a while: the dashboard asks every few seconds. Open ones are read in full,
-// closed and merged ones only as far back as the lanes can still care about.
+// closed and merged ones only the newest: lanePRs finds a lane's older one.
 func prsOf(repoPath string, maxAge time.Duration) map[string]*PR {
 	prs, _ := prData(repoPath, maxAge)
 	return prs
@@ -100,17 +103,15 @@ func openPRsOf(repoPath string, maxAge time.Duration) []*PR {
 	return open
 }
 
-const prFields = "number,url,title,state,isDraft,headRefName,baseRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests,closingIssuesReferences"
+const prFields = "number,url,title,state,isDraft,headRefName,baseRefName,headRefOid,statusCheckRollup,author,isCrossRepository,reviewDecision,mergeable,reviewRequests,closingIssuesReferences,closedAt"
 
-func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
-	prMu.Lock()
-	defer prMu.Unlock()
-
-	if cached, ok := prByDir[repoPath]; ok && time.Since(cached.at) < maxAge {
-		return cached.prs, cached.open
+// listPRs reads pull requests with `gh pr list`, newest first.
+func listPRs(repoPath string, args ...string) ([]*PR, error) {
+	out, err := runTimeout(repoPath, 25*time.Second, "gh", append([]string{"pr", "list", "--json", prFields}, args...)...)
+	if err != nil {
+		return nil, err
 	}
-
-	type item struct {
+	var list []struct {
 		Number int    `json:"number"`
 		URL    string `json:"url"`
 		Title  string `json:"title"`
@@ -128,6 +129,7 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 			Slug  string `json:"slug"`
 		} `json:"reviewRequests"`
 		Closes []issueRef `json:"closingIssuesReferences"`
+		Closed time.Time  `json:"closedAt"`
 		Author struct {
 			Login string `json:"login"`
 			IsBot bool   `json:"is_bot"`
@@ -138,35 +140,14 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 			State      string `json:"state"`
 		} `json:"statusCheckRollup"`
 	}
-	read := func(state string, limit string) ([]item, error) {
-		out, err := runTimeout(repoPath, 25*time.Second, "gh", "pr", "list", "--state", state, "--limit", limit, "--json", prFields)
-		if err != nil {
-			return nil, err
-		}
-		var list []item
-		return list, json.Unmarshal([]byte(out), &list)
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
+		return nil, err
 	}
-
-	opened, err := read("open", "100")
-	if err != nil {
-		if cached, ok := prByDir[repoPath]; ok {
-			return cached.prs, cached.open
-		}
-		return map[string]*PR{}, nil
-	}
-	recent, _ := read("all", "40")
-
-	prs := map[string]*PR{}
-	var open []*PR
-	for _, it := range append(opened, recent...) {
-		// gh lists newest first, and the open ones come first: the first PR seen
-		// for a branch is its current one.
-		if _, seen := prs[it.Branch]; seen {
-			continue
-		}
+	var prs []*PR
+	for _, it := range list {
 		pr := &PR{Number: it.Number, URL: it.URL, Title: it.Title, State: it.State, Head: it.Head, Draft: it.Draft,
 			Branch: it.Branch, Base: it.Base, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross,
-			Review: it.Review, Conflicts: it.Merge == "CONFLICTING", Closes: it.Closes}
+			Review: it.Review, Conflicts: it.Merge == "CONFLICTING", Closes: it.Closes, Closed: it.Closed}
 		for _, who := range it.Asked {
 			if name := cmp.Or(who.Login, who.Slug, who.Name); name != "" {
 				pr.Reviewers = append(pr.Reviewers, name)
@@ -186,7 +167,37 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 				}
 			}
 		}
-		prs[it.Branch] = pr
+		prs = append(prs, pr)
+	}
+	return prs, nil
+}
+
+func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
+	prMu.Lock()
+	defer prMu.Unlock()
+
+	if cached, ok := prByDir[repoPath]; ok && time.Since(cached.at) < maxAge {
+		return cached.prs, cached.open
+	}
+
+	opened, err := listPRs(repoPath, "--state", "open", "--limit", "100")
+	if err != nil {
+		if cached, ok := prByDir[repoPath]; ok {
+			return cached.prs, cached.open
+		}
+		return map[string]*PR{}, nil
+	}
+	recent, _ := listPRs(repoPath, "--state", "all", "--limit", "40")
+
+	prs := map[string]*PR{}
+	var open []*PR
+	for _, pr := range append(opened, recent...) {
+		// gh lists newest first, and the open ones come first: the first PR seen
+		// for a branch is its current one.
+		if _, seen := prs[pr.Branch]; seen {
+			continue
+		}
+		prs[pr.Branch] = pr
 		if pr.State == "OPEN" && !pr.Bot {
 			open = append(open, pr)
 		}
@@ -196,8 +207,107 @@ func prData(repoPath string, maxAge time.Duration) (map[string]*PR, []*PR) {
 	return prs, open
 }
 
-func prOf(repoPath, branch string) *PR {
-	return prsOf(repoPath, time.Minute)[branch]
+// lanePRs are the lanes' pull requests by branch, however old. The lists prsOf
+// reads end somewhere: a lane whose branch is in neither is asked for by name.
+func lanePRs(repoPath string, lanes []Lane, maxAge time.Duration) map[string]*PR {
+	prs := prsOf(repoPath, maxAge)
+	// None at all: gh did not answer, or there is nothing to find.
+	if len(prs) == 0 {
+		return prs
+	}
+	out := maps.Clone(prs)
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	busy := make(chan struct{}, 4)
+	for _, lane := range lanes {
+		if lane.IsMain || !lane.Managed || lane.Branch == "" || prs[lane.Branch] != nil {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			busy <- struct{}{}
+			defer func() { <-busy }()
+			if pr := prOfBranch(repoPath, lane.Branch, maxAge); pr != nil && ofLane(pr, lane) {
+				mu.Lock()
+				out[lane.Branch] = pr
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// ofLane says whether a pull request found by its branch's name is the lane's:
+// one that ended before the lane was made had another branch of that name.
+func ofLane(pr *PR, lane Lane) bool {
+	return pr.State == "OPEN" || lane.State == nil || lane.State.Review == pr.Number || pr.Head == lane.Head ||
+		pr.Closed.After(lane.State.Created)
+}
+
+type branchAnswer struct {
+	at time.Time
+	// pr is nil when the branch has none; failed when gh did not say.
+	pr     *PR
+	failed bool
+}
+
+// keep is how long an answer stands. A pull request that ended stays ended (a
+// reopened one is in the list of open ones), and a new one is in the list of the newest.
+func (a branchAnswer) keep() time.Duration {
+	switch {
+	case a.failed, a.pr != nil && a.pr.State == "OPEN":
+		return time.Minute
+	case a.pr == nil:
+		return 10 * time.Minute
+	}
+	return 24 * time.Hour
+}
+
+var (
+	branchMu   sync.Mutex
+	prByBranch = map[string]branchAnswer{}
+)
+
+// prOfBranch asks GitHub for a branch's pull request, the open one before the
+// newest, and keeps the answer; maxAge 0 asks again.
+func prOfBranch(repoPath, branch string, maxAge time.Duration) *PR {
+	key := repoPath + "\x00" + branch
+	branchMu.Lock()
+	last, ok := prByBranch[key]
+	branchMu.Unlock()
+	if ok && maxAge > 0 && time.Since(last.at) < last.keep() {
+		return last.pr
+	}
+	found, err := listPRs(repoPath, "--state", "all", "--head", branch, "--limit", "5")
+	answer := branchAnswer{at: time.Now(), failed: err != nil}
+	if err != nil {
+		answer.pr = last.pr
+	}
+	for _, pr := range found {
+		if answer.pr == nil || answer.pr.State != "OPEN" && pr.State == "OPEN" {
+			answer.pr = pr
+		}
+	}
+	branchMu.Lock()
+	prByBranch[key] = answer
+	branchMu.Unlock()
+	return answer.pr
+}
+
+// forgetPRs makes the next read ask GitHub again.
+func forgetPRs() {
+	prMu.Lock()
+	prByDir = map[string]prCache{}
+	prMu.Unlock()
+	branchMu.Lock()
+	prByBranch = map[string]branchAnswer{}
+	branchMu.Unlock()
+}
+
+func prOf(lane Lane) *PR {
+	return lanePRs(lane.Main, []Lane{lane}, time.Minute)[lane.Branch]
 }
 
 // agentRank orders herdr's agent states by how much they want the person.
@@ -226,7 +336,7 @@ func views(withPRs bool) []LaneView {
 		}
 		var prs map[string]*PR
 		if withPRs {
-			prs = prsOf(repo.Path, 45*time.Second)
+			prs = lanePRs(repo.Path, lanes, 45*time.Second)
 		}
 
 		rows := make([]LaneView, len(lanes))
