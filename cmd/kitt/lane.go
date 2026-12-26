@@ -702,7 +702,7 @@ const laneGoal = "This checkout is a kitt lane: `kitt env` prints its ports. The
 	"Fix what its checks and reviews find. Then hand it over with a test card on the ticket: `kitt card init` says what belongs on it, " +
 	"`kitt card post` puts it there, and after every later change you post it again. Record no proof and draw no proof sheet unless you are asked to. " +
 	"Do not merge the pull request. Where the issue leaves a detail open, decide it and name the decision on the card; " +
-	"ask only when you cannot go on without an answer."
+	"ask only when you cannot go on without an answer. If `kitt chats` names a main chat, send it one message when you are ready, have such a question or are blocked."
 
 var issuePrompt = "Implement issue #{issue}: {title}. Read it first with `gh issue view {issue} --comments`. " +
 	fmt.Sprintf(laneGoal, "its body closes the issue (`Closes #{issue}`)")

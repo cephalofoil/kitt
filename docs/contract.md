@@ -157,6 +157,10 @@ For a UI beside the lane's agent (pr-watch), run in the lane's folder or with it
 
 `kitt open --ticket`, `kitt open --pr <n>` and `kitt proof open` open them, and print what they opened.
 
+## The chats: `kitt chats --json`
+
+`{"v": 1, "repo": "shop", "chats": [{"lane": "412-checkout", "main": false, "name": "Checkout in one step", "status": "busy", "self": false}]}`: the running Claude Code chats that belong to the repo's lanes, the main chat first (`main` true, `lane` empty). `name` is what the chat is called now, the address a message goes to; `self` marks the chat that asked. A lane without a running chat is not listed, one with two is listed twice.
+
 ## An issue: `kitt issue --json`
 
 `kitt issue [issue|lane] [--repo r] --json` → `{v, id, on (github|linear), title, state, url, labels, description, comments: [{author, created, body, proof}]}`, newest comment last. `proof` marks a comment kitt posted for the change: a test card, a proof sheet or a proof's shots.
