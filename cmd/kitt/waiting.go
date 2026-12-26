@@ -12,6 +12,20 @@ import (
 // nothing is wrong, "merged" or "closed" when the PR is over, "wait" when it waits on
 // someone or something else, and "" when the agent's state says it all.
 
+// Whose turn a status is (Cell.On). A problem of your own pull request is on
+// you in the dashboard's colours, and the lane's work to fix.
+const (
+	turnYou    = "you"
+	turnLane   = "lane"
+	turnCI     = "ci"
+	turnOthers = "others"
+)
+
+func (c Cell) turn(whose string) Cell {
+	c.On = whose
+	return c
+}
+
 func onMe(text string, tone Tone) Cell { return Cell{Text: text, Tone: tone, State: "me"} }
 func waitFor(text string) Cell         { return Cell{Text: text, Tone: toneDim, State: "wait"} }
 
@@ -22,24 +36,24 @@ func laneStatus(row LaneView) Cell {
 	pr := row.PR
 	switch {
 	case row.Agent == "blocked":
-		return onMe("answer the agent", toneBad)
+		return onMe("answer the agent", toneBad).turn(turnYou)
 	case row.Agent == "done":
-		return onMe("look at its work", toneGood)
+		return onMe("look at its work", toneGood).turn(turnYou)
 	case pr != nil && pr.State == "MERGED":
 		return Cell{Text: "merged", Tone: toneMagenta, State: "merged"}
 	case pr != nil && pr.State == "CLOSED":
 		return Cell{Text: "PR closed", Tone: toneDim, State: "closed"}
 	case row.Agent == "working":
-		return Cell{Text: "", Tone: toneDim}
+		return Cell{Text: "", Tone: toneDim}.turn(turnLane)
 	case row.Install == "installing":
-		return waitFor("installing")
+		return waitFor("installing").turn(turnLane)
 	case row.State != nil && row.State.ReviewLane && row.State.Review > 0:
-		return waitFor("reviewing")
+		return waitFor("reviewing").turn(turnYou)
 	case row.State != nil && row.State.ReviewLane:
 		return waitFor("free · v on a pull request reviews it")
 	}
 	if row.State != nil && row.State.Proof != nil && row.State.Proof.Status == "fail" {
-		return onMe("proof failed · p", toneBad)
+		return onMe("proof failed · p", toneBad).turn(turnLane)
 	}
 	if pr != nil {
 		return prStatus(pr, "", true)
@@ -48,13 +62,13 @@ func laneStatus(row LaneView) Cell {
 	case row.IsMain:
 		return Cell{Text: "", Tone: toneDim}
 	case row.Ahead > 0 && row.Dirty > 0:
-		return waitFor("work in progress")
+		return waitFor("work in progress").turn(turnLane)
 	case row.Ahead > 0:
-		return Cell{Text: "no pull request yet", Tone: toneWarn, State: "ready"}
+		return Cell{Text: "no pull request yet", Tone: toneWarn, State: "ready"}.turn(turnLane)
 	case row.Dirty > 0:
-		return waitFor("uncommitted changes")
+		return waitFor("uncommitted changes").turn(turnLane)
 	}
-	return waitFor("not started")
+	return waitFor("not started").turn(turnLane)
 }
 
 // prStatus is what an open pull request waits for. mine is set when it is
@@ -63,9 +77,16 @@ func laneStatus(row LaneView) Cell {
 func prStatus(pr *PR, me string, mine bool) Cell {
 	problem := func(text string, tone Tone) Cell {
 		if mine {
-			return onMe(text, tone)
+			return onMe(text, tone).turn(turnLane)
 		}
-		return Cell{Text: text, Tone: tone, State: "wait"}
+		return Cell{Text: text, Tone: tone, State: "wait", On: turnOthers}
+	}
+	// What the pull request's author does next: the lane or you, else someone else.
+	author := func(whose string) string {
+		if mine {
+			return whose
+		}
+		return turnOthers
 	}
 	asked := me != "" && slices.Contains(pr.Reviewers, me)
 	switch {
@@ -80,23 +101,23 @@ func prStatus(pr *PR, me string, mine bool) Cell {
 	case pr.Review == "CHANGES_REQUESTED":
 		return problem("changes requested", toneWarn)
 	case asked && !mine:
-		return onMe("your review is asked", toneWarn)
+		return onMe("your review is asked", toneWarn).turn(turnYou)
 	case pr.Draft:
-		return waitFor("draft")
+		return waitFor("draft").turn(author(turnLane))
 	case pr.Checks == "running":
-		return waitFor("checks running")
+		return waitFor("checks running").turn(turnCI)
 	case pr.Review == "APPROVED":
-		return Cell{Text: "approved · merge it", Tone: toneGood, State: "ready"}
+		return Cell{Text: "approved · merge it", Tone: toneGood, State: "ready"}.turn(author(turnYou))
 	case len(pr.Reviewers) > 0:
-		return waitFor("waiting for " + people(pr.Reviewers))
+		return waitFor("waiting for " + people(pr.Reviewers)).turn(turnOthers)
 	case pr.Review == "REVIEW_REQUIRED" && mine:
-		return onMe("find a reviewer", toneWarn)
+		return onMe("find a reviewer", toneWarn).turn(turnYou)
 	case pr.Review == "REVIEW_REQUIRED":
-		return waitFor("needs a review")
+		return waitFor("needs a review").turn(turnOthers)
 	case mine:
-		return Cell{Text: "ready to merge", Tone: toneGood, State: "ready"}
+		return Cell{Text: "ready to merge", Tone: toneGood, State: "ready"}.turn(turnYou)
 	}
-	return waitFor("open")
+	return waitFor("open").turn(turnOthers)
 }
 
 // people is "anna", "anna, ben" or "anna, ben +2".

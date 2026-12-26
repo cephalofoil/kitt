@@ -155,6 +155,8 @@ type Cell struct {
 	State string `json:"state,omitempty"`
 	// Action is the row's action a click on the cell runs, for a cell that is a link.
 	Action string `json:"action,omitempty"`
+	// On, on a status cell, is whose turn it is: you, lane, ci or others; "" when nobody's.
+	On string `json:"on,omitempty"`
 }
 
 // Mark is one of a row's markers: up (its dev servers answer), partial (some of

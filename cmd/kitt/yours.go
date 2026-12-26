@@ -305,9 +305,9 @@ func ticketStatus(k *ticketKin) (status Cell, pr *linkedPR, finished bool) {
 	finish := func(what string) (Cell, bool) {
 		// A canceled sub-issue was not done: whether that is fine is the person's to say.
 		if canceled > 0 || len(k.openBlockers()) > 0 {
-			return waitFor(what + " so far"), false
+			return waitFor(what + " so far").turn(turnOthers), false
 		}
-		return Cell{Text: what + " · done?", Tone: toneMagenta, State: "ready"}, true
+		return Cell{Text: what + " · done?", Tone: toneMagenta, State: "ready", On: turnYou}, true
 	}
 	if k.Self.over() {
 		// The ticket's own state says it all.
@@ -315,21 +315,21 @@ func ticketStatus(k *ticketKin) (status Cell, pr *linkedPR, finished bool) {
 	}
 	switch {
 	case by["open"] != nil:
-		return waitFor("open in " + by["open"].Repo), by["open"], false
+		return waitFor("open in " + by["open"].Repo).turn(turnOthers), by["open"], false
 	case by["draft"] != nil:
-		return waitFor("draft in " + by["draft"].Repo), by["draft"], false
+		return waitFor("draft in " + by["draft"].Repo).turn(turnOthers), by["draft"], false
 	case open > 0:
-		return waitFor(plural(open, "sub-issue open", "sub-issues open")), cmp.Or(by["merged"], by["closed"]), false
+		return waitFor(plural(open, "sub-issue open", "sub-issues open")).turn(turnOthers), cmp.Or(by["merged"], by["closed"]), false
 	case by["merged"] != nil:
 		status, finished = finish("merged")
 		return status, by["merged"], finished
 	case by["closed"] != nil:
-		return waitFor("PR closed, not merged"), by["closed"], false
+		return waitFor("PR closed, not merged").turn(turnYou), by["closed"], false
 	case done > 0 && canceled == 0:
 		status, finished = finish("sub-issues done")
 		return status, nil, finished
 	case k.Self.State.Kind == "progress" || k.Self.State.Kind == "review":
-		return waitFor("no pull request yet"), nil, false
+		return waitFor("no pull request yet").turn(turnLane), nil, false
 	}
 	return waitFor("not started"), nil, false
 }

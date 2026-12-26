@@ -258,7 +258,7 @@ func afterStack(status Cell, under *PR) Cell {
 	if under == nil || status.State != "ready" {
 		return status
 	}
-	return waitFor(fmt.Sprintf("ready after #%d", under.Number))
+	return waitFor(fmt.Sprintf("ready after #%d", under.Number)).turn(turnOthers)
 }
 
 // --- the order of a section's rows ------------------------------------------------
