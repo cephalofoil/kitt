@@ -54,4 +54,8 @@ The test repo has no kitt skill, no `extraKnownMarketplaces`, no Actions and no 
 | the skill is listed, the call fails or `BLOCKED` names a path or a file | the skill or the package |
 | the report says `OK`, an error names a hook | a hook of another plugin; `kitt-cloud` has none |
 
+A cloud environment can have hooks of its own: in the first run a stop hook asked for the unpushed commit to be pushed, and the run declined, because the prompt says not to.
+
+The account's full `kitt`, from the marketplace, reaches the session as well when it is on: the first run listed its skills, its agent and the tools its hooks module registers. The report does not count that as another copy.
+
 A skill copied into the repo or into `~/.claude/skills` proves only that a copy works. The report names one under `other copies` and is then `BLOCKED`.
