@@ -157,6 +157,15 @@ type App struct {
 	Checks   []string          `toml:"checks"`
 	Scheme   string            `toml:"scheme"`
 	Package  string            `toml:"package"`
+	// BundleID is the iOS bundle id of an expo app's dev client, when it is not
+	// Package. Empty: app.json's, unless Package differs from app.json's own.
+	BundleID string `toml:"bundle_id"`
+	// Fingerprint prints the hash of the app's native code ({platform} is filled):
+	// what a dev client must hold to run a lane's bundle. Expo's @expo/fingerprint when empty.
+	Fingerprint string `toml:"fingerprint"`
+	// ClientBuild builds the dev client and installs it on the device ({platform}
+	// and {device} are filled), run in kitt's build checkout. `expo run` when empty.
+	ClientBuild string `toml:"client_build"`
 	// Phone is how a phone on the Wi-Fi loads the app. "" (the default): a
 	// Metro of its own, told this machine's address. "shared": the lane's own
 	// Metro, for an app that turns localhost into its Metro's host by itself:
@@ -587,7 +596,7 @@ func detectPython(dir string) (App, bool) {
 
 // fillExpo reads the deep-link scheme and Android package from app.json.
 func fillExpo(root string, app *App) {
-	if app.Scheme != "" && app.Package != "" {
+	if app.Scheme != "" && app.Package != "" && app.BundleID != "" {
 		return
 	}
 	data, err := os.ReadFile(filepath.Join(root, app.Dir, "app.json"))
@@ -600,6 +609,9 @@ func fillExpo(root string, app *App) {
 			Android struct {
 				Package string `json:"package"`
 			} `json:"android"`
+			IOS struct {
+				BundleIdentifier string `json:"bundleIdentifier"`
+			} `json:"ios"`
 		} `json:"expo"`
 	}
 	if json.Unmarshal(data, &manifest) != nil {
@@ -612,5 +624,10 @@ func fillExpo(root string, app *App) {
 	if app.Package == "" {
 		app.Package = manifest.Expo.Android.Package
 		app.fromPackage = app.Package
+	}
+	// A package of kitt.toml's own names a variant (com.app.dev) an app.config
+	// makes: app.json's bundle id is then another app's, and Package is the iOS id too.
+	if app.BundleID == "" && app.Package == manifest.Expo.Android.Package {
+		app.BundleID = manifest.Expo.IOS.BundleIdentifier
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -472,7 +473,8 @@ func TestCommandDriverRunsTheReposLines(t *testing.T) {
 func TestUpNeedsTheDatabaseForDBPlaceholders(t *testing.T) {
 	t.Setenv("KITT_HOME", t.TempDir())
 	dir := t.TempDir()
-	toml := "name = \"example-app\"\n[db]\nkind = \"supabase\"\n[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = 8000\ndev = \"serve {port}\"\n[app.env]\nDATABASE_URL = \"{db:DB_URL}\"\n"
+	port := strconv.Itoa(unusedPort(t))
+	toml := "name = \"example-app\"\n[db]\nkind = \"supabase\"\n[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = " + port + "\ndev = \"serve {port}\"\n[app.env]\nDATABASE_URL = \"{db:DB_URL}\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "kitt.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +488,7 @@ func TestUpNeedsTheDatabaseForDBPlaceholders(t *testing.T) {
 
 	f.upNow, f.values = true, map[string]string{"DB_URL": "postgresql://postgres:pw@127.0.0.1:54322/postgres"}
 	lines, _, err := upApps(lane, []string{"api"}, true, false, false)
-	if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "serve 8000") {
+	if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "serve "+port) {
 		t.Fatalf("up: %v %v", lines, err)
 	}
 }

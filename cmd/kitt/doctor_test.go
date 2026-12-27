@@ -280,3 +280,19 @@ func TestDoctorLaneCommandExitCodeAndJSON(t *testing.T) {
 		t.Fatalf("last %v", last)
 	}
 }
+
+func TestDoctorWarnsAboutAStaleClient(t *testing.T) {
+	for state, want := range map[string]struct{ ok, warn bool }{
+		"current": {true, false}, "unknown": {true, false}, "stale": {true, true}, "missing": {false, false},
+	} {
+		w := newDoctorWorld(t)
+		w.env.client = func(Lane, RepoConfig, App, device) ClientStatus { return ClientStatus{State: state} }
+		c, found := find(w.checks(), "dev client")
+		if !found || c.OK != want.ok || c.Warn != want.warn {
+			t.Errorf("%s: %+v (found %v), want ok %v, warn %v", state, c, found, want.ok, want.warn)
+		}
+		if says := strings.Contains(c.Fix, "kitt client build one"); says != (state == "stale" || state == "missing") {
+			t.Errorf("%s: fix %q", state, c.Fix)
+		}
+	}
+}
