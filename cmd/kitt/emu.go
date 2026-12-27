@@ -18,7 +18,8 @@ import (
 // While the lane's proof runs, that is the device the proof began on.
 func pointEmulator(lane Lane) (string, error) { return pointOn(lane, laneDevice) }
 
-// pointOn is pointEmulator on the device `pick` finds.
+// pointOn is pointEmulator on the device `pick` finds. The dev client there is
+// checked first: a missing one fails, a stale one is a warning in the message.
 func pointOn(lane Lane, pick func(Lane, RepoConfig) (device, error)) (string, error) {
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	app := cfg.expo()
@@ -54,6 +55,10 @@ func pointOn(lane Lane, pick func(Lane, RepoConfig) (device, error)) (string, er
 	if err := dev.reach(ports); err != nil {
 		return "", err
 	}
+	note, err := checkClient(lane, cfg, *app, dev)
+	if err != nil {
+		return "", err
+	}
 
 	link := app.Scheme + "://expo-development-client/?url=" + url.QueryEscape("http://localhost:"+strconv.Itoa(port))
 	if err := dev.open(link, app.Package); err != nil {
@@ -63,7 +68,11 @@ func pointOn(lane Lane, pick func(Lane, RepoConfig) (device, error)) (string, er
 	_ = updateState(func(s *State) {
 		s.Emulator = &EmuState{Lane: lane.key(), Port: port, Device: dev.String(), Platform: dev.Platform, ID: dev.ID, At: time.Now()}
 	})
-	return fmt.Sprintf("%s → %s (Metro %d)", dev, lane.Name, port), nil
+	message := fmt.Sprintf("%s → %s (Metro %d)", dev, lane.Name, port)
+	if note != "" {
+		message += " · " + note
+	}
+	return message, nil
 }
 
 func cmdEmu(args []string) error {
