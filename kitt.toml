@@ -1,0 +1,62 @@
+# How kitt works on kitt itself. Every section is explained in README.md, "kitt.toml".
+# A key at its default is left out: GitHub issues, claude as the agent, branches
+# feat/..., lanes in ../kitt-lanes, pictures only when a person says yes.
+#
+# No keys or tokens in here: a Linear key lives in kitt's own folder (kitt tracker login).
+
+name = "kitt"
+base = "master"
+
+# kitt runs these lines through cmd on Windows and sh elsewhere, so none of them
+# uses what only one of the two knows (`;`, $(...), VAR=x). A line that needs more
+# goes through `bun exec`, whose shell is the same everywhere.
+
+setup = ["bun install --frozen-lockfile --cwd plugin/pr-watch/opencode"]
+
+# What .github/workflows/ci.yml runs, then the two suites CI does not have.
+# All of it on every lane: the Go binary embeds herdr-app/ and plugin/pr-watch/,
+# and opencode/ imports ../core and ../types, so no folder stands for itself.
+checks = [
+  # -d, not CI's -l: it exits 1 when a file needs formatting.
+  "gofmt -d cmd",
+  "bun exec \"GOOS=linux go vet ./...\"",
+  "bun exec \"GOOS=windows go vet ./...\"",
+  "bun exec \"GOOS=darwin go vet ./...\"",
+  # Without CI's -race, which needs a C compiler on Windows.
+  "go test ./...",
+  "bun install --frozen-lockfile --cwd plugin/pr-watch/opencode",
+  "bun run --cwd plugin/pr-watch/opencode typecheck",
+  "bun run --cwd plugin/pr-watch/opencode test",
+  # Not in CI.
+  "node --test herdr-app/tests/model.test.mjs herdr-app/tests/settings.test.mjs",
+  "claude plugin test plugin",
+]
+
+[test]
+unit = [
+  "go test ./...",
+  "bun run --cwd plugin/pr-watch/opencode test",
+  "node --test herdr-app/tests/model.test.mjs herdr-app/tests/settings.test.mjs",
+  "claude plugin test plugin",
+]
+
+# `kitt doctor --lane` says which of the tools the lines above need is missing.
+[[doctor.check]]
+name = "go"
+run = "go version"
+fix = "install Go, the version in go.mod: https://go.dev/dl"
+
+[[doctor.check]]
+name = "bun"
+run = "bun --version"
+fix = "install Bun: https://bun.sh"
+
+[[doctor.check]]
+name = "node"
+run = "node --version"
+fix = "install Node.js: https://nodejs.org"
+
+[[doctor.check]]
+name = "claude"
+run = "claude --version"
+fix = "install Claude Code: https://claude.com/claude-code"
