@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -175,7 +176,8 @@ func TestUpPrintDoesNotShowADBValue(t *testing.T) {
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	cfg.Apps[0].Dev = "serve {db:SECRET} {port}"
 	_ = cfg
-	toml := "[db]\nkind = \"supabase\"\n[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = 8000\ndev = \"serve {db:SECRET} {port}\"\n"
+	port := strconv.Itoa(unusedPort(t))
+	toml := "[db]\nkind = \"supabase\"\n[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = " + port + "\ndev = \"serve {db:SECRET} {port}\"\n"
 	if err := os.WriteFile(filepath.Join(lane.Path, "kitt.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +186,7 @@ func TestUpPrintDoesNotShowADBValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	noSentinel(t, "up --print", strings.Join(lines, "\n"))
-	if !strings.Contains(strings.Join(lines, "\n"), "serve {db:SECRET} 8000") {
+	if !strings.Contains(strings.Join(lines, "\n"), "serve {db:SECRET} "+port) {
 		t.Fatalf("%v", lines)
 	}
 }

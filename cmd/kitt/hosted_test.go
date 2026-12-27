@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -26,7 +27,7 @@ func guardRepo(t *testing.T, extra string, env string) Lane {
 	useFake(t, localFake())
 	t.Setenv("KITT_HOME", t.TempDir())
 	dir := t.TempDir()
-	toml := "name = \"example-app\"\nbase = \"main\"\n" + extra + "[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = 8000\ndev = \"serve\"\nenv_files = [\".env\"]\n"
+	toml := "name = \"example-app\"\nbase = \"main\"\n" + extra + "[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = " + strconv.Itoa(unusedPort(t)) + "\ndev = \"serve\"\nenv_files = [\".env\"]\n"
 	for file, content := range map[string]string{"kitt.toml": toml, ".env": env} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
 			t.Fatal(err)

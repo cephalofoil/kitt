@@ -722,6 +722,8 @@ Both hosts import `core/` and `types/` by relative path, and both installs keep 
 
 ## Development
 
+`kitt check` in a lane of this repo runs what CI runs, and the two suites CI does not have; `kitt test` runs the tests alone. The lines are in [kitt.toml](kitt.toml). Two things only CI covers: Go's race detector and the version check below.
+
 CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the CLI, its tests on Windows as well, and the typecheck and tests of `plugin/pr-watch/opencode`. The Claude Code plugin's tests run only through `claude plugin test plugin`, not in CI. A change to `plugin/` needs a new `version` in its `plugin.json`, or installs never pick it up; CI checks that.
 
 ## License

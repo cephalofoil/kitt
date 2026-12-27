@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -70,4 +71,16 @@ func TestSlug(t *testing.T) {
 	if got := slug("Rehauling Mealkit UI: Größe & Farben!", 32); got != "rehauling-mealkit-ui-groesse" {
 		t.Fatalf("slug: %q", got)
 	}
+}
+
+// unusedPort is a port nothing listens on: `kitt up` leaves an app alone whose
+// port answers, so a test with a fixed one fails beside a dev server that has it.
+func unusedPort(t *testing.T) int {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	return listener.Addr().(*net.TCPAddr).Port
 }
