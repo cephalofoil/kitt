@@ -112,6 +112,7 @@ const usage = `kitt — lanes for parallel work
   kitt init [path]               set a repo up: what kitt detects, shown piece by piece to keep, edit or drop
         [--agent]                  an agent reads the repo first and fills in what detection cannot see
         [--home] [--yes]           write into kitt's folder, not the repo · take everything without asking
+                                 (in Claude Code, /kitt:setup reads the repo, writes the file with you and tries it)
   kitt detect [path]             print what kitt detects in a repo; registers and writes nothing
   kitt herdr [use app|tui|auto]  which herdr kitt uses and why · set it for good
   kitt herdr install [--no-layout]  put kitt into the herdr app: its mod, a kitt button beside the tab bar, ctrl-shift-j

@@ -10,6 +10,7 @@ Two parts:
 - `kitt`, a Go CLI: lanes, dev servers, the emulator, checks, proofs, and a dashboard.
 - `kitt`, a Claude Code plugin from the `wikon` marketplace, everything kitt brings to the agent in one install:
   - the `lane` skill tells an agent how to work in a lane;
+  - `/kitt:setup` sets a repo up: it reads the repo, asks you what the files do not say, writes `kitt.toml` and tries it ([kitt.toml](#kitttoml));
   - `/kitt:main` makes a chat the main one: it starts the lanes and leads them with you ([The main chat](#the-main-chat));
   - `/kitt:proof-sheet` draws a full proof sheet when you ask for one and hands it to you as a page (its `prover` agent takes the shots on Sonnet);
   - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
@@ -49,6 +50,8 @@ if (($path -split ';') -notcontains $bin) {
 To update, run the `go build` line again. `kitt doctor` checks symlinks: turn on Developer Mode (Settings → System → For developers) so env files are symlinked into lanes; without it kitt falls back to hard links.
 
 ## A day with it
+
+The first time in a repo, type `/kitt:setup` in Claude Code there: it registers the repo and writes its `kitt.toml` with you. By hand it is the first two lines:
 
 ```
 kitt repo add                 # once, inside the repo: registers it and shows what kitt detects
@@ -393,7 +396,11 @@ badge   = "apps/mobile/assets/fonts/Switzer-Bold.otf"   # the numbers and the la
 
 ## kitt.toml
 
-Everything project-specific lives in the repo, in `kitt.toml`. `kitt init` writes it:
+Everything project-specific lives in the repo, in `kitt.toml`.
+
+**With Claude Code: `/kitt:setup`**, in the repo's main checkout. Claude starts from what kitt detects, reads the scripts, CI and docs for the rest (dev commands, ports, checks as CI runs them, env files, database, tests), asks you what no file says (GitHub or Linear, rules for the lanes), writes the file, checks it and tries it in a lane it removes again. In a repo that has a `kitt.toml` it only fills in what is missing. A Linear key you type yourself, into `kitt tracker login` in your own terminal.
+
+Without it, `kitt init` writes the file:
 
 ```
 kitt detect <path>      # look first: what kitt sees in a repo; registers and writes nothing
@@ -402,7 +409,9 @@ kitt init --agent       # an agent reads the repo first (justfile, Makefile, CI,
 kitt init --home        # write into kitt's own folder, for a repo that is not yours to add a file to
 ```
 
-Detection alone finds the apps (Expo, Next, Vite, anything with a `dev` script, a Python backend), their checks from `package.json` scripts, the package manager from the nearest lockfile, and the gitignored `.env` files to link. What it cannot see, the agent or you add: which env file means local, how the apps find each other, what CI really runs.
+Detection alone finds the apps (Expo, Next, Vite, anything with a `dev` script, a Python backend), their checks from `package.json` scripts, the package manager from the nearest lockfile, and the gitignored `.env` files to link. What it cannot see, the agent or you add: which env file means local, how the apps find each other, what CI really runs. The wizard does not ask about `[tracker]`, `[test]`, `[db]` or `[agent] rules`: add them in the file, or use `/kitt:setup`. Run again over an existing file, `kitt init` keeps those sections but not the comments.
+
+`kitt config test --repo <name>` says what is wrong with the file: a value kitt cannot read, two apps on one port, or a key it does not know and would ignore.
 
 Which apps a lane touched is never stored. kitt reads it from git each time: the files that differ from the base branch, matched to the app whose `dir` they lie in.
 

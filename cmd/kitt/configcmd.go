@@ -279,6 +279,7 @@ func repoSettings(repo RepoRef) *RepoSettings {
 			if _, ok := raw["db"]; ok {
 				rs.Counts["db"] = 1
 			}
+			rs.Issues = append(rs.Issues, fileIssues(string(data))...)
 		}
 	} else {
 		rs.Etag = ""
@@ -334,6 +335,29 @@ func lookupKey(raw map[string]any, key string) (any, bool) {
 	return v, ok
 }
 
+// fileIssues are what is wrong with the text of a kitt.toml that is valid TOML: a
+// value of the wrong type (kitt then takes nothing from the file) and keys kitt
+// does not know, which it would pass over without a word.
+func fileIssues(text string) []ConfigIssue {
+	var cfg RepoConfig
+	meta, err := toml.Decode(text, &cfg)
+	if err != nil {
+		return []ConfigIssue{{Severity: "error", Message: "kitt.toml does not load: " + err.Error(), Fix: "fix the file by hand; kitt uses what it detects meanwhile"}}
+	}
+	var issues []ConfigIssue
+	seen := map[string]bool{}
+	for _, key := range meta.Undecoded() {
+		name := key.String()
+		// These sections name an unknown key themselves, as an error (configIssues).
+		if slices.Contains([]string{"db", "tracker", "test", "ship", "journey"}, key[0]) || strings.HasPrefix(name, "proof.sheet") || seen[name] {
+			continue
+		}
+		seen[name] = true
+		issues = append(issues, ConfigIssue{Key: name, Severity: "warning", Message: "kitt does not know the key " + name + " and ignores it", Fix: "correct its name or remove it"})
+	}
+	return issues
+}
+
 // configIssues are what keeps a repo's settings from working, as kitt sees them.
 func configIssues(cfg RepoConfig) []ConfigIssue {
 	var issues []ConfigIssue
@@ -350,7 +374,8 @@ func configIssues(cfg RepoConfig) []ConfigIssue {
 	add("agent.rules", cfg.RulesErr)
 	add("proof.mode", cfg.ProofErr)
 	add("proof.sheet", cfg.SheetErr)
-	if len(cfg.Apps) == 0 {
+	// A library or a CLI has nothing to run: its own checks are what a lane needs of it.
+	if len(cfg.Apps) == 0 && len(cfg.Checks) == 0 {
 		issues = append(issues, ConfigIssue{Key: "app", Severity: "warning", Message: "kitt found no app to run", Fix: "add an [[app]] to kitt.toml (kitt init writes one)"})
 	}
 	ports := map[int]string{}

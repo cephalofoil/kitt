@@ -378,6 +378,19 @@ func renderConfig(cfg RepoConfig) string {
 		fmt.Fprintf(&b, "  %s,\n", tomlString(link))
 	}
 	b.WriteString("]\n")
+	if len(cfg.Setup) > 0 {
+		fmt.Fprintf(&b, "\n# Run once in a new lane, after the apps' own setup.\nsetup = %s\n", quote(cfg.Setup))
+	}
+	if len(cfg.Checks) > 0 {
+		fmt.Fprintf(&b, "\n# The repo's own checks, run from the lane's root after the apps'.\nchecks = %s\n", quote(cfg.Checks))
+	}
+
+	// What loadRepoConfig fills in by itself is not written down as a choice of the repo.
+	tracker := cfg.Tracker
+	if tracker.Kind == "github" {
+		tracker.Kind = ""
+	}
+	b.WriteString(renderSection("tracker", tracker))
 
 	if len(cfg.Emulator.Reverse) > 0 || cfg.Emulator.Serial != "" || cfg.Emulator.Platform != "" || cfg.Emulator.Simulator != "" {
 		b.WriteString("\n[emulator]\n")
@@ -398,6 +411,7 @@ func renderConfig(cfg RepoConfig) string {
 			fmt.Fprintf(&b, "# Ports besides the apps' own that the emulator must reach on localhost.\nreverse = [%s]\n", strings.Join(ports, ", "))
 		}
 	}
+	b.WriteString(renderSection("device", cfg.Device))
 	if cfg.Stack.Mode != "" || len(cfg.Stack.Keep) > 0 || cfg.Stack.LeaseTTL != "" {
 		b.WriteString("\n[stack]\n")
 		if cfg.Stack.Mode != "" {
@@ -410,11 +424,20 @@ func renderConfig(cfg RepoConfig) string {
 			fmt.Fprintf(&b, "keep = %s\n", quote(cfg.Stack.Keep))
 		}
 	}
-	if cfg.Proof.Guide != "" {
-		fmt.Fprintf(&b, "\n[proof]\nguide = %s\n", tomlString(cfg.Proof.Guide))
+	proof := cfg.Proof
+	if proof.WaitMs == 8000 {
+		proof.WaitMs = 0
 	}
-	if cfg.Agent.Prompt != "" || cfg.Agent.Rules != "" {
+	b.WriteString(renderSection("proof", proof))
+	kind := cfg.Agent.Kind
+	if kind == "claude" {
+		kind = ""
+	}
+	if kind != "" || cfg.Agent.Prompt != "" || cfg.Agent.Rules != "" {
 		b.WriteString("\n[agent]\n")
+		if kind != "" {
+			fmt.Fprintf(&b, "kind = %s\n", tomlString(kind))
+		}
 		if cfg.Agent.Prompt != "" {
 			fmt.Fprintf(&b, "prompt = %s\n", tomlString(cfg.Agent.Prompt))
 		}
@@ -422,6 +445,11 @@ func renderConfig(cfg RepoConfig) string {
 			fmt.Fprintf(&b, "rules = %s\n", tomlString(cfg.Agent.Rules))
 		}
 	}
+
+	b.WriteString(renderSection("db", cfg.DB))
+	b.WriteString(renderSection("test", cfg.Test))
+	b.WriteString(renderSection("ship", cfg.Ship))
+	b.WriteString(renderSection("doctor", cfg.Doctor))
 
 	for _, app := range cfg.Apps {
 		fmt.Fprintf(&b, "\n[[app]]\nname = %s\nkind = %s\ndir = %s\nport = %d\n", tomlString(app.Name), tomlString(app.Kind), tomlString(app.Dir), app.Port)
@@ -433,6 +461,18 @@ func renderConfig(cfg RepoConfig) string {
 		}
 		if app.Lazy {
 			b.WriteString("lazy = true\n")
+		}
+		if app.Own != "" {
+			fmt.Fprintf(&b, "own = %s\n", tomlString(app.Own))
+		}
+		if app.Phone != "" {
+			fmt.Fprintf(&b, "phone = %s\n", tomlString(app.Phone))
+		}
+		if app.Scheme != app.fromScheme {
+			fmt.Fprintf(&b, "scheme = %s\n", tomlString(app.Scheme))
+		}
+		if app.Package != app.fromPackage {
+			fmt.Fprintf(&b, "package = %s\n", tomlString(app.Package))
 		}
 		if app.Dev != "" {
 			fmt.Fprintf(&b, "dev = %s\n", tomlString(app.Dev))
@@ -462,6 +502,8 @@ func renderConfig(cfg RepoConfig) string {
 		}
 	}
 
+	b.WriteString(renderSection("journey", cfg.Journeys))
+
 	if len(cfg.Notes) > 0 {
 		b.WriteString("\n# The agent that drafted this was unsure about:\n")
 		for _, note := range cfg.Notes {
@@ -479,6 +521,53 @@ func renderConfig(cfg RepoConfig) string {
 `)
 
 	return b.String()
+}
+
+// renderSection writes one table (or list of tables) of kitt.toml through the
+// encoder, without the keys that are not set, and nothing when none is.
+func renderSection(name string, section any) string {
+	var all strings.Builder
+	if err := toml.NewEncoder(&all).Encode(map[string]any{name: section}); err != nil {
+		return ""
+	}
+	var raw map[string]any
+	if _, err := toml.Decode(all.String(), &raw); err != nil || !dropUnset(raw) {
+		return ""
+	}
+	var b strings.Builder
+	enc := toml.NewEncoder(&b)
+	enc.Indent = ""
+	if err := enc.Encode(raw); err != nil {
+		return ""
+	}
+	return "\n" + strings.TrimLeft(b.String(), "\n")
+}
+
+// dropUnset takes empty values out of a decoded table and says whether anything
+// is left. A false stays: kitt.toml has switches that are on by default.
+func dropUnset(table map[string]any) bool {
+	for key, value := range table {
+		empty := false
+		switch v := value.(type) {
+		case string:
+			empty = v == ""
+		case int64:
+			empty = v == 0
+		case []any:
+			empty = len(v) == 0
+		case map[string]any:
+			empty = !dropUnset(v)
+		case []map[string]any:
+			for _, item := range v {
+				dropUnset(item)
+			}
+			empty = len(v) == 0
+		}
+		if empty {
+			delete(table, key)
+		}
+	}
+	return len(table) > 0
 }
 
 // tomlString writes a string so that quotes and backslashes inside it survive:

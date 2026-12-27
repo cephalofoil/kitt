@@ -135,7 +135,7 @@ type ProofCfg struct {
 	WaitMs int    `toml:"wait_ms"`
 	// Prune: kitt rm and kitt rm --merged also remove the proofs of finished issues.
 	// Off unless the repo turns it on: deleting files is a person's choice.
-	Prune bool `toml:"prune"`
+	Prune bool `toml:"prune,omitempty"`
 	// Sheet is how the repo's proof sheets look; kitt's own look without it.
 	Sheet SheetCfg `toml:"sheet"`
 }
@@ -181,6 +181,9 @@ type App struct {
 	// winning over the process environment (Expo CLI's own loader does not, by
 	// its source; an app.config.js using dotenv with override does).
 	EnvOut string `toml:"env_out"`
+	// fromScheme and fromPackage are what fillExpo read from app.json: not the
+	// repo's choice, so `kitt init` does not write them down.
+	fromScheme, fromPackage string
 }
 
 func configDir() string {
@@ -616,9 +619,11 @@ func fillExpo(root string, app *App) {
 	}
 	if app.Scheme == "" && manifest.Expo.Slug != "" {
 		app.Scheme = "exp+" + manifest.Expo.Slug
+		app.fromScheme = app.Scheme
 	}
 	if app.Package == "" {
 		app.Package = manifest.Expo.Android.Package
+		app.fromPackage = app.Package
 	}
 	// A package of kitt.toml's own names a variant (com.app.dev) an app.config
 	// makes: app.json's bundle id is then another app's, and Package is the iOS id too.
