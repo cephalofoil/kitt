@@ -60,22 +60,19 @@ func TestCheckClient(t *testing.T) {
 	stamp := "/data/app/x/base.apk"
 
 	fakeClient(t, "", "", nil)
-	if _, err := checkClient(lane, RepoConfig{}, app, pixel, false); err == nil || !strings.Contains(err.Error(), "kitt client build eng-1") {
+	if _, err := checkClient(lane, RepoConfig{}, app, pixel); err == nil || !strings.Contains(err.Error(), "kitt client build eng-1") {
 		t.Fatalf("a missing client: %v, want an error naming kitt client build", err)
 	}
 
 	fakeClient(t, stamp, "bbbb2222", nil)
 	recordClient(stamp, ClientBuild{Fingerprint: "aaaa1111", At: time.Now()})
-	if note, err := checkClient(lane, RepoConfig{}, app, pixel, false); err != nil || !strings.Contains(note, "stale") {
-		t.Fatalf("a stale client outside a proof: %q, %v; want a note", note, err)
-	}
-	if _, err := checkClient(lane, RepoConfig{}, app, pixel, true); err == nil || !strings.Contains(err.Error(), "stale") {
-		t.Fatalf("a stale client in a proof: %v, want an error", err)
+	if note, err := checkClient(lane, RepoConfig{}, app, pixel); err != nil || !strings.Contains(note, "warning") || !strings.Contains(note, "stale") {
+		t.Fatalf("a stale client: %q, %v; want a warning", note, err)
 	}
 
 	fakeClient(t, stamp, "aaaa1111", nil)
 	recordClient(stamp, ClientBuild{Fingerprint: "aaaa1111", At: time.Now()})
-	if note, err := checkClient(lane, RepoConfig{}, app, pixel, true); err != nil || note != "" {
+	if note, err := checkClient(lane, RepoConfig{}, app, pixel); err != nil || note != "" {
 		t.Fatalf("a current client: %q, %v; want nothing", note, err)
 	}
 }
@@ -200,5 +197,73 @@ func TestBuildReleasesOnlyTheLockItTook(t *testing.T) {
 	other := Lane{Repo: "r", Name: "eng-2", Path: "/repo/r-lanes/eng-2"}
 	if _, err := takeEmulatorForBuild(other); err == nil {
 		t.Fatal("a build took the emulator another lane holds")
+	}
+}
+
+func TestAppIDOnIOS(t *testing.T) {
+	const manifest = `{"expo":{"slug":"app","android":{"package":"com.app"},"ios":{"bundleIdentifier":"com.app.ios"}}}`
+	for _, c := range []struct {
+		what string
+		app  App
+		want string
+	}{
+		{"kitt.toml names the dev variant", App{Package: "com.app.dev"}, "com.app.dev"},
+		{"kitt.toml names the bundle id", App{Package: "com.app.dev", BundleID: "com.app.ios.dev"}, "com.app.ios.dev"},
+		{"kitt.toml names app.json's own package", App{Package: "com.app"}, "com.app.ios"},
+		{"kitt.toml names nothing", App{}, "com.app.ios"},
+	} {
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "app.json"), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fillExpo(root, &c.app)
+		if got := c.app.appID("ios"); got != c.want {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+}
+
+// The fingerprint line reads an ignored file, so a kept fingerprint shows as the old hash.
+func TestLaneFingerprintFollowsTheInstalledPackages(t *testing.T) {
+	t.Setenv("KITT_HOME", t.TempDir())
+	root := t.TempDir()
+	write := func(name, text string) {
+		t.Helper()
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".gitignore", "node_modules/\nnative.txt\n")
+	write("bun.lock", "expo 2\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "first"}} {
+		if _, err := run(root, "git", args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lane := Lane{Repo: "r", Name: "eng-1", Path: root, Main: root, Managed: true}
+	app := App{Name: "mobile", Kind: "expo", Dir: ".", Fingerprint: "git hash-object native.txt"}
+	print := func() string {
+		t.Helper()
+		hash, err := laneFingerprint(lane, RepoConfig{}, app, "android")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+
+	write("node_modules/@expo/ui/package.json", `{"version":"58.2.0"}`)
+	write("native.txt", "old")
+	old := print()
+	write("native.txt", "new")
+	if got := print(); got != old {
+		t.Fatalf("taken again (%s) though nothing it depends on changed", got)
+	}
+	write("node_modules/@expo/ui/package.json", `{"version":"58.2.1"}`)
+	if got := print(); got == old {
+		t.Fatal("still the old fingerprint after the packages were installed anew")
 	}
 }

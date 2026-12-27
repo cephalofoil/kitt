@@ -220,10 +220,12 @@ func fingerprintIn(cfg RepoConfig, app App, lane Lane, platform string) (string,
 }
 
 // laneFingerprint is the lane's fingerprint, taken again only when the
-// checkout's content changed since. A variable for the tests.
+// checkout's content or its installed packages changed since. A variable for the tests.
 var laneFingerprint = func(lane Lane, cfg RepoConfig, app App, platform string) (string, error) {
-	tree := treeOf(lane.Path) + " " + lockHash(lane, app)
-	if kept, ok := loadClientRecords().Prints[printKey(lane, platform)]; ok && kept.Tree == tree && strings.TrimSpace(tree) != "" {
+	// The lockfile is not what is installed: node_modules may be older until `kitt setup`.
+	content := treeOf(lane.Path)
+	tree := content + " " + lockHash(lane, app) + " " + installedHash(lane, app)
+	if kept, ok := loadClientRecords().Prints[printKey(lane, platform)]; ok && kept.Tree == tree && content != "" {
 		return kept.Hash, nil
 	}
 	hash, err := fingerprintIn(cfg, app, lane, platform)
@@ -237,6 +239,28 @@ var laneFingerprint = func(lane Lane, cfg RepoConfig, app App, platform string) 
 		r.Prints[printKey(lane, platform)] = ClientPrint{Tree: tree, Hash: hash}
 	})
 	return hash, nil
+}
+
+// installedHash is a hash of the packages installed for an app, by their
+// package.json: in its own node_modules and in the checkout root's.
+func installedHash(lane Lane, app App) string {
+	h := sha256.New()
+	dirs := []string{filepath.Join(lane.Path, filepath.FromSlash(app.Dir))}
+	if norm(dirs[0]) != norm(lane.Path) {
+		dirs = append(dirs, lane.Path)
+	}
+	for _, dir := range dirs {
+		for _, pattern := range []string{"*", "@*/*"} {
+			found, _ := filepath.Glob(filepath.Join(dir, "node_modules", filepath.FromSlash(pattern), "package.json"))
+			for _, path := range found {
+				if data, err := os.ReadFile(path); err == nil {
+					fmt.Fprintf(h, "%s %d ", path, len(data))
+					h.Write(data)
+				}
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // clientStatus looks at the dev client on a device against a lane's native code.
@@ -302,9 +326,10 @@ func (st ClientStatus) fix(lane Lane) string {
 }
 
 // checkClient is the dev client check before a lane's bundle is loaded: a
-// missing client fails, a stale one fails a proof (strict) and is a note
-// elsewhere, an unknown one is a note.
-func checkClient(lane Lane, cfg RepoConfig, app App, dev device, strict bool) (string, error) {
+// missing client fails; a stale one is a warning, in a proof too (the
+// fingerprint also changes for things the device's platform never sees), and
+// an unknown one a note.
+func checkClient(lane Lane, cfg RepoConfig, app App, dev device) (string, error) {
 	st := clientStatus(lane, cfg, app, dev)
 	switch st.State {
 	case "current":
@@ -312,10 +337,7 @@ func checkClient(lane Lane, cfg RepoConfig, app App, dev device, strict bool) (s
 	case "missing":
 		return "", fail("the dev client %s: %s", st.line(), st.fix(lane))
 	case "stale":
-		if strict {
-			return "", fail("the dev client %s: a proof on it would not show the lane's app. %s", st.line(), st.fix(lane))
-		}
-		return "dev client stale: " + st.fix(lane), nil
+		return "warning: the dev client may lack the lane's native code: " + st.line() + ". " + st.fix(lane), nil
 	}
 	if st.Built == nil && st.Want != "" {
 		return "dev client not built by kitt, its native code is unknown: " + st.fix(lane), nil
@@ -473,7 +495,7 @@ func clientBuild(lane Lane, cfg RepoConfig, app App, dev device, force bool) err
 		return err
 	}
 	if got != want {
-		fmt.Printf("client    note: the build checkout's fingerprint is %s, the lane's %s: kitt records the one it built\n", short(got), short(want))
+		fmt.Printf("client    note: the build checkout's fingerprint is %s, the lane's %s: kitt records the one it built. Are the lane's packages older than its lockfile? kitt setup %s\n", short(got), short(want), lane.Name)
 	}
 	// Native folders generated from the config (CNG) are made again when the
 	// native code changed; kept, they spare an unchanged build its compile.

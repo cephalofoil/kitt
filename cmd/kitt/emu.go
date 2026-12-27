@@ -16,11 +16,11 @@ import (
 // pointEmulator loads a lane's bundle into the dev client: the lane's ports are
 // made to reach the device, then the client is sent to the lane's Metro.
 // While the lane's proof runs, that is the device the proof began on.
-func pointEmulator(lane Lane) (string, error) { return pointOn(lane, laneDevice, false) }
+func pointEmulator(lane Lane) (string, error) { return pointOn(lane, laneDevice) }
 
 // pointOn is pointEmulator on the device `pick` finds. The dev client there is
-// checked first: a missing one fails, a stale one fails when strict (a proof).
-func pointOn(lane Lane, pick func(Lane, RepoConfig) (device, error), strict bool) (string, error) {
+// checked first: a missing one fails, a stale one is a warning in the message.
+func pointOn(lane Lane, pick func(Lane, RepoConfig) (device, error)) (string, error) {
 	cfg := loadRepoConfig(lane.Main, lane.Path)
 	app := cfg.expo()
 	if app == nil {
@@ -55,7 +55,7 @@ func pointOn(lane Lane, pick func(Lane, RepoConfig) (device, error), strict bool
 	if err := dev.reach(ports); err != nil {
 		return "", err
 	}
-	note, err := checkClient(lane, cfg, *app, dev, strict)
+	note, err := checkClient(lane, cfg, *app, dev)
 	if err != nil {
 		return "", err
 	}

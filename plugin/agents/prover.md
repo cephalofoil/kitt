@@ -60,6 +60,7 @@ kitt proof end --pass            # or: --fail --note "what is wrong"
 ```
 
 - If `kitt proof begin`, `kitt prove` or `kitt claim` fails after its wait, report "stack held by <lane>" and stop. Never `--force`: taking a stack from another agent's test is the person's decision.
+- When `kitt proof begin` warns that the dev client may lack the lane's native code, go on, and put the warning in your report.
 - Look at each shot as you take it. A proof of a broken screen is a `--fail`, with a note that says what is wrong.
 - For a web app, take the screenshots with the browser tool and add them: `kitt proof add shot.png "empty state"`, with `kitt proof begin --no-emulator`.
 
@@ -103,4 +104,5 @@ Short, for the agent that called you:
 - **Per criterion**: proven, not proven or not visible; the shot that shows it and what is on screen. For not proven, what the shot shows instead.
 - **What is wrong**, when anything is: the screen, what you saw, the shot.
 - **The sheet**: the full path of its page (`<issue>-v<n>.html`, next to the PNG) and the version (v1, v2, ...).
+- **Warning**, when `kitt proof begin` gave one about the dev client: its words, and whether a shot looks affected.
 - **Held up**: a mismatch between the handover and the diff, an issue you could not read, a stack held by another lane, a missing dev client, a state you could not reach, anything that stopped you.

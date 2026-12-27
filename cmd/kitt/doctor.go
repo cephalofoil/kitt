@@ -27,6 +27,8 @@ type DoctorCheck struct {
 	Name string `json:"name"`
 	OK   bool   `json:"ok"`
 	Fix  string `json:"fix"`
+	// Warn is a check that passes but wants a look; Fix says what it is.
+	Warn bool `json:"warn,omitempty"`
 }
 
 // doctorEnv is what the lane checks reach outside themselves for.
@@ -87,8 +89,12 @@ func laneChecks(cfg RepoConfig, lane Lane, env doctorEnv) []DoctorCheck {
 		add("device", err == nil, "start an emulator or boot a simulator: kitt doctor says which one kitt would use")
 		if err == nil && env.client != nil {
 			st := env.client(lane, cfg, *cfg.expo(), dev)
-			// Unknown is no failure: a client built by hand may well be right.
-			add("dev client", st.State == "current" || st.State == "unknown", st.line()+": "+st.fix(lane))
+			// Unknown is no failure: a client built by hand may well be right. A stale one only warns.
+			add("dev client", st.State != "missing", st.line()+": "+st.fix(lane))
+			if st.State == "stale" {
+				last := &out[len(out)-1]
+				last.Warn, last.Fix = true, st.line()+": "+st.fix(lane)
+			}
 		}
 	}
 
@@ -204,7 +210,9 @@ func cmdDoctorLane(args []string, asJSON bool) error {
 		}
 	} else {
 		for _, c := range checks {
-			if c.OK {
+			if c.Warn {
+				fmt.Printf("! %s  warning: %s\n", c.Name, c.Fix)
+			} else if c.OK {
 				fmt.Printf("✓ %s\n", c.Name)
 			} else {
 				fmt.Printf("✗ %s  fix: %s\n", c.Name, c.Fix)

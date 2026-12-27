@@ -157,7 +157,8 @@ type App struct {
 	Checks   []string          `toml:"checks"`
 	Scheme   string            `toml:"scheme"`
 	Package  string            `toml:"package"`
-	// BundleID is the iOS bundle id of an expo app's dev client, when it is not Package.
+	// BundleID is the iOS bundle id of an expo app's dev client, when it is not
+	// Package. Empty: app.json's, unless Package differs from app.json's own.
 	BundleID string `toml:"bundle_id"`
 	// Fingerprint prints the hash of the app's native code ({platform} is filled):
 	// what a dev client must hold to run a lane's bundle. Expo's @expo/fingerprint when empty.
@@ -619,7 +620,9 @@ func fillExpo(root string, app *App) {
 	if app.Package == "" {
 		app.Package = manifest.Expo.Android.Package
 	}
-	if app.BundleID == "" {
+	// A package of kitt.toml's own names a variant (com.app.dev) an app.config
+	// makes: app.json's bundle id is then another app's, and Package is the iOS id too.
+	if app.BundleID == "" && app.Package == manifest.Expo.Android.Package {
 		app.BundleID = manifest.Expo.IOS.BundleIdentifier
 	}
 }
