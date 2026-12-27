@@ -194,6 +194,7 @@ func fingerprintIn(cfg RepoConfig, app App, lane Lane, platform string) (string,
 	if err != nil {
 		return "", err
 	}
+	warnSemicolon(line)
 	line = strings.ReplaceAll(cfg.expand(line, app, lane), "{platform}", platform)
 	cmd := shell(dir, line)
 	cmd.Env = os.Environ()
@@ -531,6 +532,7 @@ func clientBuild(lane Lane, cfg RepoConfig, app App, dev device, force bool) err
 	if err != nil {
 		return err
 	}
+	warnSemicolon(line)
 	line = strings.NewReplacer("{platform}", dev.Platform, "{device}", dev.ID).Replace(cfg.expand(line, app, build))
 	if err := runClientLine(cfg, app, build, dir, line); err != nil {
 		return err

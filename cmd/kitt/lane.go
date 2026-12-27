@@ -978,6 +978,7 @@ func acquireSetup(lane Lane) func() {
 // shown is the line as it is printed, with {db:KEY} as written; scrub removes the
 // database's values from what the line prints.
 func runSetup(dir, line, shown string, scrub func(string) string) bool {
+	warnSemicolon(shown)
 	for attempt := 1; ; attempt++ {
 		fmt.Printf("  setup   %s  (%s)\n", shown, filepath.Base(dir))
 		var seen bytes.Buffer

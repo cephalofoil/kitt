@@ -353,6 +353,7 @@ func upApps(lane Lane, only []string, printOnly, force, hosted bool) (lines, res
 			}
 		}
 
+		warnDevLine(app)
 		pane, err := herdrNow().serve(workspace, dir, env, fmt.Sprintf("%s :%d", app.Name, port), command)
 		if err != nil {
 			return lines, restarted, err
@@ -524,6 +525,7 @@ func stopApps(lane Lane, cfg RepoConfig, apps []App, closeTabs bool) []string {
 			continue
 		}
 		line := filled.expand(app.Stop, app, lane)
+		warnSemicolon(app.Stop)
 		cmd := shell(appDir(app, lane), line)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			lines = append(lines, fmt.Sprintf("%-8s stop failed: %s", app.Name, filled.scrub(firstLine(strings.TrimSpace(string(out))))))

@@ -222,6 +222,7 @@ func (d commandDriver) env() (map[string]string, error) {
 	if d.cfg.Env == "" {
 		return nil, fail("[db] has no `env` line, so {db:KEY} has nothing to read: add one that prints KEY=VALUE lines")
 	}
+	warnSemicolon(d.cfg.Env)
 	cmd := shell(d.dir, d.cfg.Env)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -247,6 +248,7 @@ func (d commandDriver) dump(path string) error {
 func (d commandDriver) pending() ([]string, bool, error) { return nil, false, nil }
 
 func (d commandDriver) runLine(line string) error {
+	warnSemicolon(line)
 	out, err := shell(d.dir, line).CombinedOutput()
 	if err != nil {
 		return fail("%s: %s", line, lastLines(orText(string(out), err.Error()), errorTail))

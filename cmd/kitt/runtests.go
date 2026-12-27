@@ -121,6 +121,7 @@ func runTests(out io.Writer, lane Lane, cfg RepoConfig, layer string) error {
 	for _, job := range jobs {
 		shown := filled.shown(job.line, job.app, lane)
 		started := time.Now()
+		warnSemicolon(job.line)
 		cmd := shell(job.dir, filled.expand(job.line, job.app, lane))
 		var buf bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &buf, &buf

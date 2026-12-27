@@ -196,6 +196,7 @@ func phone(lane Lane, host string, printOnly, hosted bool) (phoneView, error) {
 	if workspace == "" {
 		return view, fail("could not open %s in %s", lane.Name, herdrName())
 	}
+	warnDevLine(app)
 	pane, err := herdrNow().serve(workspace, dir, env, fmt.Sprintf("%s phone :%d", app.Name, port), command)
 	if err != nil {
 		return view, err
