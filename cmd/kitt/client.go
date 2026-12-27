@@ -108,7 +108,10 @@ var clientStamp = func(d device, id string) (string, error) {
 	if d.Platform == "ios" {
 		out, err := runTimeout("", 20*time.Second, "xcrun", "simctl", "get_app_container", d.ID, id)
 		if err != nil {
-			return "", nil
+			if simAppMissing(err) {
+				return "", nil
+			}
+			return "", err
 		}
 		return strings.TrimSpace(out), nil
 	}
@@ -128,6 +131,13 @@ var clientStamp = func(d device, id string) (string, error) {
 	}
 	sort.Strings(paths)
 	return strings.Join(paths, " "), nil
+}
+
+// simAppMissing says whether simctl get_app_container failed because the app is
+// not installed (POSIX error 2), not because of the simulator (shut down,
+// unknown) or simctl itself.
+func simAppMissing(err error) bool {
+	return strings.Contains(err.Error(), "No such file or directory")
 }
 
 // fingerprintCmd is the line that prints an app's fingerprint in dir: the
@@ -383,25 +393,35 @@ func clientBuildCmd(app App, root, dir string) (string, error) {
 	return runner + " expo run:{platform} --no-bundler --device {device}", nil
 }
 
+// takeEmulatorForBuild takes the emulator for a build and returns what gives it
+// back: a lock the lane already held, or a proof it is running, keeps it.
+func takeEmulatorForBuild(lane Lane) (func(), error) {
+	before := currentEmulatorLock()
+	held, err := takeEmulator(lane, "", false)
+	if err != nil {
+		return nil, err
+	}
+	if held != nil {
+		return nil, fail("the emulator is held by %s (since %s): build when it is free", held.Name, ago(held.At))
+	}
+	if before != nil && before.Lane == lane.key() {
+		return func() {}, nil
+	}
+	return func() {
+		if entry := loadState().Lanes[lane.key()]; entry == nil || entry.Proof == nil || entry.Proof.Status != "running" {
+			releaseEmulator(lane)
+		}
+	}, nil
+}
+
 // clientBuild builds the lane's dev client in kitt's build checkout and installs it.
 func clientBuild(lane Lane, cfg RepoConfig, app App, dev device, force bool) error {
 	// Installing replaces the app on the one device: not under another lane's proof.
-	held, err := takeEmulator(lane, "", false)
+	release, err := takeEmulatorForBuild(lane)
 	if err != nil {
 		return err
 	}
-	if held != nil {
-		return fail("the emulator is recording a proof for %s (since %s): build when it is done", held.Name, ago(held.At))
-	}
-	ownLock := currentEmulatorLock()
-	defer func() {
-		// The lock was taken for the build; a proof of this lane keeps its own.
-		if entry := loadState().Lanes[lane.key()]; entry == nil || entry.Proof == nil || entry.Proof.Status != "running" {
-			if ownLock != nil && ownLock.Lane == lane.key() {
-				releaseEmulator(lane)
-			}
-		}
-	}()
+	defer release()
 
 	want, err := laneFingerprint(lane, cfg, app, dev.Platform)
 	if err != nil {
@@ -504,7 +524,10 @@ func clientBuild(lane Lane, cfg RepoConfig, app App, dev device, force bool) err
 		return fail("the build ran, but %s is not installed on %s: is client_build installing it there?", app.appID(dev.Platform), dev)
 	}
 	recordClient(stamp, ClientBuild{Platform: dev.Platform, Package: app.appID(dev.Platform), Device: dev.String(), Fingerprint: got, Lane: lane.Name, Commit: commit, At: time.Now()})
-	keepApk(lane, app, dev, dir, got)
+	// Only a build of the lane's own fingerprint is kept: the next build looks for that one.
+	if got == want {
+		keepApk(lane, app, dev, dir, got)
+	}
 	fmt.Printf("client    %s now holds %s's native code (%s): kitt emu %s loads its bundle\n", dev, lane.Name, short(got), lane.Name)
 	return nil
 }

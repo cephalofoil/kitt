@@ -22,13 +22,13 @@ func proofRoot(lane Lane) string {
 
 func cmdProof(args []string) error {
 	if len(args) == 0 {
-		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] | status | sheet ...")
+		return fail("usage: kitt proof begin | shot <label> | add <file> [label] | end --pass|--fail [--note text] | open [lane] [--run] | status | sheet ...")
 	}
 	sub, args := args[0], args[1:]
 	if sub == "sheet" {
 		return cmdProofSheet(args)
 	}
-	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted", "keep-db")
+	rest, opts := flags(args, "pass", "fail", "no-emulator", "hosted", "keep-db", "run")
 
 	laneArg := opts["lane"]
 	if sub == "open" || sub == "status" {
@@ -106,17 +106,12 @@ func cmdProof(args []string) error {
 		return err
 
 	case "open":
-		entry := loadState().Lanes[lane.key()]
-		if entry == nil || entry.Proof == nil {
-			return fail("%s has no proof yet", lane.Name)
+		said, err := openProof(lane, opts["run"] != "")
+		if err != nil {
+			return err
 		}
-		page := filepath.Join(entry.Proof.Dir, "index.html")
-		if !exists(page) {
-			if _, err := proofPage(lane, *entry.Proof); err != nil {
-				return err
-			}
-		}
-		return openFile(page)
+		fmt.Println(said)
+		return nil
 
 	case "status":
 		entry := loadState().Lanes[lane.key()]

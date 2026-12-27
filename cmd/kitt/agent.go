@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	prwatch "github.com/cephalofoil/kitt/pr-watch"
+	prwatch "github.com/cephalofoil/kitt/plugin/pr-watch"
 )
 
 // What a lane's agent is. Both herdrs start any of herdr's agent kinds; kitt

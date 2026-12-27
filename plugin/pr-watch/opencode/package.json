@@ -1,0 +1,36 @@
+{
+  "name": "opencode-pr-watch",
+  "version": "0.1.0",
+  "description": "pr-watch for opencode: the branch's PR with its checks, uncommitted work and how far it is behind, above the prompt; keys and tools to commit, push and rebase; merging held for you",
+  "type": "module",
+  "license": "MIT",
+  "author": "cephalofoil",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cephalofoil/kitt.git",
+    "directory": "plugin/pr-watch/opencode"
+  },
+  "exports": {
+    "./server": "./server.ts",
+    "./tui": "./tui.tsx"
+  },
+  "engines": {
+    "opencode": "^1.18.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@opencode-ai/plugin": "1.18.35"
+  },
+  "devDependencies": {
+    "@opentui/core": "0.4.5",
+    "@opentui/keymap": "0.4.5",
+    "@opentui/solid": "0.4.5",
+    "@types/bun": "^1.2.0",
+    "solid-js": "^1.9.0",
+    "typescript": "^5.8.0"
+  },
+  "private": true
+}

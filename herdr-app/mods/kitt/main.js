@@ -29,7 +29,7 @@ import {
 import * as M from "./model.js";
 import * as S from "./settings.js";
 import {
-  TEXT, ROW_H, metrics, paint, tint, Icon, Spinner, Text, Mono, Pill, KeyCap, Dot, Ring, Tile, Wordmark, Switch, Button, QR,
+  TEXT, ROW_H, metrics, paint, tint, Icon, Spinner, Text, Mono, Pill, KeyCap, Dot, Ring, Tile, Wordmark, Switch, Button, QR, Rail, Stem, Fan, lineColor,
 } from "./ui.js";
 
 const PICK = "kitt.pick";
@@ -326,7 +326,8 @@ export default class Kitt extends View {
     this.running = []; this.local = null; this.confirm = null; this.lastPick = "";
     this.size = null; this.where = "";
     // Folding as the person left it, by section id; a section not in it folds
-    // as kitt says (a repo's pull requests start folded). kitt.folded is the
+    // as kitt says (a repo's pull requests start folded). The rows under a row
+    // are in it too (M.kidsId); they start open. kitt.folded is the
     // older list of folded ids.
     this.fold = {};
     try {
@@ -458,9 +459,10 @@ export default class Kitt extends View {
   openMenu(row, opts = {}) {
     if (!row || !row.menu) return;
     const menu = row.menu;
+    const plan = M.menuPlan(this.menuHeight(menu), M.graphHeight(menu.graph), this.dims());
     openOverlay({
-      mod: "kitt", kind: "dialog", frame: "none", modal: Boolean(opts.ask), width: 680, height: Math.min(this.menuHeight(menu), this.dims().h - 60, 720),
-      props: { view: "menu", origin: this.origin, binary: this.binary, row: row.id, menu, ask: opts.ask || "" },
+      mod: "kitt", kind: "dialog", frame: "none", modal: Boolean(opts.ask), width: plan.width, height: plan.height,
+      props: { view: "menu", plan, origin: this.origin, binary: this.binary, row: row.id, menu, ask: opts.ask || "" },
     });
   }
 
@@ -518,9 +520,10 @@ export default class Kitt extends View {
       case "settings": this.openSettings(); break;
       case "back": this.goBack(); break;
       case "fold": case "unfold": {
-        const to = M.foldTarget(v, this.secOf && this.secOf[this.selected], this.fold, cmd.type === "fold" ? "left" : "right");
+        const to = M.foldTarget(v, this.secOf && this.secOf[this.selected], this.fold, cmd.type === "fold" ? "left" : "right", this.selected);
         if (!to) return false;
         this.setFold(to.id, !to.open);
+        if (to.select) { this.select(to.select); break; }
         // Opened: onto its first row. Closed: the selection moves on by itself.
         const sec = to.open && v.sections.find((s) => s.id === to.id);
         if (sec && sec.rows.length) this.select(sec.rows[0].id);
@@ -569,6 +572,8 @@ export default class Kitt extends View {
     let body;
     if (!v) body = [this.renderState(p)];
     else {
+      // A row asked for (from a dialog, a toast) is shown, also under a folded one.
+      if (this.scrollTo) for (const id of M.hiddenBy(v, this.scrollTo, this.fold)) this.setFold(id, false);
       const e = M.boardEntries(v, this.fold);
       this.secOf = e.secOf;
       this.visibleIds = e.ids;
@@ -583,7 +588,7 @@ export default class Kitt extends View {
         if (it.type === "head") return it.child ? this.childHead(it.sec, it.closed, f, p) : this.sectionHead(it.sec, it.closed, f, p);
         if (it.type === "colhead") return this.columnHead(colsOf(it.sec), it.sec, p);
         if (it.type === "note") return this.noteLine(it.sec, f, p);
-        return this.rowEl(it.row, colsOf(it.sec), f, p, it.sec);
+        return this.rowEl(it.row, colsOf(it.sec), f, p, it.sec, it.rails, it.stem, it.kids);
       });
       if (v.ready && !e.ids.length && !v.sections.some((s) => s.note)) body = [this.emptyState(v, f, p)];
     }
@@ -655,9 +660,9 @@ export default class Kitt extends View {
       .when(Boolean(plan.emulator && h.emulator), (el) => el.child(div().id("chip-emu").tooltip("the lane the emulator shows")
         .child(Pill(h.emulator, p.color("cyan"), { icon: "emulator" }))))
       .when(Boolean(plan.prs && h.prs_without_lane), (el) => el.child(h_flex().id("chip-mine").flex_none().h(22).px(8).gap(5).items_center().rounded(6)
-        .border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover)).tooltip("your pull requests without a lane")
+        .border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover)).tooltip("your pull requests in other repos, and those that ask your review")
         .on_click((_e, cx) => { this.jumpTo("mine"); cx.notify(); })
-        .child(Icon("pr", 12).text_color(t.muted)).child(Text(M.plural(h.prs_without_lane, "PR of yours", "PRs of yours"), t.muted, TEXT.meta))))
+        .child(Icon("pr", 12).text_color(t.muted)).child(Text(M.plural(h.prs_without_lane, "PR elsewhere", "PRs elsewhere"), t.muted, TEXT.meta))))
       .child(div().flex_1())
       .child(right)
       .child(Button("b-all", "", p, (cx) => this.runBoard(cx, showAll), { icon: h && h.showing_all ? "eye-off" : "eye", tooltip: `${showAll.label} (t)`, off: !v }))
@@ -731,9 +736,8 @@ export default class Kitt extends View {
       .child(Text(sec.note, t.muted, TEXT.small));
   }
 
-  rowEl(row, cols, f, p, sec) {
+  rowEl(row, cols, f, p, sec, rails, stem, kids) {
     const t = p.t, on = row.id === this.selected;
-    const st = row.cells.status;
     const el = h_flex().id(`row-${row.id}`).flex_none().h(ROW_H).px(8).gap(10).items_center().rounded(7).min_w(0).relative()
       .when(Boolean(sec && sec.parent), (e) => e.ml(24))
       .when(on, (e) => e.bg(t.selected))
@@ -744,9 +748,48 @@ export default class Kitt extends View {
         if (e && e.click_count === 2) this.openMenu(row);
         cx.notify();
       })
-      .on_mouse_down("right", (_e, cx) => { this.selected = row.id; this.openMenu(row); cx.notify(); })
-      .when(row.attention, (e) => e.child(div().absolute().left(0).top(7).bottom(7).w(3).rounded(2).bg(p.color((st && st.tone) || "bad"))));
-    return el.children(cols.map((c) => this.cellBox(c, this.cellEl(c.id, row, f, p))));
+      .on_mouse_down("right", (_e, cx) => { this.selected = row.id; this.openMenu(row); cx.notify(); });
+    const cell = (id) => (rails && (rails.length || stem) ? this.nestedCell(id, row, f, p, rails, stem) : this.cellEl(id, row, f, p));
+    return el.children(cols.map((c) => this.cellBox(c, kids && c.id === "ticket"
+      ? h_flex().gap(4).items_center().min_w(0).child(cell(c.id)).child(this.kidsToggle(row, kids, f, p)) : cell(c.id))));
+  }
+
+  // Folds the rows under a row. Folded it says how many there are, in the colour
+  // of what waits for you when one of them does.
+  kidsToggle(row, kids, f, p) {
+    const t = p.t, n = kids.ids.length, warn = kids.closed && kids.waiting > 0, color = warn ? p.color("bad") : t.muted;
+    const what = kids.closed ? `show ${n} under it${warn ? `, ${kids.waiting} waiting for you` : ""} (→)` : `fold ${n} under it (←)`;
+    return h_flex().id(`kids-${row.id}`).flex_none().h(20).px(3).gap(2).items_center().rounded(5).cursor_pointer().tooltip(what)
+      .hover((s) => s.bg(tint(t.muted, "33")))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); this.handle.focus(); this.setFold(kids.fold, !kids.closed); this.selected = row.id; cx.notify(); })
+      .child(Icon(kids.closed ? "chevron-right" : "chevron-down", 12).text_color(color))
+      .when(kids.closed, (el) => el.child(Mono(String(n), color, f, TEXT.meta)));
+  }
+
+  // A sub-issue's row: the line from its parent where its icon would be, and the
+  // icon in front of its ticket, so every other column stays where it is.
+  nestedCell(id, row, f, p, rails, stem) {
+    const color = lineColor(p);
+    const icon = () => (stem ? Stem(this.cellEl("icon", row, f, p), color, ROW_H) : this.cellEl("icon", row, f, p));
+    if (!rails.length) return id === "icon" ? icon() : this.cellEl(id, row, f, p);
+    if (id === "icon") return Rail(rails[0], color, ROW_H, 28);
+    if (id !== "ticket") return this.cellEl(id, row, f, p);
+    return h_flex().gap(7).items_center().min_w(0)
+      .children(rails.slice(1).map((r) => Rail(r, color, ROW_H, 18)))
+      .child(icon()).child(this.cellEl("ticket", row, f, p));
+  }
+
+  // The title, and at its end the one thing kitt says of what the row hangs
+  // together with: what blocks it, the pull request it is on, its sub-issues.
+  titleEl(row, p) {
+    const t = p.t, cell = row.cells.title, kin = row.cells.kin;
+    let title = Text(cell.text, row.kind === "worktree" || (row.kind === "ticket" && cell.tone === "dim") ? t.muted : t.foreground, TEXT.row);
+    if (cell.bold && row.kind === "ticket") title = title.font_semibold();
+    if (!kin || !kin.text) return title;
+    return h_flex().gap(8).items_center().min_w(0).child(title.flex_shrink(1))
+      .child(kin.state === "blocked" ? Pill(kin.text, p.color(kin.tone), { h: 20, icon: "lock", fixed: true })
+        : Text(kin.text, t.muted, TEXT.meta).flex_none());
   }
 
   cellEl(id, row, f, p) {
@@ -775,53 +818,67 @@ export default class Kitt extends View {
       case "ticket":
         // No ticket: the lane's name, cut short by kitt.
         if (cell.state === "lane") return div().id(`tk-${row.id}`).min_w(0).tooltip(`lane ${row.cells.name ? row.cells.name.text : ""}`).child(Mono(cell.text, t.foreground, f, TEXT.mono));
-        // No ticket, a pull request: "PR #514", a link to it.
-        if (cell.state === "pr") return this.linkCell(row, cell.text, "github", "no ticket · the pull request opens on GitHub", f, p);
-        return this.linkCell(row, cell.text, "issue", cell.state === "linear" ? "opens on Linear" : "opens on GitHub", f, p);
+        // A pull request the tracker has no ticket for: said quietly, a click gives it one.
+        if (cell.state === "none") return this.linkEl(row, cell, "", Text(cell.text, t.muted, TEXT.small), p);
+        return this.linkCell(row, cell, "", f, p);
       case "state": {
         // The ticket's status in its tracker, coloured by what it means.
-        const c = { progress: p.color("warn"), review: p.color("accent"), done: p.color("good") }[cell.state] || t.muted;
-        return h_flex().gap(6).items_center().min_w(0).child(cell.state === "done" ? Icon("check", 12).text_color(c) : cell.state === "review" ? Icon("review", 12).text_color(c) : Ring(c, 8))
+        const c = this.stateColor(cell.state, p);
+        return h_flex().gap(6).items_center().min_w(0).child(this.stateMark(cell.state, p))
           .child(Text(cell.text, cell.state === "todo" || cell.state === "backlog" || cell.state === "canceled" ? t.muted : c, TEXT.small));
       }
       case "name": {
         const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
         return h_flex().gap(7).items_center().min_w(0).child(cell.bold ? m.font_semibold() : m).child(this.marksEl(row, p));
       }
-      case "number": case "ref": return this.linkCell(row, cell.text, "github", "opens on GitHub", f, p);
+      case "number": case "ref": return this.linkCell(row, cell, "", f, p);
       case "who": return h_flex().gap(5).items_center().min_w(0).child(Icon("person", 12).text_color(t.muted)).child(Text(cell.text, t.muted, TEXT.small));
       case "role": return Text(cell.text, cell.state === "author" ? t.muted : color, TEXT.small);
-      case "title": return Text(cell.text, row.kind === "worktree" ? t.muted : t.foreground, TEXT.row);
+      case "title": return this.titleEl(row, p);
       case "branch": return Mono(cell.text, t.muted, f, TEXT.meta);
       case "apps": return Text(cell.text, color, TEXT.meta);
       case "pr": {
         const tip = { merged: "merged · ", closed: "closed · ", draft: "a draft · " }[cell.state] || "";
-        return this.linkCell(row, cell.text, "github", `${tip}opens on GitHub`, f, p);
+        return this.linkCell(row, cell, tip, f, p);
       }
       case "proof": {
         const icon = /pass/.test(cell.state) ? "check" : /fail|missing/.test(cell.state) ? "x" : cell.state === "running" || cell.state === "installing" ? "spinner" : "circle";
-        return Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" });
+        return this.linkEl(row, cell, "", Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" }), p);
       }
       default: return Text(cell.text, color, TEXT.meta);
     }
   }
 
-  // A number that is a link (the ticket, the PR): plain text like the rest of
-  // the row, the hover says it is a link; a click runs the row's action.
-  linkCell(row, text, actionId, tip, f, p) {
+  stateColor(state, p) {
+    return { progress: p.color("warn"), review: p.color("accent"), done: p.color("good") }[state] || p.t.muted;
+  }
+
+  stateMark(state, p) {
+    if (state === "canceled") return Icon("x", 11).text_color(p.t.muted);
+    const c = this.stateColor(state, p);
+    return state === "done" ? Icon("check", 12).text_color(c) : state === "review" ? Icon("review", 12).text_color(c) : Ring(c, 8);
+  }
+
+  // A number that is a link (the ticket, the PR): plain text like the rest of the row.
+  linkCell(row, cell, before, f, p) {
+    return this.linkEl(row, cell, before, Mono(cell.text, p.t.foreground, f, TEXT.mono), p);
+  }
+
+  // A cell that opens something: kitt names the row's action a click runs
+  // (cell.action), and so where it opens; the hover says it.
+  linkEl(row, cell, before, m, p) {
     const t = p.t;
-    const act = row.actions.find((a) => a.id === actionId);
-    const m = Mono(text, t.foreground, f, TEXT.mono);
+    const act = M.cellAction(row, cell);
     if (!act) return m;
-    return div().id(`${actionId}-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
+    return div().id(`${act.id}-${cell.text}-${row.id}`).min_w(0).cursor_pointer().rounded(4).px(3).ml(-3)
       .hover((st) => st.bg(t.hover))
-      .tooltip(tip || act.label)
+      .tooltip(`${before}${act.detail || act.label}`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); this.runAction(cx, row, act); cx.notify(); })
       .child(m);
   }
 
-  // STATUS, as guss draws it: the agent's state, then what the row waits for
+  // STATUS: the agent's state, then what the row waits for
   // (coloured when it is on you), then the git counts.
   statusEl(row, f, p) {
     const t = p.t, s = M.statusOf(row);
@@ -1020,7 +1077,7 @@ export default class Kitt extends View {
       this.stage = "ask"; this.chosen = a;
       this.newInput("", a.ask, () => {
         const text = (this.typed || "").trim();
-        if (!text) { this.error = "type what the agent is to do"; return; }
+        if (!text) { this.error = a.id === "set-ticket" ? "type a ticket" : "type what the agent is to do"; return; }
         this.send({ kind: "action", row: pr.row, title: this.menu.title, action: a, prompt: text, confirmed: !a.confirm });
       });
       return;
@@ -1040,7 +1097,7 @@ export default class Kitt extends View {
     const pr = props() || {};
     const menu = this.menu;
     const title = h_flex().flex_none().min_h(30).gap(10).items_center().min_w(0)
-      .child(Icon(pr.row && pr.row.startsWith("pr:") ? "pr" : "branch", 15).text_color(p.color("accent")))
+      .child(Icon(pr.row && pr.row.startsWith("pr:") ? "pr" : pr.row && pr.row.startsWith("ticket:") ? "ticket" : "branch", 15).text_color(p.color("accent")))
       .child(Mono(menu.title, t.foreground, f, TEXT.head).font_semibold());
     if (this.stage === "ask") {
       return this.dialogShell(p, (e, cx) => { if (M.keyName(e) === "esc") { this.backToList(); cx.stop_propagation(); cx.notify(); } })
@@ -1071,15 +1128,101 @@ export default class Kitt extends View {
           .child(Button("m-keep", "Keep", p, () => this.backToList(), { key: "n" }))
           .child(Button("m-yes", a.label, p, () => yes(), { key: "y", primary: true, color: bad, icon: "trash" })));
     }
-    return this.dialogShell(p, (e, cx) => this.menuKeyDown(e, cx, menu, (a) => this.pickItem(a)))
+    const plan = pr.plan || {}, graph = plan.place && menu.graph ? this.graphEl(menu.graph, plan.graphH, f, p) : null;
+    const side = graph && plan.place === "side";
+    const shell = this.dialogShell(p, (e, cx) => this.menuKeyDown(e, cx, menu, (a) => this.pickItem(a)));
+    const main = side ? v_flex().flex_1().min_w(0).min_h(0).gap(6) : shell;
+    const body = main
       .child(h_flex().flex_none().gap(12).items_center().min_w(0)
         .child(title.flex_1())
         .child(this.kindTabs(menu, p) || div()))
       .when(Boolean(menu.lines[0]), (el) => el.child(Text(menu.lines[0], t.muted, TEXT.small)))
       .child(div().h(8))
+      .when(Boolean(graph) && !side, (el) => el.child(graph).child(div().flex_none().h(6)))
       .child(this.menuButtons(menu, f, p, (a) => this.pickItem(a)))
       .child(div().flex_1())
       .child(div().h(20).child(this.error ? Text(this.error, p.color("warn"), TEXT.small) : div()));
+    return side ? shell.child(h_flex().flex_1().min_h(0).gap(18).items_start().child(body.h_full()).child(div().flex_none().w(400).child(graph))) : body;
+  }
+
+  // ---- what the row hangs together with, above (or beside) its buttons ------------------
+
+  // The parent with its sub-issues, what blocks the ticket and what it blocks,
+  // and the order the pull requests merge in: each only when there is one.
+  graphEl(g, h, f, p) {
+    const t = p.t, parts = [];
+    if (g.tree.length) {
+      const lines = M.rails(g.tree), color = lineColor(p);
+      parts.push(v_flex().flex_none().min_w(0).children(g.tree.map((n, i) => this.graphNode(g, n, f, p, {
+        lead: lines[i].map((r) => Rail(r, color, M.NODE_H, 20, 4)), pr: true,
+      }))).when(g.more > 0, (el) => el.child(h_flex().h(M.NODE_H).pl(22).items_center().child(Text(`+${g.more} more`, t.muted, TEXT.meta)))));
+    }
+    if (g.blocked_by.length || g.blocks.length) parts.push(this.flowEl(g, f, p));
+    if (g.stack.length) {
+      parts.push(h_flex().flex_none().h(M.NODE_H).gap(4).items_center().min_w(0).overflow_hidden()
+        .child(Text("merge order", t.muted, TEXT.meta).flex_none().mr(4))
+        .children(g.stack.flatMap((n, i) => [
+          ...(i ? [Icon("chevron-right", 11).text_color(t.muted)] : []),
+          this.nodeLink(g, n, p, `st-${i}`, h_flex().flex_none().h(20).px(6).items_center().rounded(5).when(n.self, (el) => el.bg(tint(p.color("accent"), "33")))
+            .child(Mono(n.id, n.self ? t.foreground : t.muted, f, TEXT.meta))),
+        ])));
+    }
+    if (g.prs.length) {
+      const older = g.prs.length - M.PRS_MAX;
+      parts.push(v_flex().flex_none().min_w(0)
+        .child(h_flex().flex_none().h(18).px(6).items_center().child(Text(older > 0 ? `PULL REQUESTS · ${older} OLDER` : "PULL REQUESTS", t.muted, TEXT.label)))
+        .children(g.prs.slice(-M.PRS_MAX).map((n, i) => {
+          const st = n.state.state, color = st === "merged" ? p.color("magenta") : st === "open" ? p.color("good") : t.muted;
+          return this.nodeLink(g, n, p, `lp-${i}`, h_flex().h(M.NODE_H).px(6).gap(7).items_center().rounded(5).min_w(0)
+            .when(n.self, (e) => e.bg(tint(p.color("accent"), "33")))
+            .child(div().flex_none().w(12).flex().justify_center().child(Icon(st === "merged" ? "merged" : st === "closed" ? "x" : "pr", 11).text_color(color)))
+            .child(Mono(n.id, t.foreground, f, TEXT.meta).flex_none())
+            .child(div().flex_1().min_w(0).child(Text(n.title, t.muted, TEXT.small)))
+            .child(Text(st, color, TEXT.meta).flex_none()));
+        })));
+    }
+    const rows = parts.flatMap((el, i) => (i ? [div().flex_none().h(1).my(10).bg(t.border), el] : [el]));
+    return v_flex().id("graph").flex_none().h(h).min_w(0).px(10).py(10).rounded(8).border_1().border_color(t.border).bg(t.background)
+      .overflow_y_scrollbar().children(rows);
+  }
+
+  // Blockers, the ticket, what it blocks, from left to right. An open blocker is
+  // drawn as one; a finished one stays, quietly.
+  flowEl(g, f, p) {
+    const t = p.t, warn = p.color("warn"), line = lineColor(p);
+    const open = g.blocked_by.some((n) => n.state.state !== "done" && n.state.state !== "canceled");
+    const column = (nodes) => v_flex().flex_1().min_w(0).children(nodes.map((n) => this.graphNode(g, n, f, p, {})));
+    const head = (text, color) => div().flex_1().min_w(0).child(Text(text, color, TEXT.label));
+    const both = g.blocked_by.length && g.blocks.length;
+    return v_flex().flex_none().min_w(0)
+      .child(h_flex().flex_none().h(18).px(6).items_center()
+        .when(g.blocked_by.length > 0, (el) => el.child(head(open ? "BLOCKED BY" : "WAS BLOCKED BY", open ? warn : t.muted)))
+        .when(g.blocks.length > 0, (el) => el.when(!both, (e) => e.child(div().w(100).flex_none())).child(head("BLOCKS", t.muted).when(Boolean(both), (e) => e.pl(108)))))
+      .child(h_flex().flex_none().items_center().min_w(0)
+        .when(g.blocked_by.length > 0, (el) => el.child(column(g.blocked_by)).child(Fan(g.blocked_by.length, open ? warn : line, M.NODE_H, false)))
+        .child(h_flex().flex_none().h(22).px(7).items_center().rounded(5).bg(tint(p.color("accent"), "33")).child(Mono(g.self.id, t.foreground, f, TEXT.meta)))
+        .when(g.blocks.length > 0, (el) => el.child(Fan(g.blocks.length, line, M.NODE_H, true)).child(column(g.blocks))));
+  }
+
+  // A ticket of the graph: its status, id and title, its pull requests; a click opens it.
+  graphNode(g, n, f, p, opts) {
+    const t = p.t, over = n.state.state === "done" || n.state.state === "canceled";
+    const none = n.state.state === "none";
+    const el = h_flex().h(M.NODE_H).px(6).gap(7).items_center().rounded(5).min_w(0).flex_1()
+      .when(n.self, (e) => e.bg(tint(p.color("accent"), "33")))
+      .when(!none, (e) => e.child(div().id(`gs-${n.id}`).flex_none().w(12).flex().justify_center().tooltip(n.state.text || "").child(this.stateMark(n.state.state, p))))
+      .child(Mono(n.id, over || none ? t.muted : t.foreground, f, TEXT.meta).flex_none())
+      .child(div().flex_1().min_w(0).child(Text(n.title, n.self ? t.foreground : t.muted, TEXT.small)))
+      .when(Boolean(opts.pr && n.pr), (e) => e.child(Mono(n.pr, t.muted, f, TEXT.meta).flex_none()));
+    const row = this.nodeLink(g, n, p, `gn-${n.id}`, el);
+    return opts.lead && opts.lead.length ? h_flex().flex_none().min_w(0).pl(8).children(opts.lead).child(row) : h_flex().flex_none().min_w(0).child(row);
+  }
+
+  nodeLink(g, n, p, id, el) {
+    const a = g.actions.find((x) => x.id === n.action);
+    if (!a) return el;
+    return el.id(id).cursor_pointer().hover((s) => s.bg(p.t.hover)).tooltip(n.title ? `${a.detail}: ${n.title}` : a.detail)
+      .on_click(() => this.pickItem(a));
   }
 
   // ---- a menu as buttons: the openings one a row, the rest a grid -----------------------
@@ -1172,19 +1315,53 @@ export default class Kitt extends View {
 
   loadBacklog(cx) {
     this.loading = "reading the backlog…"; this.issues = null; this.error = "";
+    this.listState = ""; this.pattern = ""; this.looked = ""; this.found = null; this.missing = "";
     cx.spawn(async (cx) => {
       const r = await this.kitt(M.actArgs({ action: "backlog", repo: this.repo }), 60000);
       const res = M.parseActResult(r.stdout, r.stderr, r.code);
       this.loading = "";
       if (!res.ok || !res.data) this.error = res.message || "the backlog did not load";
       else {
-        this.issues = (res.data.issues || []).map((is) => ({
-          key: "", label: is.label || is.arg, detail: is.title, title: is.title, arg: is.arg, ticket: is.ticket === true,
-          lane: is.lane || "", labels: is.labels || [], updated: is.updated || "", enabled: true,
-        }));
+        this.listState = res.data.state || ""; this.pattern = res.data.pattern || "";
+        this.issues = (res.data.issues || []).map((is) => M.issueItem(is, this.listState));
         this.cursor = 0; this.filter = null;
       }
       cx.notify();
+    });
+  }
+
+  /** The ticket the filter names that the list lacks (it has one state's issues only). */
+  missingTicket() {
+    return M.missingTicket(this.filter, this.pattern, this.issues || []);
+  }
+
+  /** The list, with the issue looked up first while the filter names it. */
+  backlogItems() {
+    const all = this.issues || [];
+    return this.found && this.missingTicket() === this.looked ? [this.found, ...all] : all;
+  }
+
+  /** Looks the filter's ticket up once the typing rests: SLM-1 is on the way to SLM-129. */
+  lookSoon(cx) {
+    const id = this.missingTicket(), repo = this.repo;
+    if (!id || id === this.looked) return;
+    cx.timer.after(300, (cx) => {
+      if (this.repo !== repo || this.missingTicket() !== id || this.looked === id) return;
+      this.looked = id; this.found = null; this.missing = "";
+      cx.notify();
+      cx.spawn(async (cx) => {
+        const r = await this.kitt(M.actArgs({ action: "backlog", input: id, repo }), 60000);
+        const res = M.parseActResult(r.stdout, r.stderr, r.code);
+        if (this.repo !== repo || this.looked !== id) return;
+        const is = res.ok && res.data && (res.data.issues || [])[0];
+        if (!is) this.missing = res.message || "not found";
+        else {
+          this.found = M.issueItem(is, this.listState);
+          // A cursor moved down meanwhile stays on its issue.
+          if (this.cursor > 0 && this.missingTicket() === id) this.cursor++;
+        }
+        cx.notify();
+      });
     });
   }
 
@@ -1285,20 +1462,25 @@ export default class Kitt extends View {
     }
     const tabs = this.repoTabs(p);
     if (this.stage === "backlog") {
-      const all = this.issues || [], items = this.shownItems(all);
+      const all = this.backlogItems(), items = this.shownItems(all);
+      const ticket = this.issues ? this.missingTicket() : "";
+      const looking = ticket && !(ticket === this.looked && (this.found || this.missing));
       return this.dialogShell(p, (e, cx) => {
         if (this.loading) { if (M.keyName(e) === "esc") closeOverlay((props() || {}).overlay); return; }
         this.listKeyDown(e, cx, all, (is) => this.pickIssue(cx, is), { filterable: true, onTab: tabs ? () => {
           const i = this.repos.indexOf(this.repo); this.repo = this.repos[(i + 1) % this.repos.length]; this.loadBacklog(cx);
         } : null });
+        if (this.issues) this.lookSoon(cx);
       })
-        .child(head("backlog", "open issues; enter starts a lane, or shows the one there is"))
+        .child(head("backlog", `${this.issues ? M.backlogWords(this.listState) + "; " : ""}enter starts a lane, or shows the one there is`))
         .when(Boolean(tabs), (el) => el.child(tabs))
         .when(Boolean(this.issues), (el) => el.child(this.filterLine(all, items, p, true)))
         .child(div().h(2))
         .when(Boolean(status), (el) => el.child(status))
         .child(this.listArea("issue-list", items.map((is, i) => this.issueRow(is, i, f, p, cx => this.pickIssue(cx, is)))))
-        .when(Boolean(this.issues) && !all.length, (el) => el.child(Text("no open issues", t.muted, TEXT.small)))
+        .when(Boolean(looking), (el) => el.child(h_flex().flex_none().gap(8).items_center().child(Spinner(t.muted, 12)).child(Text(`looking up ${ticket}…`, t.muted, TEXT.small))))
+        .when(Boolean(ticket && ticket === this.looked && this.missing), (el) => el.child(Text(`${ticket}: ${this.missing}`, p.color("bad"), TEXT.small)))
+        .when(Boolean(this.issues) && !all.length && !ticket, (el) => el.child(Text(`no ${M.backlogWords(this.listState)}`, t.muted, TEXT.small)))
         .child(this.dialogFoot(f, p, [["enter", "starts a lane"], ["type", "filters"], ...(tabs ? [["tab", "repo"]] : []), ["esc", "closes"]]));
     }
     const pr = props() || {};
@@ -1327,6 +1509,7 @@ export default class Kitt extends View {
       .on_click((_e, cx) => onRun(cx))
       .child(div().w(76).flex_none().child(Mono(is.label, p.color("accent"), f, TEXT.mono)))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.row).text_color(t.foreground).when(on, (el) => el.font_medium()).child(is.title))
+      .when(Boolean(is.state), (el) => el.child(Pill(is.state, p.color("accent"), { fixed: true, h: 20, size: TEXT.label })))
       .children(is.labels.slice(0, 2).map((l) => Pill(l, t.muted, { fixed: true, h: 20, size: TEXT.label })))
       .when(Boolean(is.lane), (el) => el.child(Pill("lane", p.color("good"), { fixed: true, h: 20, icon: "branch" })))
       .child(div().w(34).flex_none().flex().justify_end().child(Text(M.ago(is.updated, Date.now()), t.muted, TEXT.meta)));

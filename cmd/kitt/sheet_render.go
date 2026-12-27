@@ -232,26 +232,37 @@ func sheetOut(specPath string, spec SheetSpec, grid bool) string {
 	return filepath.Join(filepath.Dir(specPath), name+".png")
 }
 
-// renderSheet draws a spec to out (sheetOut when empty) and writes the page beside it.
-func renderSheet(specPath, out string, cfg RepoConfig, root string, grid bool) (string, int, int, error) {
+// sheetInputOf reads and checks everything a sheet is drawn from.
+func sheetInputOf(specPath string, cfg RepoConfig, root string) (SheetSpec, sheetInput, error) {
 	spec, err := loadSheetSpec(specPath, cfg)
 	if err != nil {
-		return "", 0, 0, err
+		return spec, sheetInput{}, err
 	}
 	shots, err := loadSheetShots(spec, filepath.Dir(specPath))
 	if err != nil {
-		return "", 0, 0, err
+		return spec, sheetInput{}, err
 	}
 	if errs := checkMarksInside(spec, shots); len(errs) > 0 {
-		return "", 0, 0, fail("%s:\n  %s", specPath, strings.Join(errs, "\n  "))
+		return spec, sheetInput{}, fail("%s:\n  %s", specPath, strings.Join(errs, "\n  "))
 	}
 	look, err := sheetLook(cfg, root)
+	return spec, sheetInput{Spec: spec, Shots: shots, Look: look}, err
+}
+
+// renderSheet draws a spec to out (sheetOut when empty). A version's own PNG gets its page beside it.
+func renderSheet(specPath, out string, cfg RepoConfig, root string, grid bool) (string, int, int, error) {
+	spec, in, err := sheetInputOf(specPath, cfg, root)
 	if err != nil {
 		return "", 0, 0, err
 	}
 	if out == "" {
 		out = sheetOut(specPath, spec, grid)
 	}
-	w, h, err := capture(sheetHTML(sheetInput{Spec: spec, Shots: shots, Look: look, Grid: grid}), out)
-	return out, w, h, err
+	in.Grid = grid
+	w, h, err := capture(sheetHTML(in), out)
+	if err != nil || grid || out != sheetOut(specPath, spec, false) {
+		return out, w, h, err
+	}
+	in.Grid = false
+	return out, w, h, writeSheetPage(sheetPagePath(specPath, spec), in)
 }

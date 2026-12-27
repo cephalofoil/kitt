@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -93,13 +92,10 @@ func TestDBStatusNeverPrintsADBValue(t *testing.T) {
 func TestCheckNeverPrintsADBValue(t *testing.T) {
 	toml := "[db]\nkind = \"supabase\"\n[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = 8000\nchecks = [%s]\n"
 	for name, checks := range map[string]string{
-		"pass": `"true {db:SECRET} port-{port}"`,
-		"fail": `"echo {db:SECRET}; exit 1"`,
+		"pass": tomlLine("ignore", "{db:SECRET} port-{port}"),
+		"fail": tomlLine("print", "{db:SECRET}", "exit", "1"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if runtime.GOOS == "windows" {
-				t.Skip("sh lines")
-			}
 			lane := scopedLane(t, strings.Replace(toml, "%s", checks, 1))
 			useFake(t, secretFake())
 			result, report := check(lane, true, "", false)
@@ -107,7 +103,7 @@ func TestCheckNeverPrintsADBValue(t *testing.T) {
 			noSentinel(t, "check result", strings.Join(result.Failed, "\n"))
 			live := captureBoth(t, func() { check(lane, true, "", true) })
 			noSentinel(t, "live check", live)
-			if name == "pass" && !strings.Contains(report, "true {db:SECRET} port-8000") {
+			if name == "pass" && !strings.Contains(report, "{db:SECRET} port-8000") {
 				t.Fatalf("shown as written, {port} filled:\n%s", report)
 			}
 			if name == "fail" && len(result.Failed) != 1 {
@@ -118,10 +114,7 @@ func TestCheckNeverPrintsADBValue(t *testing.T) {
 }
 
 func TestDoctorNeverPrintsADBValue(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
-	lane := guardRepo(t, "[db]\nkind = \"supabase\"\ncheck = [\"echo {db:SECRET}; exit 1\"]\n[[doctor.check]]\nname = \"tool\"\nrun = \"echo {db:SECRET} >&2; exit 1\"\n[[doctor.check]]\nname = \"okay\"\nrun = \"true {db:SECRET}\"\n", "PLAIN=1\n")
+	lane := guardRepo(t, "[db]\nkind = \"supabase\"\ncheck = ["+tomlLine("print", "{db:SECRET}", "exit", "1")+"]\n[[doctor.check]]\nname = \"tool\"\nrun = "+tomlLine("warn", "{db:SECRET}", "exit", "1")+"\n[[doctor.check]]\nname = \"okay\"\nrun = "+tomlLine("ignore", "{db:SECRET}")+"\n", "PLAIN=1\n")
 	useFake(t, secretFake())
 	old := doctorEnvNow
 	t.Cleanup(func() { doctorEnvNow = old })
@@ -146,10 +139,7 @@ func TestDoctorNeverPrintsADBValue(t *testing.T) {
 }
 
 func TestSetupNeverPrintsADBValue(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
-	for name, line := range map[string]string{"pass": "echo {db:SECRET} > setup.txt && echo {db:SECRET}", "fail": "echo {db:SECRET}; exit 1"} {
+	for name, line := range map[string]string{"pass": line("write", "setup.txt", "{db:SECRET}", "print", "{db:SECRET}"), "fail": line("print", "{db:SECRET}", "exit", "1")} {
 		t.Run(name, func(t *testing.T) {
 			lane := scopedLane(t, "name = \"x\"\n")
 			useFake(t, secretFake())
@@ -169,12 +159,9 @@ func TestSetupNeverPrintsADBValue(t *testing.T) {
 }
 
 func TestStopNeverPrintsADBValue(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
 	lane := scopedLane(t, "name = \"x\"\n")
 	useFake(t, secretFake())
-	cfg := RepoConfig{DB: &DBCfg{Kind: dbSupabase}, Apps: []App{{Name: "api", Dir: ".", Stop: "echo {db:SECRET}; exit 1"}}}
+	cfg := RepoConfig{DB: &DBCfg{Kind: dbSupabase}, Apps: []App{{Name: "api", Dir: ".", Stop: line("print", "{db:SECRET}", "exit", "1")}}}
 	lines := stopApps(lane, cfg, cfg.Apps, false)
 	noSentinel(t, "stop", strings.Join(lines, "\n"))
 	if len(lines) != 1 || !strings.Contains(lines[0], "stop failed") {

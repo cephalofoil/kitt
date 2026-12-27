@@ -4,6 +4,7 @@ package main
 
 import (
 	"os/exec"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -75,4 +76,47 @@ func holdLock(path string) (func(), error) {
 		return nil, err
 	}
 	return func() { _ = syscall.CloseHandle(h) }, nil
+}
+
+var (
+	user32              = syscall.NewLazyDLL("user32.dll")
+	findWindowEx        = user32.NewProc("FindWindowExW")
+	getWindowText       = user32.NewProc("GetWindowTextW")
+	getWindowProcess    = user32.NewProc("GetWindowThreadProcessId")
+	isWindowVisibleProc = user32.NewProc("IsWindowVisible")
+)
+
+// appWindows says whether a program (its file name) runs, and the titles of its
+// visible windows.
+func appWindows(exe string) (running bool, titles []string) {
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return false, nil
+	}
+	defer syscall.CloseHandle(snap)
+	pids := map[uint32]bool{}
+	var entry syscall.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	for err = syscall.Process32First(snap, &entry); err == nil; err = syscall.Process32Next(snap, &entry) {
+		if strings.EqualFold(syscall.UTF16ToString(entry.ExeFile[:]), exe) {
+			pids[entry.ProcessID] = true
+		}
+	}
+	if len(pids) == 0 {
+		return false, nil
+	}
+	for window := uintptr(0); ; {
+		window, _, _ = findWindowEx.Call(0, window, 0, 0)
+		if window == 0 {
+			return true, titles
+		}
+		var pid uint32
+		_, _, _ = getWindowProcess.Call(window, uintptr(unsafe.Pointer(&pid)))
+		if visible, _, _ := isWindowVisibleProc.Call(window); visible == 0 || !pids[pid] {
+			continue
+		}
+		var title [256]uint16
+		_, _, _ = getWindowText.Call(window, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
+		titles = append(titles, syscall.UTF16ToString(title[:]))
+	}
 }

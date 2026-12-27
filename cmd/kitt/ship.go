@@ -244,7 +244,10 @@ func shipText(lane Lane, cfg RepoConfig, st LaneState, report, forced string) (s
 	}
 	template := cfg.Ship.Body
 	if template == "" {
-		template = "## Checks\n\n{checks}\n\n## Proof\n\n{proof}\n"
+		template = "## Checks\n\n{checks}\n"
+		if st.Proof != nil {
+			template += "\n## Proof\n\n{proof}\n"
+		}
 		if ticket != "" {
 			template = "Closes {ticket}\n\n" + template
 		}

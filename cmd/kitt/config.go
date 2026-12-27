@@ -68,8 +68,11 @@ type RepoConfig struct {
 	TestErr, ShipErr error `toml:"-"`
 	// JourneyErr is what is wrong with [[journey]].
 	JourneyErr error `toml:"-"`
-	// SheetErr is what is wrong with [proof.sheet].
+	// ProofErr is what is wrong with [proof] mode, SheetErr with [proof.sheet].
+	ProofErr error `toml:"-"`
 	SheetErr error `toml:"-"`
+	// RulesErr is why the file [agent] rules names cannot be read.
+	RulesErr error `toml:"-"`
 	// shotsDir is what {shots} stands for while a journey runs.
 	shotsDir string
 	// dbVals are the database's own values, filled by withDB for {db:KEY}.
@@ -79,6 +82,8 @@ type RepoConfig struct {
 type AgentCfg struct {
 	Kind   string `toml:"kind"`
 	Prompt string `toml:"prompt"`
+	// Rules is a file in the repo that says how work is done here: it adds to the prompt, never replaces it.
+	Rules string `toml:"rules"`
 }
 
 type EmuCfg struct {
@@ -122,6 +127,10 @@ func (d DeviceCfg) port() int {
 }
 
 type ProofCfg struct {
+	// Mode is what the repo wants of pictures on a lane's test card: "off" none,
+	// "suggest" (the default) the agent names one and the person decides,
+	// "required" one for every change that can be seen.
+	Mode   string `toml:"mode"`
 	Guide  string `toml:"guide"`
 	WaitMs int    `toml:"wait_ms"`
 	// Prune: kitt rm and kitt rm --merged also remove the proofs of finished issues.
@@ -228,7 +237,9 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
 			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
+			cfg.ProofErr = checkProofMode(cfg.Proof.Mode)
 			cfg.SheetErr = checkSheet(cfg.Proof.Sheet, meta)
+			_, cfg.RulesErr = readRules(mainRoot, cfg.Agent.Rules)
 			break
 		}
 	}

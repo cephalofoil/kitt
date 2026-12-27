@@ -51,6 +51,21 @@ test("keys: a row's key runs its action, the board's keys the board's", () => {
   assert.equal(M.boardKey("Q", row, v), null);
 });
 
+test("a cell that is a link runs the action kitt named on it, where the repo's tracker is", () => {
+  const v = M.parseView(golden).view;
+  const github = M.findRow(v, "lane:shop/412-checkout"), linear = M.findRow(v, "lane:app/eng-14-logout");
+  assert.equal(M.cellAction(github, github.cells.pr).label, "PR on GitHub");
+  assert.equal(M.cellAction(github, github.cells.ticket).label, "issue on GitHub");
+  assert.equal(M.cellAction(linear, linear.cells.pr).label, "PR in Linear");
+  assert.equal(M.cellAction(linear, linear.cells.ticket).label, "ticket in Linear");
+  assert.equal(M.cellAction(linear, linear.cells.proof).label, "proof sheet");
+  assert.equal(M.cellAction(linear, linear.cells.title), null, "plain text is no link");
+  assert.equal(M.cellAction(linear, { text: "x", action: "gone" }), null);
+  assert.equal(M.boardKey("l", linear, v).action.id, "issue");
+  assert.equal(M.boardKey("L", linear, v).action.id, "linear-pr");
+  assert.equal(M.boardKey("L", github, v).action.id, "github");
+});
+
 test("keyName: chords are not keys; shift-tab and shifted letters are", () => {
   assert.equal(M.keyName({ key: "j", modifiers: {} }), "j");
   assert.equal(M.keyName({ key: "j", modifiers: { control: true } }), null);
@@ -104,8 +119,37 @@ test("fold keys: → opens the selected repo's pull requests, ← closes where i
   const v = M.parseView(golden).view;
   assert.deepEqual(M.foldTarget(v, "repo:shop", {}, "right"), { id: "prs:shop", open: true });
   assert.deepEqual(M.foldTarget(v, "prs:shop", { "prs:shop": false }, "left"), { id: "prs:shop", open: false });
-  assert.deepEqual(M.foldTarget(v, "repo:app", {}, "right"), null, "no folded PRs of app, no folded repo");
-  assert.deepEqual(M.foldTarget(v, "repo:app", { "repo:shop": true }, "right"), { id: "repo:shop", open: true });
+  assert.deepEqual(M.foldTarget(v, "repo:docs", {}, "right"), null, "no folded PRs of docs, no folded repo");
+  assert.deepEqual(M.foldTarget(v, "repo:docs", { "repo:shop": true }, "right"), { id: "repo:shop", open: true });
+});
+
+test("the rows under a ticket fold: hidden, counted, and back", () => {
+  const v = M.parseView(golden).view;
+  const sec = v.sections.find((s) => s.id === "repo:app");
+  const [parent, first, second] = sec.rows.slice(2, 5);
+  first.attention = true;
+  const id = M.kidsId(sec, parent);
+  assert.equal(id, "kids:repo:app/ENG-20");
+  const entry = (fold) => M.boardEntries(v, fold).items.find((i) => i.type === "row" && i.row.id === parent.id);
+  assert.deepEqual([entry({}).stem, entry({}).kids.closed, entry({}).kids.ids], [true, false, [first.id, second.id]]);
+  const shut = M.boardEntries(v, { [id]: true });
+  assert.ok(!shut.ids.includes(first.id) && !shut.ids.includes(second.id) && shut.ids.includes(sec.rows[5].id), "only what is under it goes");
+  assert.deepEqual([entry({ [id]: true }).stem, entry({ [id]: true }).kids.waiting], [false, 1]);
+  assert.deepEqual(M.hiddenBy(v, first.id, { [id]: true }), [id]);
+  assert.deepEqual(M.hiddenBy(v, first.id, {}), []);
+
+  const go = (fold, dir, row) => M.foldTarget(v, "repo:app", fold, dir, row);
+  assert.deepEqual(go({}, "left", parent.id), { id, open: false, select: parent.id });
+  assert.deepEqual(go({}, "left", second.id), { id, open: false, select: parent.id }, "from under it: onto it");
+  assert.deepEqual(go({ [id]: true }, "right", parent.id), { id, open: true, select: parent.id });
+  assert.deepEqual(go({ [id]: true }, "left", parent.id), { id: "repo:app", open: false }, "once more: the repo");
+
+  // A row two levels down: ← closes the one just above it.
+  second.depth = 2;
+  assert.deepEqual(go({}, "left", second.id), { id: M.kidsId(sec, first), open: false, select: first.id });
+  const both = { [id]: true, [M.kidsId(sec, first)]: true };
+  assert.equal(M.hiddenBy(v, second.id, both).length, 2);
+  assert.ok(!M.boardEntries(v, both).ids.includes(first.id));
 });
 
 test("status and PR cells: agent, what it waits for, git; the PR's number and word", () => {
@@ -312,4 +356,49 @@ test("the kitt button clears the traffic lights only where they reach the tab ro
   assert.equal(M.lightsPadding(tree({ id: "sidebar", hidden: true }), { ...mac, fullscreen: true }, 1), 0, "full screen: no lights");
   assert.equal(M.lightsPadding(tree({ id: "sidebar", hidden: true }), { platform: "linux" }, 1), 0, "no Mac, no lights");
   assert.equal(M.lightsPadding({ id: "root" }, mac, 1), 0, "a layout without lights");
+});
+
+test("the backlog looks up a whole ticket key its list lacks", () => {
+  const listed = [M.issueItem({ arg: "SLM-128", label: "SLM-128", title: "x", ticket: true, state: "Todo" }, "Todo")];
+  const pattern = "^SLM-[0-9]+$";
+  assert.equal(M.missingTicket(" slm-129 ", pattern, listed), "SLM-129");
+  assert.equal(M.missingTicket("SLM-12", pattern, listed), "SLM-12");
+  for (const f of ["SLM-128", "SLM-", "129", "", null]) assert.equal(M.missingTicket(f, pattern, listed), "");
+  assert.equal(M.missingTicket("412", "", listed), "");
+  assert.equal(listed[0].state, "");
+  assert.equal(M.issueItem({ arg: "SLM-129", ticket: true, state: "Backlog" }, "Todo").state, "Backlog");
+  assert.equal(M.backlogWords("Todo"), "issues in Todo");
+  assert.equal(M.backlogWords(""), "open issues");
+});
+
+test("rails tie nested rows to their parent", () => {
+  const of = (...d) => M.rails(d.map((depth) => ({ depth }))).map((r) => r.join("+"));
+  assert.deepEqual(of(0, 1, 1, 0), ["", "tee", "end", ""]);
+  assert.deepEqual(of(0, 1, 2, 1), ["", "tee", "line+end", "end"]);
+  assert.deepEqual(of(0, 1, 2, 0, 1), ["", "end", "none+end", "", "end"]);
+});
+
+test("the golden view nests a family, and its menu has a graph", () => {
+  const v = M.parseView(golden).view;
+  const rows = M.boardEntries(v, {}).items.filter((i) => i.type === "row" && i.sec.id === "repo:app");
+  assert.deepEqual(rows.map((i) => i.rails), [[], [], [], ["tee"], ["end"], [], []]);
+  assert.deepEqual(rows.map((i) => i.stem), [false, false, true, false, false, false, false], "the line starts under the parent's icon");
+  const prs = rows.at(-1).row.menu.graph;
+  assert.deepEqual(prs.prs.map((n) => [n.id, n.state.state]), [["#21", "merged"], ["#22", "merged"]], "a ticket's merged pull requests alone are worth drawing");
+  assert.equal(M.graphHeight(prs), 18 + 2 * M.NODE_H + 22);
+  assert.equal(M.mix("#ffffff", "#000000", 0.5), "#808080");
+  assert.equal(M.mix("red", "#000000", 0.5), "red");
+  const g = M.findRow(v, "pr:app#31").menu.graph;
+  assert.equal(g.tree.length, 4);
+  for (const n of [...g.tree, ...g.stack, ...g.blocked_by]) assert.ok(g.actions.some((a) => a.id === n.action), n.id);
+  assert.equal(M.findRow(v, "pr:shop#80").menu.graph, null);
+});
+
+test("a menu's graph goes above, beside, or away when the window is small", () => {
+  assert.equal(M.menuPlan(250, 200, { w: 1500, h: 900 }).place, "above");
+  assert.equal(M.menuPlan(690, 200, { w: 1500, h: 900 }).place, "side");
+  const tight = M.menuPlan(400, 300, { w: 800, h: 660 });
+  assert.ok(tight.place === "above" && tight.graphH < 300 && tight.height <= 600);
+  assert.equal(M.menuPlan(560, 200, { w: 800, h: 660 }).place, "");
+  assert.equal(M.menuPlan(300, 0, { w: 1500, h: 900 }).place, "");
 });

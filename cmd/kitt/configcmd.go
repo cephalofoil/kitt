@@ -65,7 +65,8 @@ var configSchema = []Field{
 	{Key: "setup", Type: "string[]", Section: "general", Label: "Setup", Help: "run once in a new lane, after the apps' own", Example: "bun install"},
 	{Key: "checks", Type: "string[]", Section: "general", Label: "Checks", Help: "the repo's own checks, after the apps' (kitt check)", Example: "bun run lint"},
 	{Key: "agent.kind", Type: "enum", Choices: []string{"claude", "opencode"}, Section: "agent", Label: "Agent", Help: "what a lane's agent starts as", Default: "claude"},
-	{Key: "agent.prompt", Type: "text", Section: "agent", Label: "Prompt", Help: "what an agent put on an issue is told; {issue}, {title} and {url} are filled", Default: "kitt's: through to a proof and a PR"},
+	{Key: "agent.prompt", Type: "text", Section: "agent", Label: "Prompt", Help: "what an agent put on an issue is told; {issue}, {title} and {url} are filled", Default: "kitt's: through to a pull request and a test card"},
+	{Key: "agent.rules", Type: "string", Section: "agent", Label: "Rules", Help: "a file in the repo that says how work is done here; every lane's agent reads it on top of the prompt", Example: "docs/lane-rules.md"},
 	{Key: "emulator.platform", Type: "enum", Choices: []string{"", "android", "ios"}, Section: "device", Label: "Platform", Help: "which device kitt drives", Default: "the one running (Android first)"},
 	{Key: "emulator.serial", Type: "string", Section: "device", Label: "Android serial", Help: "the emulator's adb serial, when several run", Example: "emulator-5554"},
 	{Key: "emulator.simulator", Type: "string", Section: "device", Label: "iOS simulator", Help: "the simulator's name or UDID", Example: "iPhone 16"},
@@ -79,6 +80,7 @@ var configSchema = []Field{
 	{Key: "tracker.ready", Type: "string", Section: "tracker", Label: "Ready state", Help: "the state the backlog lists", Example: "Todo"},
 	{Key: "tracker.status", Type: "bool", Section: "tracker", Label: "Ticket status", Help: "a board column with each lane's ticket status: Linear's state, or GitHub's open, in progress, in review, done", Default: "true"},
 	{Key: "tracker.started", Type: "string", Section: "tracker", Label: "Started state", Help: "the state a new lane moves its issue to", Example: "In Progress"},
+	{Key: "proof.mode", Type: "enum", Choices: proofModes, Section: "proof", Label: "Pictures", Help: "pictures on a lane's test card: off none, suggest the agent names one and you decide, required for every visible change", Default: "suggest"},
 	{Key: "proof.guide", Type: "text", Section: "proof", Label: "Proof guide", Help: "test accounts, how to reach a screen: a file or the text", Example: "docs/proof.md"},
 	{Key: "proof.wait_ms", Type: "int", Section: "proof", Label: "Wait", Help: "how long proof begin waits for the app, in ms", Default: "8000"},
 	{Key: "proof.prune", Type: "bool", Section: "proof", Label: "Prune proofs", Help: "kitt rm also removes the proofs of done or canceled issues", Default: "false"},
@@ -284,11 +286,11 @@ func repoSettings(repo RepoRef) *RepoSettings {
 	cfg := loadRepoConfig(repo.Path, "")
 	eff := map[string]any{
 		"name": cfg.Name, "base": cfg.Base, "lanes": cfg.Lanes, "branch_prefix": cfg.BranchPrefix, "link": orEmpty(cfg.Link),
-		"setup": orEmpty(cfg.Setup), "checks": orEmpty(cfg.Checks), "agent.kind": cfg.Agent.Kind, "agent.prompt": cfg.Agent.Prompt,
+		"setup": orEmpty(cfg.Setup), "checks": orEmpty(cfg.Checks), "agent.kind": cfg.Agent.Kind, "agent.prompt": cfg.Agent.Prompt, "agent.rules": cfg.Agent.Rules,
 		"emulator.platform": cfg.Emulator.Platform, "emulator.serial": cfg.Emulator.Serial, "emulator.simulator": cfg.Emulator.Simulator,
 		"emulator.reverse": orEmptyInts(cfg.Emulator.Reverse), "device.port": cfg.Device.port(), "stack.mode": cfg.Stack.Mode,
 		"stack.lease_ttl": cfg.Stack.LeaseTTL, "stack.keep": orEmpty(cfg.Stack.Keep), "tracker.kind": cfg.Tracker.Kind, "tracker.team": cfg.Tracker.Team,
-		"tracker.ready": cfg.Tracker.Ready, "tracker.started": cfg.Tracker.Started, "tracker.status": cfg.Tracker.Status, "proof.guide": cfg.Proof.Guide, "proof.wait_ms": cfg.Proof.WaitMs, "proof.prune": cfg.Proof.Prune,
+		"tracker.ready": cfg.Tracker.Ready, "tracker.started": cfg.Tracker.Started, "tracker.status": cfg.Tracker.Status, "proof.mode": cfg.Proof.mode(), "proof.guide": cfg.Proof.Guide, "proof.wait_ms": cfg.Proof.WaitMs, "proof.prune": cfg.Proof.Prune,
 		"proof.sheet.theme": orText(cfg.Proof.Sheet.Theme, "dark"), "proof.sheet.subject": orText(cfg.Proof.Sheet.Subject, "Subject"),
 		"proof.sheet.footer": cfg.Proof.Sheet.Footer, "proof.sheet.logo": cfg.Proof.Sheet.Logo == nil || *cfg.Proof.Sheet.Logo, "proof.sheet.tokens": cfg.Proof.Sheet.Tokens,
 		"ship.title": cfg.Ship.Title, "ship.body": cfg.Ship.Body, "test.unit": orEmpty(cfg.Test.Unit), "test.db": orEmpty(cfg.Test.DB), "test.e2e": orEmpty(cfg.Test.E2E),
@@ -345,6 +347,8 @@ func configIssues(cfg RepoConfig) []ConfigIssue {
 	add("test.unit", cfg.TestErr)
 	add("ship.title", cfg.ShipErr)
 	add("journey", cfg.JourneyErr)
+	add("agent.rules", cfg.RulesErr)
+	add("proof.mode", cfg.ProofErr)
 	add("proof.sheet", cfg.SheetErr)
 	if len(cfg.Apps) == 0 {
 		issues = append(issues, ConfigIssue{Key: "app", Severity: "warning", Message: "kitt found no app to run", Fix: "add an [[app]] to kitt.toml (kitt init writes one)"})

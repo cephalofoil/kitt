@@ -4,7 +4,7 @@ kitt is the agentic SDLC engine (lanes: a worktree per ticket, with its ports, a
 
 ## Phase 1: kitt as a proper herdr app mod (done on `feat/herdr-app-mod`)
 
-Built after two models that already work in the app: Solvo Guss (a daemon writes the view, the mod draws it and calls back with ids, a Settings dialog over the engine's config) and skillshare's mod (its own button beside the tab bar, added to a duplicate of the shipped layout, with nothing of the app's copied).
+A daemon writes the view, the mod draws it and calls back with ids, and a Settings dialog sits over the engine's config. The button follows skillshare's mod (its own button beside the tab bar, added to a duplicate of the shipped layout, with nothing of the app's copied).
 
 **kitt (Go), the engine decides everything:**
 - `kitt view` / `kitt serve`: the whole board as one view model (`viewmodel.go`, pure, golden-tested) in `<kitt home>/ui/view.json`, written atomically and only on change, with a keep-alive (`serve.go`).
@@ -15,7 +15,7 @@ Built after two models that already work in the app: Solvo Guss (a daemon writes
 
 **The mod (`herdr-app/mods/kitt`), thin:**
 - `model.js`, `settings.js`: pure logic (parse, keys, selection, columns, act arguments, the settings draft), tested with `node --test herdr-app/tests` against kitt's golden view.
-- `ui.js`: the look (Guss's: proportional UI font, tiles, rounded rows, pills, key caps, ring spinners, theme colours only).
+- `ui.js`: the look (proportional UI font, tiles, rounded rows, pills, key caps, ring spinners, theme colours only).
 - `main.js`: the views by `props().view`: the button (counts what needs you, swaps the board in and out), the board, the launcher behind `mod.open` (`ctrl-shift-j`, the palette), the dialogs (a row's menu with agent kinds, prompt and confirmation; new lane, typed or from the backlog; the phone), Settings (kitt itself, the repo's sections, Test).
 - It finds kitt through `kitt.json` (written by the installer), watches `view.json`, starts `kitt serve` when it is not running, toasts when more lanes need you (one copy does), goes back to the terminals when a tab or space is picked.
 

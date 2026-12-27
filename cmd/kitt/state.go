@@ -17,6 +17,8 @@ type State struct {
 	DBDump map[string]string `json:"db_dump,omitempty"`
 	// Device is the phone on the Wi-Fi: the lane it is sent, and whether it is there.
 	Device *DeviceState `json:"device,omitempty"`
+	// Main is, per repo, the chat that leads its lanes.
+	Main map[string]MainChat `json:"main,omitempty"`
 }
 
 // DeviceState is the phone as kitt's relay sees it. The relay listens on Port
@@ -89,6 +91,8 @@ type LaneState struct {
 	PhonePane string       `json:"phone_pane,omitempty"`
 	Checks    *CheckResult `json:"checks,omitempty"`
 	Proof     *ProofState  `json:"proof,omitempty"`
+	// Card is the lane's test card on its ticket (kitt card).
+	Card *CardState `json:"card,omitempty"`
 	// Dev is how each app's dev server was last started, by app name.
 	Dev map[string]DevStart `json:"dev,omitempty"`
 	// Hosted is set while the lane's apps were started with --hosted against a hosted database.
@@ -142,19 +146,33 @@ type ProofState struct {
 func statePath() string { return filepath.Join(configDir(), "state.json") }
 
 func loadState() State {
+	s, _ := readState()
+	return s
+}
+
+// readState is the state, empty when there is no file yet. A file that is
+// there and cannot be read is an error: it does not mean there are no lanes.
+func readState() (State, error) {
 	var s State
-	_ = readJSON(statePath(), &s)
+	err := readJSON(statePath(), &s)
+	if os.IsNotExist(err) {
+		err = nil
+	}
 	if s.Lanes == nil {
 		s.Lanes = map[string]*LaneState{}
 	}
-	return s
+	return s, err
 }
 
 // updateState reads, changes and writes the state under a lock, so two kitt
 // processes (a dashboard and an agent's `kitt proof`) never lose each other's write.
 func updateState(change func(*State)) error {
 	return locked("state", func() error {
-		s := loadState()
+		s, err := readState()
+		if err != nil {
+			// Written back, an empty state would forget every lane.
+			return fail("%s cannot be read, so nothing was changed: %v", statePath(), err)
+		}
 		change(&s)
 		return writeJSON(statePath(), s)
 	})

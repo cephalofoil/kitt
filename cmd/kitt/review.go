@@ -87,6 +87,7 @@ func openPR(args []string, review bool) error {
 	}
 
 	cfg = loadRepoConfig(repo.Path, lane.Path)
+	noteRules(lane)
 	if made {
 		if apps := lane.State.Apps; len(apps) > 0 {
 			fmt.Printf("  apps    %s\n", strings.Join(apps, ", "))

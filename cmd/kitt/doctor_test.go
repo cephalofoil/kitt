@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -234,9 +233,6 @@ func TestDoctorOnlyReads(t *testing.T) {
 }
 
 func TestDoctorLaneCommandExitCodeAndJSON(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
 	lane := guardRepo(t, "", "PLAIN=1\n")
 	old := doctorEnvNow
 	t.Cleanup(func() { doctorEnvNow = old })

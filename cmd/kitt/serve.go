@@ -114,20 +114,25 @@ func gather(withPRs bool) viewIn {
 			cfg = loadRepoConfig(lane.Main, lane.Path)
 			configs[lane.Main+"\x00"+lane.Path] = cfg
 		}
-		item := laneIn{View: lane, Usual: laneUsualKind(lane, cfg)}
+		item := laneIn{View: lane, Usual: laneUsualKind(lane, cfg), Team: cfg.Tracker.linearTeam()}
 		if lane.Managed {
+			item.Sheet = laneSheet(lane.Lane, item.Team)
 			hasLane[lane.Repo+"\x00"+lane.Branch] = true
 			item.Blocked = blockingLease(lane.Repo, lane.key())
 			item.Openings, item.Chosen = laneOpenings(lane, cfg, item.Blocked)
 		}
 		in.Lanes = append(in.Lanes, item)
 	}
+	links := map[string]linkRepo{}
 	phoneApp := false
 	in.Trackers = map[string]string{}
 	in.NoStatus = map[string]bool{}
+	in.Bases = map[string]string{}
 	bySlug := map[string]string{}
 	for _, repo := range global.Repos {
 		cfg := loadRepoConfig(repo.Path, "")
+		links[repo.Name] = linkRepo{cfg.Tracker.linearTeam(), repo.Path}
+		in.Bases[repo.Name] = cfg.Base
 		in.Trackers[repo.Name] = cmp.Or(cfg.Tracker.Kind, "github")
 		if !cfg.Tracker.showStatus() {
 			in.NoStatus[repo.Name] = true
@@ -149,7 +154,6 @@ func gather(withPRs bool) viewIn {
 		for _, repo := range global.Repos {
 			shown[repo.Name] = !in.NoStatus[repo.Name]
 		}
-		fillTicketStates(in.Lanes, global.Repos, shown, in.Trackers)
 		// Your pull requests across GitHub: those no lane holds.
 		me, mine, _ := myPRs(time.Minute)
 		in.Me = me
@@ -160,6 +164,20 @@ func gather(withPRs bool) viewIn {
 			}
 			in.Mine = append(in.Mine, m)
 		}
+		of := make([]*LaneView, len(in.Lanes))
+		for i := range in.Lanes {
+			of[i] = &in.Lanes[i].View
+		}
+		fillLinked(links, of, in.PRs, in.Mine)
+		in.Yours = readYours(global.Repos, links)
+		fillKin(links, in.Lanes, in.PRs, in.Mine, in.Yours)
+		addSubs(&in)
+		for i := range in.Yours {
+			t := &in.Yours[i]
+			t.Openings, t.Chosen = newOpeningsFor(t.Ticket.ID, t.Repo, blockingLease(t.Repo, ""), true)
+			t.Usual = repoUsualKind(t.Repo)
+		}
+		fillTicketStates(in.Lanes, global.Repos, shown, in.Trackers)
 	}
 	if phoneApp {
 		in.Phone = phoneHeader(loadState().Device)
@@ -382,10 +400,9 @@ func serve() error {
 
 	publish := func(fresh bool) {
 		if fresh {
-			// A refresh asked for reads GitHub again, not its cache.
-			prMu.Lock()
-			prByDir = map[string]prCache{}
-			prMu.Unlock()
+			// A refresh asked for reads GitHub and the tracker again, not their caches.
+			forgetPRs()
+			forgetLinked()
 		}
 		v := buildView(gather(true))
 		if wrote, err := writer.write(v, time.Now()); err != nil {

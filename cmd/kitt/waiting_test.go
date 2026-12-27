@@ -90,13 +90,15 @@ func TestSharedAppsMarkNoLane(t *testing.T) {
 	}
 }
 
-// The review lane's PR is a PR, not a ticket: up front as "PR #514", a link.
+// The review lane's PR is a PR, not a ticket: it is in its own column, a link,
+// and up front the lane says that there is no ticket.
 func TestReviewLaneShowsItsPRAsAPR(t *testing.T) {
 	row := LaneView{Lane: Lane{Repo: "shop", Name: "review", Managed: true}}
 	row.State = &LaneState{ReviewLane: true, Review: 514, Title: "#514 Faster Metro"}
+	row.Linked = &linkedTicket{}
 	r := laneRow(laneIn{View: row}, nil, "github")
-	if c := r.Cells["ticket"]; c.Text != "PR #514" || c.State != "pr" {
-		t.Errorf("no ticket: the PR up front: %+v", c)
+	if c := r.Cells["ticket"]; c.Text != "no ticket" || c.State != "none" {
+		t.Errorf("no ticket is said up front: %+v", c)
 	}
 	if c := r.Cells["pr"]; c.Text != "#514" {
 		t.Errorf("the PR column too: %+v", c)

@@ -3,13 +3,16 @@
 <img width="2172" height="724" alt="Kitt-Logo mit kobaltblauen Ts" src="https://github.com/user-attachments/assets/0bbde4f9-62bc-4e15-ac01-c3796f27b836" />
 
 
-Parallel work on a repo as **lanes**: one worktree per ticket, each with its own ports, its own agent in [herdr](https://herdr.dev), and a proof that the change works in the app.
+Parallel work on a repo as **lanes**: one worktree per ticket, each with its own ports, its own agent in [herdr](https://herdr.dev), and at the end a test card that tells you what to try before you merge.
 
-Three parts:
+Two parts:
 
 - `kitt`, a Go CLI: lanes, dev servers, the emulator, checks, proofs, and a dashboard.
-- `lanes`, a Claude Code skill: tells an agent how to work in a lane.
-- `pr-watch`, a Claude Code mod: PR checks, uncommitted work and rebase state above the prompt.
+- `kitt`, a Claude Code plugin from the `wikon` marketplace, everything kitt brings to the agent in one install:
+  - the `lane` skill tells an agent how to work in a lane;
+  - `/kitt:main` makes a chat the main one: it starts the lanes and leads them with you ([The main chat](#the-main-chat));
+  - `/kitt:proof-sheet` draws a full proof sheet when you ask for one and hands it to you as a page (its `prover` agent takes the shots on Sonnet);
+  - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
 
 ## Install
 
@@ -17,9 +20,10 @@ Three parts:
 go build -o ~/.local/bin/kitt ./cmd/kitt     # any directory on PATH; on Windows see below
 
 /plugin marketplace add cephalofoil/kitt
-/plugin install pr-watch@kitt
-/plugin install lanes@kitt
+/plugin install kitt@wikon
 ```
+
+Coming from the separate `pr-watch@kitt` and `lanes@kitt`: remove both and the old marketplace first (`/plugin marketplace remove kitt`), then add it again as above. The skill is now `kitt:lane`, the agent `kitt:prover`, and pr-watch's tools are `mcp__kitt__*`.
 
 `kitt doctor` says what is missing (git, gh, herdr or herdr-app and hc, adb or the iOS simulator, symlinks), which herdr kitt uses and which device.
 
@@ -55,11 +59,21 @@ kitt new 338                  # lane for issue 338: worktree, branch, env links,
 kitt new 412 --apps web       # a lane about the website: starts the web app, leaves the emulator alone
 kitt new settings-proto --prompt "/wayfinder settings across several screens"
 kitt new tryout --blank --up  # no ticket: a lane, a blank agent to talk to, its dev servers running
+kitt issue 338                # read an issue from the repo's tracker, GitHub or Linear; in a lane, kitt issue reads its own
 ```
 
 The agent opens as soon as the worktree is there; the install runs after it, and a prompt waits for the install.
 
-An agent put on an issue is told where it ends: the change built and checked, seen working in the app and recorded as a proof, then a pull request that closes the issue and says what the proof shows. It does not merge. `[agent] prompt` in `kitt.toml` replaces that text; `{issue}`, `{title}` and `{url}` are filled in.
+An agent put on an issue is told where it ends: the change built and checked, a pull request that closes the issue, and a [test card](#the-test-card) on the ticket. It starts without asking first, names what it decided on the card, and does not merge. `[agent] prompt` in `kitt.toml` replaces that text; `{issue}`, `{title}` and `{url}` are filled in.
+
+**Rules of the repo.** How work is done in a repo ("the checks run in CI, not here") goes into one file, which `kitt.toml` names:
+
+```toml
+[agent]
+rules = "docs/lane-rules.md"
+```
+
+It adds to what kitt tells the agent and does not replace it; where the two differ, the repo's rules win. What is to be done stays in the ticket. Every lane's agent is pointed to it, whether the lane is for an issue, a Linear ticket or a pull request, and reads it with `kitt rules`. An agent started without a prompt hears of it from the kitt plugin, in Claude Code and in opencode. The file is always the main checkout's: change it there once and the lanes already at work read the new text, and a pull request cannot bring rules of its own. When the file is missing, kitt says so when it makes a lane for a pull request or starts an agent, and in the settings.
 
 The agent is Claude Code unless `[agent] kind` in `kitt.toml` says otherwise. `--with claude|opencode` on `kitt new`, `focus` and `agent` picks one for a lane, and the lane keeps it. In the dashboards' open dialog, tab switches between them. See [opencode](#opencode).
 
@@ -75,7 +89,8 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `i` | install what the lane runs, when a lane shows `no install` (installs run one lane at a time) |
 | `u` / `d` | start / stop the lane's dev servers |
 | `c` | run the repo's checks for the apps the lane touched |
-| `p` | open the lane's proof |
+| `l` / `L` | open the lane's issue or ticket / its pull request, where the repo's [tracker](#trackers) is |
+| `p` | open the lane's proof: the newest proof sheet of its ticket, else the last run's page |
 | `n` | new lane: an issue number or a name, then a dialog for how it opens: a blank Claude, a blank Claude with the dev servers, or Claude prompted (with the issue, or what you type) with the dev servers |
 | `b` | the backlog: the repo's open issues, the one under the cursor to read beside them (`space` reads on, `/` filters by words, a label or a number, `tab` goes to the next repo). `enter` on one makes its lane, after the same dialog: a blank Claude, or Claude put on the issue through to a pull request. An issue that has a lane already is gone into |
 | `a` | adopt a worktree kitt did not create (Claude's, herdr's, a hand-made one) |
@@ -83,9 +98,9 @@ In the dashboard, one row per lane: the apps it has changed files of, the agent'
 | `t` | show the worktrees that are not lanes |
 | `w` | open the repo in herdr again as it was: its own workspace, and under it the lanes that were open. herdr closes a repo's lanes with the repo's workspace (closing its last tab is enough); kitt remembers which were open. The same from the shell: `kitt restore [repo]`, `--all` opens every lane. The herdr app keeps the lanes when the repo's space closes; the dashboard then opens the repo's space again by itself, and they sit under it again |
 
-Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one opens it in a lane of its own (its branch, about the apps it touches), `v` does that with its servers up; `o` shows it on GitHub. The same from the shell: `kitt pr 380`.
+Under the lanes, the open pull requests that have no lane yet (a bot's are left out). `enter` on one opens it in a lane of its own (its branch, about the apps it touches), `v` does that with its servers up; `o` opens it on GitHub, or in Linear when the repo's tracker is Linear. The same from the shell: `kitt pr 380`.
 
-Every key is also a command: `kitt focus`, `kitt agent`, `kitt backlog`, `kitt emu`, `kitt phone`, `kitt up`, `kitt check`, `kitt proof open`, `kitt adopt`, `kitt rm`. See `kitt help`.
+Every key is also a command: `kitt focus`, `kitt agent`, `kitt backlog`, `kitt issue`, `kitt emu`, `kitt phone`, `kitt up`, `kitt check`, `kitt open`, `kitt proof open`, `kitt adopt`, `kitt rm`. See `kitt help`.
 
 ### The header
 
@@ -103,6 +118,21 @@ The dashboard opens with the kitt wordmark and, beside it, three facts: how many
 | `text` | no logo |
 
 The tube is drawn with Unicode sextants (U+1FB00 and up). A font without them shows boxes there; the wordmark uses only block elements and draws everywhere.
+
+## The main chat
+
+One chat can lead the lanes with you. Open Claude Code in the repo's main checkout and type `/kitt:main`, with the tickets to start if you like.
+
+| Who | does what |
+|---|---|
+| the main chat | starts lanes for the tickets and pull requests you name, bundles the lanes' questions, passes your feedback to the right lane, sets a ticket to done after the merge when its pull request does all of it. It writes no product code |
+| a lane's chat | builds one ticket and brings its pull request to the merge. You can write to it directly at any time |
+| kitt | knows where everything stands (`kitt overview`) and which chat is which (`kitt chats`) |
+| you | test and merge |
+
+The order is the ticket, and how work is done is `kitt rules`: there are no order files. The chats write to each other with Claude Code's own messages, and kitt gives them the names. A lane writes only when it is ready, has a question or is blocked. A message from a chat never counts as your approval. Without a main chat a lane works on as usual and asks you in its own chat.
+
+A new chat can take over at any time: `/kitt:main` there, and it starts from `kitt overview`. A lane run by opencode has no messages to other chats: it asks you in its own.
 
 ## Trackers
 
@@ -122,7 +152,34 @@ An unknown key, an unknown kind or a Linear tracker without `team` is an error t
 
 **`kitt new ENG-123`** looks the issue up, makes the lane on its Linear branch name (`--branch` wins), names the lane by the ticket, starts the agent on a brief built from the issue's title, URL and description, and moves the issue to `started`. A move Linear refuses is a warning; the lane stays. With `--no-agent` it still uses the branch name and moves the state. `[agent] prompt` is the brief's template: `{ticket}` (also `{issue}`), `{title}`, `{url}` and `{description}` are filled. The brief is kept on the lane, so `kitt agent` can hand it over again.
 
-**`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` shows the same issues and starts a lane on one.
+**`kitt backlog`** lists the team's issues in `ready`: ticket, title, labels, URL, and the lane each has. `--json` keeps its keys, with the ticket in `ticket` (and `number` 0). The dashboard's `b` and the herdr app's backlog show the same issues and start a lane on one. An issue in another state is not in the list: type its whole key (`ENG-123`) as the filter, and it is looked up and shown with its state.
+
+**`kitt issue ENG-123`** prints one issue from the repo's tracker, GitHub or Linear: title, state, labels, URL, description and the comments, newest last. A test card or proof kitt posted is marked as one. A lane's name stands for its issue, and no name for the lane you are in; `--json` gives the same as data. The plugin's `prover` agent checks its handover against the issue with it.
+
+**Where links open.** Every link to a ticket or a pull request follows the tracker, in `kitt dash`, the herdr app, pr-watch and the shell:
+
+| | GitHub repo | Linear repo |
+|---|---|---|
+| `kitt open --ticket [lane]` | the issue on GitHub | the ticket in Linear |
+| `kitt open --pr 380` | the pull request on GitHub | its review page in Linear; `--github` opens it on GitHub |
+
+Linear's links open in its desktop app when the machine has it, else in the browser. Opening a pull request needs no API key; a ticket does only when kitt has not kept its address. A lane made from a pull request has no ticket of its own: in a Linear repo kitt reads it from the branch name (`tom/eng-12-login` is ENG-12), to show, read and open it. Nothing is posted to a ticket found that way.
+
+**A pull request's ticket.** The ticket comes first and the pull request last, everywhere: in both dashboards (with the ticket's status), on pull requests without a lane, and in pr-watch. Which ticket it is follows the repo's tracker. In a Linear repo kitt asks Linear which ticket the pull request is linked to: by the branch, by `Fixes ENG-12` in the pull request, or by hand; that needs the API key. In a GitHub repo it is the issue the pull request closes. A ticket the text only mentions does not count, and of several the one the pull request closes is shown. A lane made from a ticket keeps that one; a pull request the tracker has no ticket for says `no ticket`. An answer is kept for two minutes. `kitt status --json` and `kitt issue` in the lane know the same ticket, but kitt posts proofs only to a lane's own.
+
+**The same as text.** `kitt overview` prints where everything stands, a line for each lane, pull request and open ticket, sorted by whose turn it is: yours, the lane's, CI's, someone else's. What does not fit together comes first (merged, but the ticket is still open). It is the dashboard's own data and changes nothing, so an agent that is new to the repo can start from it alone.
+
+```bash
+kitt overview            # the repo you are in; outside one, every repo
+kitt overview --all      # every repo, and your pull requests elsewhere
+kitt overview --fresh    # read GitHub and the tracker again first
+```
+
+**What is yours.** On the board in the herdr app (`kitt view`) a repo's own list holds everything that is yours: its lanes, the pull requests you opened or are assigned, and the open Linear tickets assigned to you, also without a lane (`enter` starts one). Such a ticket says where it is: `not started`, `no pull request yet`, or `merged · done?` when its pull requests are all merged and only the ticket is still open (Linear closes a ticket by itself for a pull request that closes it, not for one that only contributes). Someone else's pull request is there when it is for a ticket of yours or a sub-issue of one. The sub-issues of your tickets stand under them, the done and canceled ones too. The arrow beside the ticket (or `←` and `→`) folds them away; folded it says how many there are, in red when one of them waits for you. A ticket you only wrote stays in the backlog. Other people's pull requests, and those a release tool opens with your token, are folded under it. The terminal dashboard lists lanes and open pull requests, without the tickets.
+
+**What belongs together.** In a Linear repo the board nests sub-issues under their parent; a parent without a row of its own gets a line when two or more of its sub-issues are there. An open ticket that blocks a row's ticket is said beside the title (`blocked by ENG-9`). A pull request built on another one comes after it and says `ready after #607` instead of `ready to merge`, in every repo. `enter` on a row draws the rest above its actions: the parent with all its sub-issues, what blocks the ticket and what it blocks, and the merge order; a click opens a ticket or a pull request. GitHub's sub-issues are not read yet.
+
+**`kitt ticket ENG-42`** gives the lane you are in its ticket afterwards (in the herdr app: click `no ticket`). It is then the lane's own, as if the lane was made from it, and in a Linear repo the lane's pull request is linked to it. Merging the pull request leaves the ticket open unless you pass `--closes`. `kitt ticket ENG-42 --pr 565` links a pull request without a lane, and `kitt ticket` alone says which ticket the lane has. On GitHub the link is written in the pull request (`Closes #12`); kitt says so and leaves the text to you.
 
 `kitt-linear` (below) is Linear's own button: it hands the issue to `kitt new` with Linear's branch name and prompt, and needs no token. The tracker is kitt asking Linear itself, from the terminal or the dashboard, and moving the issue as well.
 
@@ -193,13 +250,35 @@ Closes {ticket}
 """
 ```
 
-`{ticket}` is the Linear ticket (`ENG-123`) or the GitHub issue (`#412`), `{title}` and `{url}` the issue's, `{branch}` the lane's branch, `{checks}` the check lines just run with their results, `{proof}` the last proof's verdict, shots, note and age, or `no proof`. The default body is `Closes {ticket}`, the checks and the proof.
+`{ticket}` is the Linear ticket (`ENG-123`) or the GitHub issue (`#412`), `{title}` and `{url}` the issue's, `{branch}` the lane's branch, `{checks}` the check lines just run with their results, `{proof}` the last proof's verdict, shots, note and age, or `no proof`. The default body is `Closes {ticket}`, the checks and, when the lane has one, the proof.
 
 `kitt ship [lane]` runs `kitt check`, then pushes the branch once (`git push -u origin <branch>`) and opens `gh pr create --draft` into the lane's base: the branch given to `kitt new --base`, the lane a fork was made from, else the repo's base, so a stacked lane targets its parent. It refuses, pushing and opening nothing, when a check fails, tracked files have uncommitted changes (they would not be in the pull request) or the lane's proof is failed, still running or stale (the code changed since it); a lane with no proof needs none. `--force` ships anyway and the body ends with `shipped with --force: <what was ignored>`. `--dry-run` prints what it would do.
 
 When the branch has a pull request already, `kitt ship` opens no second one: it pushes once more only when the branch is ahead of origin's copy (a diverged branch is not pushed) and says what it found.
 
 **A draft stays a draft.** `kitt ship` never marks a pull request ready. `kitt ship --ready [lane]` does, for an existing pull request, and is the only path to `gh pr ready` in kitt. It is a person's step: agents and skills are expected never to pass it.
+
+## The test card
+
+A lane ends with a **test card**: one comment on the ticket that says what is new, how to try it, what was checked and what was not. It is for the person who decides on the merge. The lane's agent writes it; you can too.
+
+```
+kitt card init               # starts the card outside the repo and prints what belongs on it
+kitt card post               # puts it on the ticket; again: the same comment, edited
+kitt card post --dry-run     # prints it instead
+kitt card                    # where the lane's card is, and whether the code changed since
+kitt card pair before.png after.png --crop 0,400,1080,900   # two shots side by side, cut to what changed
+```
+
+It goes on the lane's ticket, Linear or GitHub, else on the ticket the tracker links to the pull request, else on the pull request itself. A ticket only the branch name suggests gets nothing. The last line names the branch, the pull request and the commit; by it kitt finds its own comment again when the lane was made anew. The text is at most 2500 characters, a line left from the template is refused, and so are uncommitted changes to tracked files.
+
+**Pictures** are Markdown images with a path relative to the card, at most three. Linear hosts them; GitHub takes none from kitt, so the card says they stay on your machine. One more than 2.6 times as high as wide is refused: nobody can read it in a ticket. A lane that ran on a hosted database posts none. How much a repo wants is `[proof] mode` in `kitt.toml`:
+
+| `mode` | |
+|---|---|
+| `"suggest"` (default) | the card comes without pictures; for a change worth looking at the agent names the one it would add, and you decide |
+| `"required"` | a card needs at least one, or `--not-visible "why"` |
+| `"off"` | a card with pictures is refused |
 
 ## Prove
 
@@ -229,7 +308,9 @@ APP_USER = "athlete-{slot}@example.com"                            # values may 
 
 ## Proof sheets
 
-A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. The agent that proved the change writes the sheet's spec (`proof.json`) after reading its shots; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
+For looking at a change in detail, when you ask for it: `/kitt:proof-sheet` in the lane's Claude Code session, with what it should show if you like. You get the sheet as a private HTML artifact, or as a file where the session cannot publish one. It is not part of a lane's normal end.
+
+A proof's shots say little on their own. A **proof sheet** is one picture per issue that shows the change: the shots laid out in panels, what changed drawn onto them and numbered, a verdict per acceptance criterion, and the versions the proof went through. With the kitt plugin, its `prover` agent (on Sonnet) takes the shots and writes the sheet's spec (`proof.json`) after reading them; kitt draws it with headless Chrome (Chrome, Chromium or Edge; `KITT_CHROME` names another) and keeps one comment per issue up to date with it.
 
 ```
 kitt prove plan-week --no-post        # the run: shots into the lane's proof
@@ -237,11 +318,12 @@ kitt proof sheet init                 # the issue's sheet folder: shots copied i
 kitt proof sheet marks before.png after.png   # boxes around what differs, as marks to paste
 kitt proof sheet --grid               # the sheet with a pixel grid over every shot, to place marks by
 kitt proof sheet                      # draw it: <issue>-v<n>.png next to proof.json
+kitt proof sheet html                 # the sheet as one HTML file with its shots in it (drawing it writes this too)
 kitt proof sheet post                 # upload it and post, or edit, the issue's one proof comment
 kitt proof sheet prune --dry-run      # what would go: the proofs of done or canceled issues
 ```
 
-A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sheets/<issue>/`, with `proof.json`, a `shots/` folder and one PNG per version. Without an argument the commands work on the current lane's issue; they also take the spec, its folder or the issue (`ENG-123`, `#412`).
+A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sheets/<issue>/`, with `proof.json`, a `shots/` folder and per version one PNG (for the tracker) and one HTML page. The page holds its shots and fonts, fits its window, shows a shot at full size on a click, and is what `kitt proof open` and the dashboards open. Without an argument the commands work on the current lane's issue; they also take the spec, its folder or the issue (`ENG-123`, `#412`).
 
 **Panels.** `compare` puts the same screen before and after side by side with a numbered "What changed" list: every change to an existing screen, and a bug's symptom and fix. `feature` shows something new with numbered notes; `sequence` the steps of a flow with a chevron between them.
 
@@ -264,7 +346,7 @@ A sheet lives outside the lane, so it outlives it: `<kitt home>/proofs/<repo>/sh
 
 **Versions.** `kitt proof sheet init` after a new proof on a new commit moves the spec to the next version: v1 goes into `history` if there is none, a line for the new version is added (its note is the agent's to write), `after` and `verdict` become the new proof's, and the shots are copied in as `v<n>-*` next to the old ones. Each version renders to its own PNG; the sheet shows "Version n" and the last three versions. `post` edits the same comment, so the issue shows the latest sheet only. A comment deleted by hand is posted again.
 
-**Posting.** Linear hosts the PNG and the comment shows it inline: the verdict, summary, journey, subject and commit, the sheet, one line per criterion. GitHub cannot host it, so the comment says where the sheet is. kitt's own older proof comments on the issue are removed (only kitt's account's, only those that open with `**Proof`). A sheet made from a hosted-database proof (`init --hosted`) is never posted.
+**Posting.** Linear hosts the PNG and the comment shows it inline: the verdict, summary, journey, subject and commit, the sheet, one line per criterion. GitHub cannot host it, so the comment says where the sheet is. kitt's own older proof comments on the issue are removed (only kitt's account's, only those that open with `**Proof`; the test card stays). A sheet made from a hosted-database proof (`init --hosted`) is never posted.
 
 **Pruning.** `kitt proof sheet prune` removes a lane's proof folder and a sheet folder once the issue is done or canceled (the comment keeps the record). It keeps folders without an issue in their name, of open or unknown issues, of lanes that still exist, and sheets never posted. A person runs it; agents never do. With `prune = true` under `[proof]` in `kitt.toml`, `kitt rm` and `kitt rm --merged` prune the repo's proofs after removing lanes; it is off unless a repo turns it on.
 
@@ -335,6 +417,7 @@ reverse = [54321]            # ports besides the apps' own the device must reach
 # simulator = "iPhone 17"    # an iOS simulator by name or UDID; serial = an adb device
 
 [proof]
+mode = "suggest"             # pictures on the test card: "off", "suggest" (default) or "required"
 guide = "docs/proof.md"      # or the text itself: test accounts, how to reach a screen
 # prune = true               # kitt rm also removes the proofs of done or canceled issues (default false)
 # [proof.sheet]              # how proof sheets look: see Proof sheets
@@ -507,7 +590,7 @@ Before the first destructive reset in a repo, kitt dumps the data (no schema) to
 kitt proof begin             # takes the emulator (and the stack, in single mode), loads the lane's app, prints the repo's guide
 kitt proof shot "one section, no header"
 kitt proof end --pass        # or --fail --note "..."
-kitt proof open              # the page: verdict, note, shots in order
+kitt proof open              # the ticket's newest proof sheet, else the run's page: verdict, note, shots in order (--run: always the page)
 ```
 
 Proofs are kept under kitt's own folder (`%APPDATA%\kitt\proofs`), outside the repo. A proof goes stale when the lane gets a new commit.
@@ -563,7 +646,14 @@ The board draws what `kitt serve` writes to `view.json` and runs what it offers 
 
 ## pr-watch
 
-Shown above the prompt, only when there is something to act on.
+One line above the prompt, shown when there is something to act on, and always in a lane with a ticket:
+
+```
+◆ ENG-12  ● PR #380 checks running 2/5   ● 3 uncommitted c: Commit   ↓ 2 behind main b: Rebase & push h: Hide      Open
+◆ ENG-12  ✓ PR #380 merged   m: Switch to main      Open
+```
+
+It wraps where the window is narrow. Titles, every single check and the files a rebase would stop at are in the full view: **Open** at the right, or `/pr-watch`.
 
 A key runs its fixed steps itself, without a turn, and leaves Claude a note of what it did. While it runs, the band says what it is doing; during `kitt check`, the line the check last wrote. The one thing it needs a model for, a commit message or a PR's title and body, it asks of a fork of the session, which answers with text alone.
 
@@ -573,7 +663,9 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 | Shown | Key | What happens |
 |---|---|---|
-| the open PR: status, issue, one chip per check, the failing step and log lines | `1` `2` `3` `x` | retry failed jobs · hand the log to Claude · open in browser · hide |
+| the ticket and the PR, their numbers hyperlinks, and one status: the ticket's until there is a PR, then its checks, then merged; always there in a lane with a ticket or a proof | the terminal's own click on a link (often ctrl+click) | opens the ticket or the PR where the repo's tracker is, GitHub or Linear |
+| the lane's proof, when it has one | `v` | opens the newest sheet, else the last run's page |
+| failed checks, under the line: the step and its log lines | `1` `2` `x` | retry failed jobs · hand the log to Claude · hide them |
 | uncommitted work | `c` | commits everything with the message the repo asks for, written by the fork; no push |
 | commits not pushed, no PR yet | `p` | runs `kitt check`, rebases if behind and clean, pushes, opens the PR the fork wrote; in a repo without a kitt.toml no checks are run, and the PR says so |
 | commits not pushed, PR open | `p` | pushes (done by the mod; Claude is told); a refused push goes to Claude, who reads what the remote holds |
@@ -582,19 +674,19 @@ Two keys go to Claude from the start, because that is what they are for: handing
 
 **Merging is yours.** No key and no tool merges. When Claude runs `gh pr merge` anyway, the call is held and you are asked; anything but "Merge" refuses it.
 
-**Auto-rebase** is an option of the plugin, off by default (`/plugin`, pr-watch, configure). On, a branch with an open PR that falls behind is rebased and pushed without a key press, as long as the tree is clean and the rebase has no conflicts.
+**Auto-rebase** is an option of the plugin, off by default (`/plugin`, kitt, configure). On, a branch with an open PR that falls behind is rebased and pushed without a key press, as long as the tree is clean and the rebase has no conflicts.
 
 The tools, as Claude sees them:
 
-- `mcp__pr-watch__commit` `{ subject, body?, paths? }`: stages and commits. Refuses on the default branch. Never pushes.
-- `mcp__pr-watch__push` `{ force_with_lease? }`: pushes. A refused push answers with the commits the remote holds; forcing then overwrites exactly those.
-- `mcp__pr-watch__rebase_and_push`: rebases onto the default branch and pushes with lease. A conflicting rebase is undone and answered with the files.
+- `mcp__kitt__commit` `{ subject, body?, paths? }`: stages and commits. Refuses on the default branch. Never pushes.
+- `mcp__kitt__push` `{ force_with_lease? }`: pushes. A refused push answers with the commits the remote holds; forcing then overwrites exactly those.
+- `mcp__kitt__rebase_and_push`: rebases onto the default branch and pushes with lease. A conflicting rebase is undone and answered with the files.
 
-The branch name sits at the end of the hint line. `/pr-watch` opens the full view of the PR. Keys work once the band has focus (click it, or ctrl+x tab).
+The branch name sits at the end of the hint line. `/pr-watch` opens the full view of the PR, with the lane's ticket and proof. Keys work once the band has focus (click it, or ctrl+x tab).
 
 ### In opencode
 
-`pr-watch/opencode` brings the band, its keys (`ctrl+x` then `i` commit, `p` push, `o` rebase, `w` the PR) and the tools (`pr_watch_commit`, `pr_watch_push`, `pr_watch_rebase_and_push`) to opencode. It comes with kitt and is not published as a package; see [opencode](#opencode) for how it gets there. Its merge guard is weaker than the mod's: merging is held by opencode's own permission prompt, and that prompt offers "always".
+`plugin/pr-watch/opencode` brings the band, its keys (`ctrl+x` then `i` commit, `p` push, `o` rebase, `w` the PR) and the tools (`pr_watch_commit`, `pr_watch_push`, `pr_watch_rebase_and_push`) to opencode. It comes with kitt and is not published as a package; see [opencode](#opencode) for how it gets there. Its merge guard is weaker than the mod's: merging is held by opencode's own permission prompt, and that prompt offers "always".
 
 ## opencode
 
@@ -609,22 +701,28 @@ Nothing goes into the worktree or into opencode's own config, and nothing is dow
 
 For opencode sessions outside lanes, `kitt opencode install` puts both plugins into `~/.config/opencode/kitt/` and adds them to the `plugin` lists of `opencode.json` and `tui.json`. Everything else in those files stays, and the first install keeps a `.kitt-backup` of each. `kitt opencode uninstall` takes them out again, and `kitt opencode` says what is where.
 
-pr-watch is one folder for both hosts:
+The Claude Code plugin is one folder, `plugin/`, and the marketplace installs all of it. pr-watch's code sits in it for both hosts:
 
 ```
-pr-watch/
-  core/        the git and gh steps and the reading of checks, with nothing of a host in them
-  types/       the types both share, and the mod's state
-  hooks/       the Claude Code mod (the marketplace installs all of pr-watch/)
-  opencode/    the same band, keys and tools as an opencode plugin
-  embed.go     what the kitt binary carries for opencode: opencode/, core/ and types/
+plugin/
+  .claude-plugin/  the manifest: the plugin kitt, its option autoRebase
+  skills/lane/     the lane skill (kitt:lane)
+  skills/main/     the main chat (/kitt:main)
+  agents/          the prover agent (kitt:prover)
+  hooks/           the Claude Code mod: pr-watch's band, keys and tools
+  tests/           the mod's tests, for `claude plugin test plugin`
+  pr-watch/
+    core/          the git and gh steps and the reading of checks, with nothing of a host in them
+    types/         the types both share, and the mod's state
+    opencode/      the same band, keys and tools as an opencode plugin
+    embed.go       what the kitt binary carries for opencode: opencode/, core/ and types/
 ```
 
-Both hosts import `core/` and `types/` by relative path, and both installs keep those paths: Claude Code copies the whole folder, and kitt writes the embedded files at the same places. There is no copy to keep in step.
+Both hosts import `core/` and `types/` by relative path, and both installs keep those paths: Claude Code copies the whole plugin folder, and kitt writes the embedded files at the same places beside each other. There is no copy to keep in step.
 
 ## Development
 
-CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the CLI, and the typecheck and tests of `pr-watch/opencode`. The Claude Code mod's tests run only through `claude plugin test`, not in CI.
+CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the CLI, its tests on Windows as well, and the typecheck and tests of `plugin/pr-watch/opencode`. The Claude Code plugin's tests run only through `claude plugin test plugin`, not in CI. A change to `plugin/` needs a new `version` in its `plugin.json`, or installs never pick it up; CI checks that.
 
 ## License
 

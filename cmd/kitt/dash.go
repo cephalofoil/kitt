@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"os"
@@ -31,6 +32,14 @@ var (
 type prRow struct {
 	Repo string
 	PR   *PR
+	// Linked is its ticket, as on LaneView, and Kin what that hangs together with.
+	Linked *linkedTicket
+	Kin    *ticketKin
+	// Depth and Head are its place among the others (familyOrder): Head is the
+	// parent ticket whose line comes before this row.
+	Depth int
+	Head  *kinTicket
+	Under *PR
 }
 
 type dash struct {
@@ -73,6 +82,8 @@ type dash struct {
 	// whether any repo has a phone app, which is when the phone is shown at all.
 	device   *DeviceState
 	phoneApp bool
+	// tickets are the lanes' ticket states in their tracker, by lane.
+	tickets map[string]ticketState
 }
 
 type (
@@ -82,6 +93,7 @@ type (
 		prs      []prRow
 		device   *DeviceState
 		phoneApp bool
+		tickets  map[string]ticketState
 	}
 	doneMsg string
 	// phoneMsg is a lane sent to the phone: the link the phone opens, whether it is
@@ -137,11 +149,43 @@ func load() tea.Msg {
 			}
 		}
 	}
+	repos := loadGlobal().Repos
+	links, shown, trackers, bases := map[string]linkRepo{}, map[string]bool{}, map[string]string{}, map[string]string{}
+	for _, repo := range repos {
+		cfg := loadRepoConfig(repo.Path, "")
+		tracker := cfg.Tracker
+		bases[repo.Name] = cfg.Base
+		links[repo.Name] = linkRepo{tracker.linearTeam(), repo.Path}
+		shown[repo.Name], trackers[repo.Name] = tracker.showStatus(), cmp.Or(tracker.Kind, "github")
+	}
+	of := make([]*LaneView, len(lanes))
+	for i := range lanes {
+		of[i] = &lanes[i]
+	}
+	fillLinked(links, of, prs, nil)
+	items := make([]laneIn, len(lanes))
+	for i, lane := range lanes {
+		items[i].View, items[i].Team = lane, links[lane.Repo].team
+	}
+	fillKin(links, items, prs, nil, nil)
+	prs = nestPRs(viewIn{Lanes: items, PRs: prs, Bases: bases})
+	fillTicketStates(items, repos, shown, trackers)
+	tickets := map[string]ticketState{}
+	for _, item := range items {
+		if item.Ticket != nil {
+			tickets[item.View.key()] = *item.Ticket
+		}
+	}
+	for i := range prs {
+		if !shown[prs[i].Repo] && prs[i].Linked.known() {
+			prs[i].Linked.State = ticketState{}
+		}
+	}
 	phoneApp := false
 	for _, repo := range loadGlobal().Repos {
 		phoneApp = phoneApp || loadRepoConfig(repo.Path, "").expo() != nil
 	}
-	return rowsMsg{lanes: lanes, prs: prs, device: loadState().Device, phoneApp: phoneApp}
+	return rowsMsg{lanes: lanes, prs: prs, device: loadState().Device, phoneApp: phoneApp, tickets: tickets}
 }
 
 func tick() tea.Cmd {
@@ -214,7 +258,7 @@ func (d dash) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case rowsMsg:
 		d.rows, d.prs, d.loaded = msg.lanes, msg.prs, true
-		d.device, d.phoneApp = msg.device, msg.phoneApp
+		d.device, d.phoneApp, d.tickets = msg.device, msg.phoneApp, msg.tickets
 		if count := len(d.visible()) + len(d.prs); d.cursor >= count {
 			d.cursor = max(0, count-1)
 		}
@@ -223,9 +267,17 @@ func (d dash) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case issuesMsg:
 		if msg.repo == d.backlog.repo {
 			d.backlog.issues, d.backlog.failed, d.backlog.loaded = msg.issues, msg.failed, true
+			d.backlog.state, d.backlog.team = msg.state, msg.team
 			d.backlog.cursor = min(d.backlog.cursor, max(0, len(d.shownIssues())-1))
+			return d, d.backlog.lookSoon()
 		}
 		return d, nil
+
+	case lookMsg:
+		return d.look(msg)
+
+	case foundMsg:
+		return d.takeFound(msg), nil
 
 	case doneMsg:
 		d.busy, d.note, d.noteAt = "", string(msg), time.Now()
@@ -301,7 +353,7 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return d, nil
 	}
-	// An open pull request: enter checks it out as a lane, o shows it on GitHub.
+	// An open pull request: enter checks it out as a lane, o shows its page.
 	if at := d.cursor - len(rows); row == nil && at >= 0 && at < len(d.prs) {
 		pr := d.prs[at]
 		number := fmt.Sprint(pr.PR.Number)
@@ -309,20 +361,13 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "enter":
 			return start("checking out PR #"+number, "pr", number, "--repo", pr.Repo)
 		case "o":
-			repoPath := ""
-			for _, repo := range loadGlobal().Repos {
-				if repo.Name == pr.Repo {
-					repoPath = repo.Path
-				}
+			return start("opening PR #"+number, "open", "--pr", number, "--repo", pr.Repo)
+		case "l":
+			if !pr.Linked.known() {
+				return say("PR #" + number + " has no ticket")
 			}
-			d.busy = "browser → PR #" + number
-			return d, func() tea.Msg {
-				if _, err := run(repoPath, "gh", "pr", "view", number, "--web"); err != nil {
-					return doneMsg(err.Error())
-				}
-				return doneMsg("opened PR #" + number)
-			}
-		case "e", "g", "h", "i", "u", "d", "c", "p", "a", "x":
+			return start("opening "+pr.Linked.ID, "open", "--url", pr.Linked.URL)
+		case "e", "g", "h", "i", "u", "d", "c", "p", "L", "a", "x":
 			return say("PR #" + number + " has no lane yet: enter checks it out")
 		}
 		return d, nil
@@ -384,10 +429,15 @@ func (d dash) pressed(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return start("adopting "+row.Name, "adopt", row.Path)
 	case "p":
-		if row.State == nil || row.State.Proof == nil {
-			return say(row.Name + " has no proof yet")
-		}
 		return start("opening proof", "proof", "open", target)
+	case "l":
+		return start("opening the ticket of "+row.Name, "open", "--ticket", target)
+	case "L":
+		pr := lanePR(*row)
+		if pr == nil {
+			return say(row.Name + " has no pull request yet")
+		}
+		return start(fmt.Sprintf("opening PR #%d", pr.Number), "open", "--pr", fmt.Sprint(pr.Number), "--repo", row.Repo)
 	case "x":
 		if row.IsMain {
 			return say("the main checkout is not removed")
@@ -666,8 +716,35 @@ func laneTitle(row LaneView) string {
 	// A Linear lane has no title of its own: its ticket goes where an issue's number does.
 	if row.State != nil && row.State.Ticket != "" && row.State.Issue == 0 {
 		title = row.State.Ticket + " " + title
+	} else if ownTicket(row.State) == nil && row.Linked.known() {
+		title = row.Linked.ID + " " + title
 	}
 	return title
+}
+
+// ticketWord is a ticket's status in its column, nothing where that has no room.
+func ticketWord(ts ticketState, width int) string {
+	if width == 0 {
+		return ""
+	}
+	text := cut(strings.ToLower(ts.Name), width) + " "
+	switch ts.Kind {
+	case "progress":
+		return yellow.Render(text)
+	case "review":
+		return accent.Render(text)
+	case "done":
+		return green.Render(text)
+	}
+	return dim.Render(text)
+}
+
+// linkedWord is a pull request's ticket status, last on its line.
+func linkedWord(t *linkedTicket) string {
+	if !t.known() || t.State.Name == "" {
+		return ""
+	}
+	return " " + ticketWord(t.State, len([]rune(t.State.Name)))
 }
 
 func cut(s string, width int) string {
@@ -758,6 +835,12 @@ func (d dash) View() string {
 
 	const nameW, appsW, agentW, gitW, prW, proofW = 26, 14, 10, 10, 13, 12
 	titleW := min(46, max(12, width-(4+nameW+appsW+agentW+gitW+prW+proofW+8+7)))
+	// The ticket's status takes its room from the title, when there is enough.
+	stateW := 0
+	if titleW >= 34 {
+		stateW = 12
+		titleW -= stateW + 1
+	}
 
 	repo := ""
 	for i, row := range rows {
@@ -780,7 +863,7 @@ func (d dash) View() string {
 			continue
 		}
 
-		b.WriteString(pointer + agentDot(row.Agent) + " " + name + " " + dim.Render(cut(laneTitle(row), titleW)) + " " + cyan.Render(cut(strings.Join(row.Touched, "·"), appsW)) + " " +
+		b.WriteString(pointer + agentDot(row.Agent) + " " + name + " " + dim.Render(cut(laneTitle(row), titleW)) + " " + ticketWord(d.tickets[row.key()], stateW) + cyan.Render(cut(strings.Join(row.Touched, "·"), appsW)) + " " +
 			agentCell(row.Agent, agentW) + gitCell(row, gitW) + prCell(row, prW) + proofCell(row, proofW) + marks(row) + "\n")
 	}
 	if hidden > 0 && !d.showAll {
@@ -791,6 +874,9 @@ func (d dash) View() string {
 	if len(d.prs) > 0 {
 		b.WriteString("\n  " + dim.Render("open pull requests · enter checks one out as a lane") + "\n")
 		for i, pr := range d.prs {
+			if pr.Head != nil {
+				b.WriteString("  " + dim.Render("◦ ") + magenta.Render(pr.Head.ID) + " " + cut(pr.Head.Title, min(70, max(20, width-60))) + "\n")
+			}
 			pointer := "  "
 			label := cut(fmt.Sprintf("#%d", pr.PR.Number), 6)
 			if len(rows)+i == d.cursor {
@@ -802,8 +888,21 @@ func (d dash) View() string {
 			if pr.PR.Draft {
 				draft = dim.Render(" draft")
 			}
-			b.WriteString(pointer + dim.Render("◦ ") + label + cut(pr.PR.Title, min(70, max(20, width-60))) + " " +
-				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + draft + "\n")
+			title := pr.PR.Title
+			if pr.Linked.known() {
+				title = pr.Linked.ID + " " + title
+			}
+			if pr.Depth > 0 {
+				title = strings.Repeat("  ", pr.Depth-1) + "└ " + title
+			}
+			if open := pr.Kin.openBlockers(); len(open) > 0 {
+				draft += yellow.Render(" blocked by " + open[0].ID)
+			}
+			if pr.Under != nil {
+				draft += dim.Render(fmt.Sprintf(" on #%d", pr.Under.Number))
+			}
+			b.WriteString(pointer + dim.Render("◦ ") + label + cut(title, min(70, max(20, width-60))) + " " +
+				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + draft + linkedWord(pr.Linked) + "\n")
 		}
 	}
 
@@ -916,7 +1015,7 @@ func (d dash) phoneWindow(width, height int) string {
 func legend(width int) string {
 	keys := [][2]string{
 		{"enter", "open lane"}, {"e", "emulator"}, {"h", "to phone"}, {"o", "browser"}, {"g", "agent"}, {"i", "install"}, {"u", "up"}, {"d", "down"}, {"c", "check"},
-		{"p", "proof"}, {"n", "new"}, {"b", "backlog"}, {"a", "adopt"}, {"x", "remove"}, {"t", "all worktrees"}, {"w", "reopen in herdr"}, {"q", "quit"},
+		{"p", "proof"}, {"l", "ticket"}, {"L", "PR"}, {"n", "new"}, {"b", "backlog"}, {"a", "adopt"}, {"x", "remove"}, {"t", "all worktrees"}, {"w", "reopen in herdr"}, {"q", "quit"},
 	}
 	var b strings.Builder
 	line := 2

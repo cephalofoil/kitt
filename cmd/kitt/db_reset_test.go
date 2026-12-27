@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -149,32 +148,26 @@ func TestAFailedResetShowsTheErrorNotTheFirstProgressLine(t *testing.T) {
 	}
 }
 
-func progressThenError(t *testing.T) string {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
-	return "echo 'Resetting local database...' >&2; echo 'Applying migration 3' >&2; echo 'MigrationApplyError: column \"tss\" does not exist' >&2; exit 1"
-}
+var progressThenError = []string{"warn", "Resetting local database...", "warn", "Applying migration 3", "warn", "MigrationApplyError: column tss does not exist", "exit", "1"}
 
 func TestAFailingRepoLineShowsTheTailOfItsOutput(t *testing.T) {
 	(&fakeSupabase{}).install(t)
-	line := progressThenError(t)
+	line := line(progressThenError...)
 	for name, err := range map[string]error{
 		"reset line":    supabaseDriver{dir: t.TempDir(), resetLine: line}.reset(),
 		"command line":  commandDriver{dir: t.TempDir(), cfg: DBCfg{Up: line}}.up(),
 		"seed or check": runCheckLine(t.TempDir(), line),
 	} {
-		if err == nil || !strings.Contains(err.Error(), `column "tss" does not exist`) {
+		if err == nil || !strings.Contains(err.Error(), "column tss does not exist") {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 }
 
 func TestAFailingCLIShowsTheTailOfItsOutput(t *testing.T) {
-	line := progressThenError(t)
-	_, err := runTimeout(t.TempDir(), 10*time.Second, "sh", "-c", line)
-	if err == nil || !strings.Contains(err.Error(), `column "tss" does not exist`) {
+	self, _ := os.Executable()
+	_, err := runTimeout(t.TempDir(), 10*time.Second, self, append([]string{lineMarker}, progressThenError...)...)
+	if err == nil || !strings.Contains(err.Error(), "column tss does not exist") {
 		t.Fatalf("err %v", err)
 	}
 }

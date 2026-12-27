@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -261,9 +260,6 @@ func TestProofBeginRefusesAndStampsHosted(t *testing.T) {
 }
 
 func TestClaimFocusAndPhoneGoThroughTheGuard(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
 	lane := guardRepo(t, dbSection, hostedEnvTx)
 	if err := cmdClaim(nil); err == nil || !strings.Contains(err.Error(), "--hosted") {
 		t.Fatalf("claim: %v", err)

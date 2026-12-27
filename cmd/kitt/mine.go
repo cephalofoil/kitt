@@ -19,6 +19,9 @@ type minePR struct {
 	PR   *PR
 	Why  string
 	Repo string
+	// Linked is its ticket, as on LaneView.
+	Linked *linkedTicket
+	Kin    *ticketKin
 }
 
 type mineCache struct {
@@ -40,10 +43,11 @@ const mineQuery = `query {
   review: search(query: "is:pr is:open archived:false review-requested:@me", type: ISSUE, first: 50) { nodes { ...pr } }
 }
 fragment pr on PullRequest {
-  number title url isDraft headRefName reviewDecision mergeable
+  number title url isDraft headRefName baseRefName reviewDecision mergeable
   repository { nameWithOwner }
   author { login }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  closingIssuesReferences(first: 5) { nodes { number url } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
 }`
 
@@ -76,6 +80,7 @@ type mineNode struct {
 	URL      string `json:"url"`
 	Draft    bool   `json:"isDraft"`
 	Branch   string `json:"headRefName"`
+	Base     string `json:"baseRefName"`
 	Review   string `json:"reviewDecision"`
 	Merge    string `json:"mergeable"`
 	RepoInfo struct {
@@ -101,6 +106,9 @@ type mineNode struct {
 			} `json:"requestedReviewer"`
 		} `json:"nodes"`
 	} `json:"reviewRequests"`
+	Closes struct {
+		Nodes []issueRef `json:"nodes"`
+	} `json:"closingIssuesReferences"`
 }
 
 // parseMine reads the GraphQL answer: each PR once, as the first list it is
@@ -131,8 +139,8 @@ func parseMine(data []byte) (string, []minePR, error) {
 				continue
 			}
 			seen[key] = true
-			pr := &PR{Number: n.Number, Title: n.Title, State: "OPEN", Draft: n.Draft, Branch: n.Branch, Author: n.Author.Login,
-				Review: n.Review, Conflicts: n.Merge == "CONFLICTING", Repo: n.RepoInfo.Name, URL: n.URL}
+			pr := &PR{Number: n.Number, Title: n.Title, State: "OPEN", Draft: n.Draft, Branch: n.Branch, Base: n.Base, Author: n.Author.Login,
+				Review: n.Review, Conflicts: n.Merge == "CONFLICTING", Repo: n.RepoInfo.Name, URL: n.URL, Closes: n.Closes.Nodes}
 			if len(n.Commits.Nodes) > 0 && n.Commits.Nodes[0].Commit.Rollup != nil {
 				pr.Checks = map[string]string{"SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail", "PENDING": "running", "EXPECTED": "running"}[n.Commits.Nodes[0].Commit.Rollup.State]
 			}
@@ -157,9 +165,12 @@ var (
 	slugByID = map[string]string{}
 )
 
-// repoSlug is the GitHub repo (owner/name) of a checkout, read from its origin
-// remote: no network.
-func repoSlug(path string) string {
+// repoSlug is the GitHub repo (owner/name, lower case) of a checkout, for
+// comparing; remoteSlug as the remote writes it, for an address.
+func repoSlug(path string) string { return strings.ToLower(remoteSlug(path)) }
+
+// remoteSlug reads the origin remote: no network.
+func remoteSlug(path string) string {
 	slugMu.Lock()
 	defer slugMu.Unlock()
 	if s, ok := slugByID[path]; ok {
@@ -168,16 +179,18 @@ func repoSlug(path string) string {
 	out, err := runTimeout(path, 5*time.Second, "git", "remote", "get-url", "origin")
 	slug := ""
 	if err == nil {
-		slug = slugOf(strings.TrimSpace(out))
+		slug = slugIn(strings.TrimSpace(out))
 	}
 	slugByID[path] = slug
 	return slug
 }
 
-func slugOf(remote string) string {
+func slugOf(remote string) string { return strings.ToLower(slugIn(remote)) }
+
+func slugIn(remote string) string {
 	m := slugRe.FindStringSubmatch(remote)
 	if m == nil {
 		return ""
 	}
-	return strings.ToLower(m[1] + "/" + m[2])
+	return m[1] + "/" + m[2]
 }

@@ -281,7 +281,7 @@ func writeMod(home, backup string, dry bool) error {
 func retireOldSetup(home, backup string, dry bool) ([]string, error) {
 	var moved []string
 	if shownLayout() == "kitt" && !dry {
-		_, _ = exec.Command(tool("herdr-app"), "do", "layout.switch", `{"name":"main"}`).CombinedOutput()
+		_ = appDo("layout.switch", map[string]string{"name": "main"})
 		time.Sleep(500 * time.Millisecond)
 		moved = append(moved, "the window shows main again (it showed kitt's old layout)")
 	}
@@ -327,35 +327,41 @@ func isOldKittLayout(file string) bool {
 	return err == nil && bytes.Contains(data, []byte(`"kitt-tabs"`))
 }
 
-// shownLayout is the layout the app shows now, "" when it does not answer.
-func shownLayout() string {
+// appDo runs one of the app's commands in its window; tests swap it.
+var appDo = func(command string, args map[string]string) error {
+	data, _ := json.Marshal(args)
+	if out, err := exec.Command(tool("herdr-app"), "do", command, string(data)).CombinedOutput(); err != nil {
+		return fail("%s: %s", command, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// appStatus is what the app says of its window; tests swap it.
+var appStatus = func() (layout string, errs []string) {
 	out, err := runTimeout("", 5*time.Second, tool("herdr-app"), "status")
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	var st struct {
-		Layout string   `json:"layout"`
-		Errors []string `json:"errors"`
+		Layout string            `json:"layout"`
+		Errors []json.RawMessage `json:"errors"`
 	}
 	_ = json.Unmarshal([]byte(out), &st)
-	return st.Layout
+	for _, e := range st.Errors {
+		errs = append(errs, string(e))
+	}
+	return st.Layout, errs
+}
+
+// shownLayout is the layout the app shows now, "" when it does not answer.
+func shownLayout() string {
+	layout, _ := appStatus()
+	return layout
 }
 
 func appErrors() []string {
-	out, err := runTimeout("", 5*time.Second, tool("herdr-app"), "status")
-	if err != nil {
-		return nil
-	}
-	var st struct {
-		Errors []any `json:"errors"`
-	}
-	_ = json.Unmarshal([]byte(out), &st)
-	var list []string
-	for _, e := range st.Errors {
-		data, _ := json.Marshal(e)
-		list = append(list, string(data))
-	}
-	return list
+	_, errs := appStatus()
+	return errs
 }
 
 func isShipped(home, name string) bool {
@@ -439,18 +445,6 @@ var appVersion = func() string {
 	return f[len(f)-1]
 }
 
-// layoutNames are the layouts the app lists.
-func layoutNames() []string {
-	entries, _ := os.ReadDir(filepath.Join(appHome(), "layouts"))
-	var names []string
-	for _, e := range entries {
-		if n, ok := strings.CutSuffix(e.Name(), ".json"); ok {
-			names = append(names, n)
-		}
-	}
-	return names
-}
-
 // placeInLayout puts kitt's two nodes into the layout the window shows (or
 // `want`): into a copy of it when the app ships it. It answers the layout it
 // changed and, when it made that copy, the one it copied.
@@ -467,61 +461,58 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 	if from := clonedFrom(home, name); !isShipped(home, name) && strings.HasSuffix(name, "-kitt") && from == strings.TrimSuffix(name, "-kitt") && isShipped(home, from) {
 		name = from
 	}
+	// fresh is the app's layout as it ships it now, when kitt writes the copy itself.
+	var fresh map[string]any
 	if isShipped(home, name) {
 		base = name
 		name += "-kitt"
 		file := filepath.Join(home, "layouts", name+".json")
 		if stale, why := staleClone(home, base, name); stale {
 			// The app's layout changed since kitt copied it (an update added a
-			// panel, say): the copy is made again, the old one kept in the backup.
+			// panel, say): the new one is written over the copy. The copy is never
+			// removed for it: the app refuses to clone to a name it has saved
+			// choices for, and the person would be left without the layout.
 			if dry {
 				fmt.Printf("· would copy the layout %s again: %s\n", base, why)
 				return name, base, nil
 			}
-			if err := os.MkdirAll(filepath.Join(backup, "layouts"), 0o755); err != nil {
+			var err error
+			if fresh, err = copyOfShipped(home, base); err != nil {
 				return "", "", err
-			}
-			if old, err := os.ReadFile(file); err == nil {
-				_ = os.WriteFile(filepath.Join(backup, "layouts", name+".stale.json"), old, 0o644)
-			}
-			if shownLayout() == name {
-				args, _ := json.Marshal(map[string]string{"name": base})
-				_, _ = exec.Command(tool("herdr-app"), "do", "layout.switch", string(args)).CombinedOutput()
-			}
-			if err := os.Remove(file); err != nil {
-				return "", "", err
-			}
-			for i := 0; i < 30 && slices.Contains(layoutNames(), name); i++ {
-				time.Sleep(100 * time.Millisecond)
 			}
 			fmt.Printf("· %s is copied again from %s: %s (the old copy is in %s)\n", name, base, why, backup)
-		}
-		if _, err := os.Stat(file); err != nil {
+		} else if _, err := os.Stat(file); err != nil {
 			if dry {
 				fmt.Printf("· would duplicate the layout %s as %s (the app's own are read-only) and switch to it\n", base, name)
 				return name, base, nil
 			}
-			args, _ := json.Marshal(map[string]string{"name": base, "as": name})
-			if out, err := exec.Command(tool("herdr-app"), "do", "layout.clone", string(args)).CombinedOutput(); err != nil {
-				return "", "", fail("layout.clone %s: %s", base, strings.TrimSpace(string(out)))
-			}
-			for i := 0; i < 50; i++ {
-				if _, err := os.Stat(file); err == nil {
-					break
+			if err := appDo("layout.clone", map[string]string{"name": base, "as": name}); err != nil {
+				// Choices saved for a copy that is gone: the app does not clone to
+				// its name, but takes the file back, choices and all.
+				if fresh, _ = copyOfShipped(home, base); fresh == nil {
+					return "", "", err
 				}
-				time.Sleep(100 * time.Millisecond)
+			} else {
+				for i := 0; i < 50; i++ {
+					if _, err := os.Stat(file); err == nil {
+						break
+					}
+					time.Sleep(100 * time.Millisecond)
+				}
 			}
 			fmt.Printf("· duplicated the layout %s as %s (the app's own are read-only); the window shows it\n", base, name)
 		}
 	}
 	file := filepath.Join(home, "layouts", name+".json")
 	data, err := os.ReadFile(file)
-	if err != nil {
+	if err != nil && (fresh == nil || !os.IsNotExist(err)) {
 		return "", "", fail("no layout %s: %v", name, err)
 	}
-	var tree map[string]any
-	if err := json.Unmarshal(data, &tree); err != nil {
-		return "", "", fail("layouts/%s.json does not parse: %v", name, err)
+	tree := fresh
+	if tree == nil {
+		if err := json.Unmarshal(data, &tree); err != nil {
+			return "", "", fail("layouts/%s.json does not parse: %v", name, err)
+		}
 	}
 	changed, err := patchLayout(tree)
 	if err != nil {
@@ -534,25 +525,50 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 		return name, base, nil
 	}
 	out, _ := json.MarshalIndent(tree, "", "  ")
-	if err := os.MkdirAll(filepath.Join(backup, "layouts"), 0o755); err != nil {
-		return "", "", err
-	}
-	if err := os.WriteFile(filepath.Join(backup, "layouts", name+".json"), data, 0o644); err != nil {
-		return "", "", err
+	if data != nil {
+		if err := os.MkdirAll(filepath.Join(backup, "layouts"), 0o755); err != nil {
+			return "", "", err
+		}
+		if err := os.WriteFile(filepath.Join(backup, "layouts", name+".json"), data, 0o644); err != nil {
+			return "", "", err
+		}
 	}
 	if err := writeAtomic(file, append(out, '\n')); err != nil {
 		return "", "", err
 	}
-	time.Sleep(1200 * time.Millisecond)
+	time.Sleep(layoutSettle)
 	if errs := appErrors(); len(errs) > 0 && strings.Contains(strings.Join(errs, " "), name) {
+		if data == nil {
+			_ = os.Remove(file)
+			return "", "", fail("the app refused the layout %s, which is removed again: %s", name, strings.Join(errs, "; "))
+		}
 		_ = writeAtomic(file, data)
 		return "", "", fail("the app refused the changed layout %s, which is back as it was: %s", name, strings.Join(errs, "; "))
 	}
 	if shownLayout() != name {
-		args, _ := json.Marshal(map[string]string{"name": name})
-		_, _ = exec.Command(tool("herdr-app"), "do", "layout.switch", string(args)).CombinedOutput()
+		if err := appDo("layout.switch", map[string]string{"name": name}); err != nil {
+			return "", "", err
+		}
 	}
 	return name, base, nil
+}
+
+// layoutSettle is how long the app gets to read a changed layout; tests shorten it.
+var layoutSettle = 1200 * time.Millisecond
+
+// copyOfShipped is a layout as the app ships it now, marked as the app marks its
+// own copies.
+func copyOfShipped(home, base string) (map[string]any, error) {
+	data, err := os.ReadFile(filepath.Join(home, "layouts", base+".json"))
+	if err != nil {
+		return nil, err
+	}
+	var tree map[string]any
+	if err := json.Unmarshal(data, &tree); err != nil {
+		return nil, fail("layouts/%s.json does not parse: %v", base, err)
+	}
+	tree["cloned_from"] = map[string]any{"name": base, "version": appVersion()}
+	return tree, nil
 }
 
 // patchLayout adds kitt's nodes to a layout tree, once: the button beside the

@@ -413,8 +413,14 @@ func renderConfig(cfg RepoConfig) string {
 	if cfg.Proof.Guide != "" {
 		fmt.Fprintf(&b, "\n[proof]\nguide = %s\n", tomlString(cfg.Proof.Guide))
 	}
-	if cfg.Agent.Prompt != "" {
-		fmt.Fprintf(&b, "\n[agent]\nprompt = %s\n", tomlString(cfg.Agent.Prompt))
+	if cfg.Agent.Prompt != "" || cfg.Agent.Rules != "" {
+		b.WriteString("\n[agent]\n")
+		if cfg.Agent.Prompt != "" {
+			fmt.Fprintf(&b, "prompt = %s\n", tomlString(cfg.Agent.Prompt))
+		}
+		if cfg.Agent.Rules != "" {
+			fmt.Fprintf(&b, "rules = %s\n", tomlString(cfg.Agent.Rules))
+		}
 	}
 
 	for _, app := range cfg.Apps {

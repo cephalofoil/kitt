@@ -4,7 +4,7 @@
   "ready": true,
   "refreshing": false,
   "header": {
-    "lanes": 5,
+    "lanes": 6,
     "needs_me": 1,
     "waiting": 3,
     "prs_without_lane": 3,
@@ -45,12 +45,12 @@
     },
     {
       "id": "ticket",
-      "title": "issue",
+      "title": "ticket",
       "chars": 16
     },
     {
       "id": "state",
-      "title": "ticket",
+      "title": "",
       "chars": 12
     },
     {
@@ -469,7 +469,8 @@
             "pr": {
               "text": "#77",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "proof": {
               "text": "",
@@ -484,12 +485,14 @@
             "status": {
               "text": "answer the agent",
               "tone": "bad",
-              "state": "me"
+              "state": "me",
+              "on": "you"
             },
             "ticket": {
               "text": "#412",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "issue"
             },
             "title": {
               "text": "Checkout in one step",
@@ -685,23 +688,21 @@
               },
               {
                 "id": "issue",
-                "key": "",
+                "key": "l",
                 "label": "issue on GitHub",
-                "detail": "open the ticket in the browser",
+                "detail": "open #412 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
-                  "--issue",
-                  "412",
-                  "--repo",
-                  "shop"
+                  "--ticket",
+                  "shop/412-checkout"
                 ]
               },
               {
                 "id": "github",
-                "key": "",
+                "key": "L",
                 "label": "PR on GitHub",
-                "detail": "open #77 in the browser",
+                "detail": "open #77 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -843,23 +844,21 @@
             },
             {
               "id": "issue",
-              "key": "",
+              "key": "l",
               "label": "issue on GitHub",
-              "detail": "open the ticket in the browser",
+              "detail": "open #412 on GitHub",
               "enabled": true,
               "args": [
                 "open",
-                "--issue",
-                "412",
-                "--repo",
-                "shop"
+                "--ticket",
+                "shop/412-checkout"
               ]
             },
             {
               "id": "github",
-              "key": "",
+              "key": "L",
               "label": "PR on GitHub",
-              "detail": "open #77 in the browser",
+              "detail": "open #77 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -907,7 +906,8 @@
             "pr": {
               "text": "#78",
               "tone": "fg",
-              "state": "draft"
+              "state": "draft",
+              "action": "github"
             },
             "proof": {
               "text": "",
@@ -921,12 +921,14 @@
             },
             "status": {
               "text": "",
-              "tone": "dim"
+              "tone": "dim",
+              "on": "lane"
             },
             "ticket": {
               "text": "#415",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "issue"
             },
             "title": {
               "text": "Search as you type",
@@ -1116,23 +1118,21 @@
               },
               {
                 "id": "issue",
-                "key": "",
+                "key": "l",
                 "label": "issue on GitHub",
-                "detail": "open the ticket in the browser",
+                "detail": "open #415 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
-                  "--issue",
-                  "415",
-                  "--repo",
-                  "shop"
+                  "--ticket",
+                  "shop/415-search"
                 ]
               },
               {
                 "id": "github",
-                "key": "",
+                "key": "L",
                 "label": "PR on GitHub",
-                "detail": "open #78 in the browser",
+                "detail": "open #78 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -1275,23 +1275,21 @@
             },
             {
               "id": "issue",
-              "key": "",
+              "key": "l",
               "label": "issue on GitHub",
-              "detail": "open the ticket in the browser",
+              "detail": "open #415 on GitHub",
               "enabled": true,
               "args": [
                 "open",
-                "--issue",
-                "415",
-                "--repo",
-                "shop"
+                "--ticket",
+                "shop/415-search"
               ]
             },
             {
               "id": "github",
-              "key": "",
+              "key": "L",
               "label": "PR on GitHub",
-              "detail": "open #78 in the browser",
+              "detail": "open #78 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -1339,7 +1337,8 @@
             "pr": {
               "text": "#70",
               "tone": "fg",
-              "state": "merged"
+              "state": "merged",
+              "action": "github"
             },
             "proof": {
               "text": "",
@@ -1359,7 +1358,8 @@
             "ticket": {
               "text": "#409",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "issue"
             },
             "title": {
               "text": "A cart that remembers",
@@ -1541,23 +1541,21 @@
               },
               {
                 "id": "issue",
-                "key": "",
+                "key": "l",
                 "label": "issue on GitHub",
-                "detail": "open the ticket in the browser",
+                "detail": "open #409 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
-                  "--issue",
-                  "409",
-                  "--repo",
-                  "shop"
+                  "--ticket",
+                  "shop/409-cart"
                 ]
               },
               {
                 "id": "github",
-                "key": "",
+                "key": "L",
                 "label": "PR on GitHub",
-                "detail": "open #70 in the browser",
+                "detail": "open #70 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -1700,23 +1698,21 @@
             },
             {
               "id": "issue",
-              "key": "",
+              "key": "l",
               "label": "issue on GitHub",
-              "detail": "open the ticket in the browser",
+              "detail": "open #409 on GitHub",
               "enabled": true,
               "args": [
                 "open",
-                "--issue",
-                "409",
-                "--repo",
-                "shop"
+                "--ticket",
+                "shop/409-cart"
               ]
             },
             {
               "id": "github",
-              "key": "",
+              "key": "L",
               "label": "PR on GitHub",
-              "detail": "open #70 in the browser",
+              "detail": "open #70 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -1734,7 +1730,7 @@
     {
       "id": "prs:shop",
       "kind": "repo-prs",
-      "title": "1 open pull request",
+      "title": "1 other open pull request",
       "subtitle": "no lane holds them · enter checks one out",
       "parent": "repo:shop",
       "folded": true,
@@ -1743,6 +1739,16 @@
           "id": "icon",
           "title": "",
           "chars": 2
+        },
+        {
+          "id": "ticket",
+          "title": "ticket",
+          "chars": 10
+        },
+        {
+          "id": "state",
+          "title": "",
+          "chars": 12
         },
         {
           "id": "number",
@@ -1788,17 +1794,30 @@
             "number": {
               "text": "#80",
               "tone": "fg",
-              "bold": true
+              "bold": true,
+              "action": "github"
             },
             "pr": {
               "text": "#80",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
+            },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "status": {
               "text": "your review is asked",
               "tone": "warn",
-              "state": "me"
+              "state": "me",
+              "on": "you"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "Bump deps",
@@ -1852,7 +1871,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #80 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -1897,7 +1916,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #80 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -1918,53 +1937,11 @@
       "subtitle": "",
       "meta": [
         {
-          "text": "1 lane",
+          "text": "2 lanes · 2 pull requests · 2 tickets",
           "tone": "dim"
         }
       ],
       "tracker": "linear",
-      "columns": [
-        {
-          "id": "icon",
-          "title": "",
-          "chars": 2
-        },
-        {
-          "id": "ticket",
-          "title": "linear",
-          "chars": 16
-        },
-        {
-          "id": "state",
-          "title": "ticket",
-          "chars": 12
-        },
-        {
-          "id": "pr",
-          "title": "pr",
-          "chars": 7
-        },
-        {
-          "id": "status",
-          "title": "status",
-          "chars": 30
-        },
-        {
-          "id": "title",
-          "title": "summary",
-          "chars": 0
-        },
-        {
-          "id": "proof",
-          "title": "proof",
-          "chars": 12
-        },
-        {
-          "id": "marks",
-          "title": "",
-          "chars": 8
-        }
-      ],
       "rows": [
         {
           "id": "lane:app/eng-12",
@@ -2017,12 +1994,14 @@
             "status": {
               "text": "no pull request yet",
               "tone": "warn",
-              "state": "ready"
+              "state": "ready",
+              "on": "lane"
             },
             "ticket": {
               "text": "ENG-12",
               "tone": "fg",
-              "state": "linear"
+              "state": "linear",
+              "action": "issue"
             },
             "title": {
               "text": "Login with a passkey",
@@ -2201,6 +2180,18 @@
                   "restore",
                   "app"
                 ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-12 in Linear",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--ticket",
+                  "app/eng-12"
+                ]
               }
             ]
           },
@@ -2332,6 +2323,1818 @@
                 "restore",
                 "app"
               ]
+            },
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-12 in Linear",
+              "enabled": true,
+              "args": [
+                "open",
+                "--ticket",
+                "app/eng-12"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "lane:app/eng-14-logout",
+          "kind": "lane",
+          "attention": false,
+          "cells": {
+            "agent": {
+              "text": "–",
+              "tone": "dim",
+              "state": "none"
+            },
+            "apps": {
+              "text": "",
+              "tone": "cyan"
+            },
+            "git": {
+              "text": "",
+              "tone": "warn"
+            },
+            "icon": {
+              "text": "a Linear ticket",
+              "tone": "magenta",
+              "state": "linear"
+            },
+            "mark": {
+              "text": "·",
+              "tone": "dim",
+              "state": "none"
+            },
+            "name": {
+              "text": "eng-14-logout",
+              "tone": "fg",
+              "bold": true
+            },
+            "pr": {
+              "text": "#21",
+              "tone": "fg",
+              "state": "open",
+              "action": "linear-pr"
+            },
+            "proof": {
+              "text": "proof ✓",
+              "tone": "good",
+              "state": "pass",
+              "action": "proof"
+            },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
+            "status": {
+              "text": "waiting for ana",
+              "tone": "dim",
+              "state": "wait",
+              "on": "others"
+            },
+            "ticket": {
+              "text": "ENG-14",
+              "tone": "fg",
+              "state": "linear",
+              "action": "issue"
+            },
+            "title": {
+              "text": "Logout",
+              "tone": "dim"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "eng-14-logout",
+            "lines": [
+              "Logout",
+              "tom/eng-14-logout · #21 ✓ · proof ✓"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "emulator",
+                "key": "e",
+                "label": "emulator",
+                "detail": "point the emulator at the lane's Metro",
+                "enabled": true,
+                "args": [
+                  "emu",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "phone",
+                "key": "h",
+                "label": "to phone",
+                "detail": "send the lane to the phone on the Wi-Fi",
+                "enabled": true,
+                "args": [
+                  "phone",
+                  "use",
+                  "app/eng-14-logout",
+                  "--link"
+                ]
+              },
+              {
+                "id": "browser",
+                "key": "o",
+                "label": "browser",
+                "detail": "open the lane's web app in the browser",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "agent",
+                "key": "g",
+                "label": "agent",
+                "detail": "start the lane's agent (on its issue, if it has one)",
+                "enabled": true,
+                "args": [
+                  "agent",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "install",
+                "key": "i",
+                "label": "install",
+                "detail": "install what the lane runs",
+                "enabled": true,
+                "args": [
+                  "setup",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "up",
+                "key": "u",
+                "label": "up",
+                "detail": "start the lane's dev servers on its ports",
+                "enabled": true,
+                "args": [
+                  "up",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "down",
+                "key": "d",
+                "label": "down",
+                "detail": "stop the lane's dev servers",
+                "enabled": false,
+                "why": "no dev server of eng-14-logout answers",
+                "args": [
+                  "down",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "check",
+                "key": "c",
+                "label": "check",
+                "detail": "run the repo's checks for the apps the lane touched",
+                "enabled": true,
+                "args": [
+                  "check",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "proof",
+                "key": "p",
+                "label": "proof sheet",
+                "detail": "open the ticket's proof sheet, v2, drawn before the last run",
+                "enabled": true,
+                "args": [
+                  "proof",
+                  "open",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "remove",
+                "key": "x",
+                "label": "remove",
+                "detail": "remove the worktree, its servers and its state",
+                "enabled": true,
+                "confirm": "remove eng-14-logout?",
+                "danger": true,
+                "args": [
+                  "rm",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "restore",
+                "key": "w",
+                "label": "reopen in herdr",
+                "detail": "open the repo's workspace again, and under it the lanes that were open",
+                "enabled": true,
+                "args": [
+                  "restore",
+                  "app"
+                ]
+              },
+              {
+                "id": "proof-run",
+                "key": "",
+                "label": "proof run",
+                "detail": "open the page of the lane's last run, not the sheet",
+                "enabled": true,
+                "args": [
+                  "proof",
+                  "open",
+                  "app/eng-14-logout",
+                  "--run"
+                ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-14 in Linear",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--ticket",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "set-ticket",
+                "key": "",
+                "label": "set the ticket",
+                "detail": "type the ticket this is for",
+                "enabled": true,
+                "ask": "which ticket is it for?",
+                "args": [
+                  "ticket",
+                  "--lane",
+                  "app/eng-14-logout"
+                ]
+              },
+              {
+                "id": "linear-pr",
+                "key": "L",
+                "label": "PR in Linear",
+                "detail": "open #21 on its Linear review page",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "21",
+                  "--repo",
+                  "app"
+                ]
+              },
+              {
+                "id": "github",
+                "key": "",
+                "label": "PR on GitHub",
+                "detail": "open #21 on GitHub",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "21",
+                  "--repo",
+                  "app",
+                  "--github"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "emulator",
+              "key": "e",
+              "label": "emulator",
+              "detail": "point the emulator at the lane's Metro",
+              "enabled": true,
+              "args": [
+                "emu",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "phone",
+              "key": "h",
+              "label": "to phone",
+              "detail": "send the lane to the phone on the Wi-Fi",
+              "enabled": true,
+              "args": [
+                "phone",
+                "use",
+                "app/eng-14-logout",
+                "--link"
+              ]
+            },
+            {
+              "id": "browser",
+              "key": "o",
+              "label": "browser",
+              "detail": "open the lane's web app in the browser",
+              "enabled": true,
+              "args": [
+                "open",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "agent",
+              "key": "g",
+              "label": "agent",
+              "detail": "start the lane's agent (on its issue, if it has one)",
+              "enabled": true,
+              "args": [
+                "agent",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "install",
+              "key": "i",
+              "label": "install",
+              "detail": "install what the lane runs",
+              "enabled": true,
+              "args": [
+                "setup",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "up",
+              "key": "u",
+              "label": "up",
+              "detail": "start the lane's dev servers on its ports",
+              "enabled": true,
+              "args": [
+                "up",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "down",
+              "key": "d",
+              "label": "down",
+              "detail": "stop the lane's dev servers",
+              "enabled": false,
+              "why": "no dev server of eng-14-logout answers",
+              "args": [
+                "down",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "check",
+              "key": "c",
+              "label": "check",
+              "detail": "run the repo's checks for the apps the lane touched",
+              "enabled": true,
+              "args": [
+                "check",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "proof",
+              "key": "p",
+              "label": "proof sheet",
+              "detail": "open the ticket's proof sheet, v2, drawn before the last run",
+              "enabled": true,
+              "args": [
+                "proof",
+                "open",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "remove",
+              "key": "x",
+              "label": "remove",
+              "detail": "remove the worktree, its servers and its state",
+              "enabled": true,
+              "confirm": "remove eng-14-logout?",
+              "danger": true,
+              "args": [
+                "rm",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "restore",
+              "key": "w",
+              "label": "reopen in herdr",
+              "detail": "open the repo's workspace again, and under it the lanes that were open",
+              "enabled": true,
+              "args": [
+                "restore",
+                "app"
+              ]
+            },
+            {
+              "id": "proof-run",
+              "key": "",
+              "label": "proof run",
+              "detail": "open the page of the lane's last run, not the sheet",
+              "enabled": true,
+              "args": [
+                "proof",
+                "open",
+                "app/eng-14-logout",
+                "--run"
+              ]
+            },
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-14 in Linear",
+              "enabled": true,
+              "args": [
+                "open",
+                "--ticket",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "set-ticket",
+              "key": "",
+              "label": "set the ticket",
+              "detail": "type the ticket this is for",
+              "enabled": true,
+              "ask": "which ticket is it for?",
+              "args": [
+                "ticket",
+                "--lane",
+                "app/eng-14-logout"
+              ]
+            },
+            {
+              "id": "linear-pr",
+              "key": "L",
+              "label": "PR in Linear",
+              "detail": "open #21 on its Linear review page",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "21",
+                "--repo",
+                "app"
+              ]
+            },
+            {
+              "id": "github",
+              "key": "",
+              "label": "PR on GitHub",
+              "detail": "open #21 on GitHub",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "21",
+                "--repo",
+                "app",
+                "--github"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ticket:repo:app/ENG-20",
+          "kind": "ticket",
+          "attention": false,
+          "cells": {
+            "icon": {
+              "text": "a ticket with sub-issues here, without a lane",
+              "tone": "dim",
+              "state": "linear"
+            },
+            "state": {
+              "text": "in progress",
+              "tone": "warn",
+              "state": "progress"
+            },
+            "status": {
+              "text": "1 of 3 done",
+              "tone": "dim",
+              "state": "wait"
+            },
+            "ticket": {
+              "text": "ENG-20",
+              "tone": "fg",
+              "bold": true,
+              "state": "linear",
+              "action": "issue"
+            },
+            "title": {
+              "text": "Ticket ENG-20",
+              "tone": "fg",
+              "bold": true
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "ENG-20",
+            "lines": [
+              "Ticket ENG-20"
+            ],
+            "graph": {
+              "tree": [
+                {
+                  "id": "ENG-20",
+                  "title": "Ticket ENG-20",
+                  "self": true,
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "action": "ticket:ENG-20"
+                },
+                {
+                  "id": "ENG-21",
+                  "title": "Ticket ENG-21",
+                  "depth": 1,
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "pr": "#30",
+                  "action": "ticket:ENG-21"
+                },
+                {
+                  "id": "ENG-22",
+                  "title": "Ticket ENG-22",
+                  "depth": 1,
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "pr": "#31",
+                  "action": "ticket:ENG-22"
+                },
+                {
+                  "id": "ENG-23",
+                  "title": "Ticket ENG-23",
+                  "depth": 1,
+                  "state": {
+                    "text": "done",
+                    "tone": "good",
+                    "state": "done"
+                  },
+                  "action": "ticket:ENG-23"
+                }
+              ],
+              "blocked_by": [],
+              "blocks": [],
+              "stack": [],
+              "prs": [],
+              "self": {
+                "id": "ENG-20",
+                "title": "Ticket ENG-20",
+                "self": true,
+                "state": {
+                  "text": "in progress",
+                  "tone": "warn",
+                  "state": "progress"
+                },
+                "action": "ticket:ENG-20"
+              },
+              "actions": [
+                {
+                  "id": "ticket:ENG-20",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-20",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-20"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-21",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-21",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-21"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-22",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-22",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-22"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-23",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-23",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-23"
+                  ]
+                }
+              ]
+            },
+            "kinds": [],
+            "usual": "",
+            "actions": [
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-20",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--url",
+                  "https://linear.app/acme/issue/ENG-20"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-20",
+              "enabled": true,
+              "args": [
+                "open",
+                "--url",
+                "https://linear.app/acme/issue/ENG-20"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pr:app#30",
+          "kind": "pr",
+          "depth": 1,
+          "attention": false,
+          "cells": {
+            "branch": {
+              "text": "eng-21-a",
+              "tone": "dim"
+            },
+            "icon": {
+              "text": "a pull request",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "mark": {
+              "text": "◦",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "number": {
+              "text": "#30",
+              "tone": "fg",
+              "bold": true,
+              "action": "linear-pr"
+            },
+            "pr": {
+              "text": "#30",
+              "tone": "fg",
+              "state": "open",
+              "action": "linear-pr"
+            },
+            "state": {
+              "text": "in progress",
+              "tone": "warn",
+              "state": "progress"
+            },
+            "status": {
+              "text": "ready to merge",
+              "tone": "good",
+              "state": "ready",
+              "on": "you"
+            },
+            "ticket": {
+              "text": "ENG-21",
+              "tone": "fg",
+              "state": "linear",
+              "action": "issue"
+            },
+            "title": {
+              "text": "Ticket ENG-21",
+              "tone": "fg"
+            },
+            "who": {
+              "text": "me",
+              "tone": "dim",
+              "state": "person"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "#30",
+            "lines": [
+              "Ticket ENG-21",
+              "eng-21-a · #30 ✓ · by me",
+              "ENG-21 Ticket ENG-21 · in progress"
+            ],
+            "graph": {
+              "tree": [
+                {
+                  "id": "ENG-20",
+                  "title": "Ticket ENG-20",
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "action": "ticket:ENG-20"
+                },
+                {
+                  "id": "ENG-21",
+                  "title": "Ticket ENG-21",
+                  "depth": 1,
+                  "self": true,
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "pr": "#30",
+                  "action": "ticket:ENG-21"
+                },
+                {
+                  "id": "ENG-22",
+                  "title": "Ticket ENG-22",
+                  "depth": 1,
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "pr": "#31",
+                  "action": "ticket:ENG-22"
+                },
+                {
+                  "id": "ENG-23",
+                  "title": "Ticket ENG-23",
+                  "depth": 1,
+                  "state": {
+                    "text": "done",
+                    "tone": "good",
+                    "state": "done"
+                  },
+                  "action": "ticket:ENG-23"
+                }
+              ],
+              "blocked_by": [],
+              "blocks": [],
+              "stack": [
+                {
+                  "id": "#30",
+                  "title": "Ticket ENG-21",
+                  "self": true,
+                  "state": {
+                    "text": "#30",
+                    "tone": "fg",
+                    "state": "open"
+                  },
+                  "action": "pull:30"
+                },
+                {
+                  "id": "#31",
+                  "title": "Ticket ENG-22",
+                  "state": {
+                    "text": "#31",
+                    "tone": "fg",
+                    "state": "open"
+                  },
+                  "action": "pull:31"
+                }
+              ],
+              "prs": [],
+              "self": {
+                "id": "ENG-21",
+                "title": "Ticket ENG-21",
+                "self": true,
+                "state": {
+                  "text": "in progress",
+                  "tone": "warn",
+                  "state": "progress"
+                },
+                "pr": "#30",
+                "action": "ticket:ENG-21"
+              },
+              "actions": [
+                {
+                  "id": "ticket:ENG-21",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-21",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-21"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-20",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-20",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-20"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-22",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-22",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-22"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-23",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-23",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-23"
+                  ]
+                },
+                {
+                  "id": "pull:30",
+                  "key": "",
+                  "label": "in Linear",
+                  "detail": "open #30 on its Linear review page",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--pr",
+                    "30",
+                    "--repo",
+                    "app"
+                  ]
+                },
+                {
+                  "id": "pull:31",
+                  "key": "",
+                  "label": "in Linear",
+                  "detail": "open #31 on its Linear review page",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--pr",
+                    "31",
+                    "--repo",
+                    "app"
+                  ]
+                }
+              ]
+            },
+            "kinds": [],
+            "usual": "",
+            "actions": [
+              {
+                "id": "checkout",
+                "key": "enter",
+                "label": "open it in a lane",
+                "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
+                "enabled": true,
+                "args": [
+                  "pr",
+                  "30",
+                  "--repo",
+                  "app",
+                  "--focus"
+                ]
+              },
+              {
+                "id": "review",
+                "key": "v",
+                "label": "try it out",
+                "detail": "its lane, with its servers up and the phone's code",
+                "enabled": true,
+                "args": [
+                  "review",
+                  "30",
+                  "--repo",
+                  "app",
+                  "--focus"
+                ]
+              },
+              {
+                "id": "linear-pr",
+                "key": "o",
+                "label": "in Linear",
+                "detail": "open #30 on its Linear review page",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "30",
+                  "--repo",
+                  "app"
+                ]
+              },
+              {
+                "id": "github",
+                "key": "",
+                "label": "on GitHub",
+                "detail": "open #30 on GitHub",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "30",
+                  "--repo",
+                  "app",
+                  "--github"
+                ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-21",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--url",
+                  "https://linear.app/acme/issue/ENG-21"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "checkout",
+              "key": "enter",
+              "label": "open it in a lane",
+              "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
+              "enabled": true,
+              "args": [
+                "pr",
+                "30",
+                "--repo",
+                "app",
+                "--focus"
+              ]
+            },
+            {
+              "id": "review",
+              "key": "v",
+              "label": "try it out",
+              "detail": "its lane, with its servers up and the phone's code",
+              "enabled": true,
+              "args": [
+                "review",
+                "30",
+                "--repo",
+                "app",
+                "--focus"
+              ]
+            },
+            {
+              "id": "linear-pr",
+              "key": "o",
+              "label": "in Linear",
+              "detail": "open #30 on its Linear review page",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "30",
+                "--repo",
+                "app"
+              ]
+            },
+            {
+              "id": "github",
+              "key": "",
+              "label": "on GitHub",
+              "detail": "open #30 on GitHub",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "30",
+                "--repo",
+                "app",
+                "--github"
+              ]
+            },
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-21",
+              "enabled": true,
+              "args": [
+                "open",
+                "--url",
+                "https://linear.app/acme/issue/ENG-21"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "pr:app#31",
+          "kind": "pr",
+          "depth": 1,
+          "attention": false,
+          "cells": {
+            "branch": {
+              "text": "eng-22-b",
+              "tone": "dim"
+            },
+            "icon": {
+              "text": "a pull request",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "kin": {
+              "text": "blocked by ENG-9",
+              "tone": "warn",
+              "state": "blocked"
+            },
+            "mark": {
+              "text": "◦",
+              "tone": "dim",
+              "state": "pr"
+            },
+            "number": {
+              "text": "#31",
+              "tone": "fg",
+              "bold": true,
+              "action": "linear-pr"
+            },
+            "pr": {
+              "text": "#31",
+              "tone": "fg",
+              "state": "open",
+              "action": "linear-pr"
+            },
+            "state": {
+              "text": "in progress",
+              "tone": "warn",
+              "state": "progress"
+            },
+            "status": {
+              "text": "ready after #30",
+              "tone": "dim",
+              "state": "wait",
+              "on": "others"
+            },
+            "ticket": {
+              "text": "ENG-22",
+              "tone": "fg",
+              "state": "linear",
+              "action": "issue"
+            },
+            "title": {
+              "text": "Ticket ENG-22",
+              "tone": "fg"
+            },
+            "who": {
+              "text": "me",
+              "tone": "dim",
+              "state": "person"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "#31",
+            "lines": [
+              "Ticket ENG-22",
+              "eng-22-b · #31 ✓ · by me",
+              "ENG-22 Ticket ENG-22 · in progress"
+            ],
+            "graph": {
+              "tree": [
+                {
+                  "id": "ENG-20",
+                  "title": "Ticket ENG-20",
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "action": "ticket:ENG-20"
+                },
+                {
+                  "id": "ENG-21",
+                  "title": "Ticket ENG-21",
+                  "depth": 1,
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "pr": "#30",
+                  "action": "ticket:ENG-21"
+                },
+                {
+                  "id": "ENG-22",
+                  "title": "Ticket ENG-22",
+                  "depth": 1,
+                  "self": true,
+                  "state": {
+                    "text": "in progress",
+                    "tone": "warn",
+                    "state": "progress"
+                  },
+                  "pr": "#31",
+                  "action": "ticket:ENG-22"
+                },
+                {
+                  "id": "ENG-23",
+                  "title": "Ticket ENG-23",
+                  "depth": 1,
+                  "state": {
+                    "text": "done",
+                    "tone": "good",
+                    "state": "done"
+                  },
+                  "action": "ticket:ENG-23"
+                }
+              ],
+              "blocked_by": [
+                {
+                  "id": "ENG-9",
+                  "title": "Ticket ENG-9",
+                  "state": {
+                    "text": "todo",
+                    "tone": "dim",
+                    "state": "todo"
+                  },
+                  "action": "ticket:ENG-9"
+                },
+                {
+                  "id": "ENG-8",
+                  "title": "Ticket ENG-8",
+                  "state": {
+                    "text": "done",
+                    "tone": "good",
+                    "state": "done"
+                  },
+                  "action": "ticket:ENG-8"
+                }
+              ],
+              "blocks": [],
+              "stack": [
+                {
+                  "id": "#30",
+                  "title": "Ticket ENG-21",
+                  "state": {
+                    "text": "#30",
+                    "tone": "fg",
+                    "state": "open"
+                  },
+                  "action": "pull:30"
+                },
+                {
+                  "id": "#31",
+                  "title": "Ticket ENG-22",
+                  "self": true,
+                  "state": {
+                    "text": "#31",
+                    "tone": "fg",
+                    "state": "open"
+                  },
+                  "action": "pull:31"
+                }
+              ],
+              "prs": [],
+              "self": {
+                "id": "ENG-22",
+                "title": "Ticket ENG-22",
+                "self": true,
+                "state": {
+                  "text": "in progress",
+                  "tone": "warn",
+                  "state": "progress"
+                },
+                "pr": "#31",
+                "action": "ticket:ENG-22"
+              },
+              "actions": [
+                {
+                  "id": "ticket:ENG-22",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-22",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-22"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-20",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-20",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-20"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-21",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-21",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-21"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-23",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-23",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-23"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-9",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-9",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-9"
+                  ]
+                },
+                {
+                  "id": "ticket:ENG-8",
+                  "key": "",
+                  "label": "ticket in Linear",
+                  "detail": "open ENG-8",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://linear.app/acme/issue/ENG-8"
+                  ]
+                },
+                {
+                  "id": "pull:30",
+                  "key": "",
+                  "label": "in Linear",
+                  "detail": "open #30 on its Linear review page",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--pr",
+                    "30",
+                    "--repo",
+                    "app"
+                  ]
+                },
+                {
+                  "id": "pull:31",
+                  "key": "",
+                  "label": "in Linear",
+                  "detail": "open #31 on its Linear review page",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--pr",
+                    "31",
+                    "--repo",
+                    "app"
+                  ]
+                }
+              ]
+            },
+            "kinds": [],
+            "usual": "",
+            "actions": [
+              {
+                "id": "checkout",
+                "key": "enter",
+                "label": "open it in a lane",
+                "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
+                "enabled": true,
+                "args": [
+                  "pr",
+                  "31",
+                  "--repo",
+                  "app",
+                  "--focus"
+                ]
+              },
+              {
+                "id": "review",
+                "key": "v",
+                "label": "try it out",
+                "detail": "its lane, with its servers up and the phone's code",
+                "enabled": true,
+                "args": [
+                  "review",
+                  "31",
+                  "--repo",
+                  "app",
+                  "--focus"
+                ]
+              },
+              {
+                "id": "linear-pr",
+                "key": "o",
+                "label": "in Linear",
+                "detail": "open #31 on its Linear review page",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "31",
+                  "--repo",
+                  "app"
+                ]
+              },
+              {
+                "id": "github",
+                "key": "",
+                "label": "on GitHub",
+                "detail": "open #31 on GitHub",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--pr",
+                  "31",
+                  "--repo",
+                  "app",
+                  "--github"
+                ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-22",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--url",
+                  "https://linear.app/acme/issue/ENG-22"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "checkout",
+              "key": "enter",
+              "label": "open it in a lane",
+              "detail": "its branch in a lane of its own, about the apps it touches; its lane when it has one",
+              "enabled": true,
+              "args": [
+                "pr",
+                "31",
+                "--repo",
+                "app",
+                "--focus"
+              ]
+            },
+            {
+              "id": "review",
+              "key": "v",
+              "label": "try it out",
+              "detail": "its lane, with its servers up and the phone's code",
+              "enabled": true,
+              "args": [
+                "review",
+                "31",
+                "--repo",
+                "app",
+                "--focus"
+              ]
+            },
+            {
+              "id": "linear-pr",
+              "key": "o",
+              "label": "in Linear",
+              "detail": "open #31 on its Linear review page",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "31",
+                "--repo",
+                "app"
+              ]
+            },
+            {
+              "id": "github",
+              "key": "",
+              "label": "on GitHub",
+              "detail": "open #31 on GitHub",
+              "enabled": true,
+              "args": [
+                "open",
+                "--pr",
+                "31",
+                "--repo",
+                "app",
+                "--github"
+              ]
+            },
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-22",
+              "enabled": true,
+              "args": [
+                "open",
+                "--url",
+                "https://linear.app/acme/issue/ENG-22"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ticket:app/ENG-40",
+          "kind": "ticket",
+          "attention": false,
+          "cells": {
+            "icon": {
+              "text": "a ticket of yours, without a lane",
+              "tone": "dim",
+              "state": "linear"
+            },
+            "state": {
+              "text": "todo",
+              "tone": "dim",
+              "state": "todo"
+            },
+            "status": {
+              "text": "no lane yet",
+              "tone": "dim",
+              "state": "wait"
+            },
+            "ticket": {
+              "text": "ENG-40",
+              "tone": "fg",
+              "state": "linear",
+              "action": "issue"
+            },
+            "title": {
+              "text": "Dark mode",
+              "tone": "fg"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "ENG-40",
+            "lines": [
+              "Dark mode"
+            ],
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "default": true,
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-40",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--url",
+                  "https://linear.app/acme/issue/ENG-40"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-40",
+              "enabled": true,
+              "args": [
+                "open",
+                "--url",
+                "https://linear.app/acme/issue/ENG-40"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ticket:app/ENG-41",
+          "kind": "ticket",
+          "attention": false,
+          "cells": {
+            "icon": {
+              "text": "a ticket of yours, without a lane",
+              "tone": "dim",
+              "state": "linear"
+            },
+            "pr": {
+              "text": "#22 +1",
+              "tone": "fg",
+              "state": "merged",
+              "action": "github"
+            },
+            "state": {
+              "text": "in progress",
+              "tone": "warn",
+              "state": "progress"
+            },
+            "status": {
+              "text": "merged · done?",
+              "tone": "magenta",
+              "state": "ready",
+              "on": "you"
+            },
+            "ticket": {
+              "text": "ENG-41",
+              "tone": "fg",
+              "state": "linear",
+              "action": "issue"
+            },
+            "title": {
+              "text": "Bigger buttons",
+              "tone": "fg"
+            }
+          },
+          "marks": [],
+          "menu": {
+            "title": "ENG-41",
+            "lines": [
+              "Bigger buttons"
+            ],
+            "graph": {
+              "tree": [],
+              "blocked_by": [],
+              "blocks": [],
+              "stack": [],
+              "prs": [
+                {
+                  "id": "#21",
+                  "title": "Buttons on the start page",
+                  "state": {
+                    "text": "#21",
+                    "tone": "fg",
+                    "state": "merged"
+                  },
+                  "action": "linked:https://github.com/acme/app/pull/21"
+                },
+                {
+                  "id": "#22",
+                  "title": "Buttons everywhere else",
+                  "state": {
+                    "text": "#22",
+                    "tone": "fg",
+                    "state": "merged"
+                  },
+                  "action": "linked:https://github.com/acme/app/pull/22"
+                }
+              ],
+              "self": {
+                "id": "ENG-41",
+                "self": true,
+                "state": {
+                  "text": "in progress",
+                  "tone": "warn",
+                  "state": "progress"
+                }
+              },
+              "actions": [
+                {
+                  "id": "linked:https://github.com/acme/app/pull/21",
+                  "key": "",
+                  "label": "on GitHub",
+                  "detail": "open #21 on GitHub",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://github.com/acme/app/pull/21"
+                  ]
+                },
+                {
+                  "id": "linked:https://github.com/acme/app/pull/22",
+                  "key": "",
+                  "label": "on GitHub",
+                  "detail": "open #22 on GitHub",
+                  "enabled": true,
+                  "args": [
+                    "open",
+                    "--url",
+                    "https://github.com/acme/app/pull/22"
+                  ]
+                }
+              ]
+            },
+            "kinds": [
+              "claude",
+              "codex"
+            ],
+            "usual": "claude",
+            "actions": [
+              {
+                "id": "open:0:claude",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "claude",
+                "args": [
+                  "open",
+                  "x",
+                  "--agent"
+                ]
+              },
+              {
+                "id": "open:0:codex",
+                "key": "1",
+                "label": "a blank agent",
+                "detail": "an agent in the lane",
+                "group": "open",
+                "enabled": true,
+                "kind": "codex",
+                "args": [
+                  "open",
+                  "x",
+                  "--agent",
+                  "--with",
+                  "codex"
+                ]
+              },
+              {
+                "id": "issue",
+                "key": "l",
+                "label": "ticket in Linear",
+                "detail": "open ENG-41",
+                "enabled": true,
+                "default": true,
+                "args": [
+                  "open",
+                  "--url",
+                  "https://linear.app/acme/issue/ENG-41"
+                ]
+              },
+              {
+                "id": "github",
+                "key": "o",
+                "label": "PR on GitHub",
+                "detail": "open #22 on GitHub",
+                "enabled": true,
+                "args": [
+                  "open",
+                  "--url",
+                  "https://github.com/acme/app/pull/22"
+                ]
+              }
+            ]
+          },
+          "actions": [
+            {
+              "id": "issue",
+              "key": "l",
+              "label": "ticket in Linear",
+              "detail": "open ENG-41",
+              "enabled": true,
+              "args": [
+                "open",
+                "--url",
+                "https://linear.app/acme/issue/ENG-41"
+              ]
+            },
+            {
+              "id": "github",
+              "key": "o",
+              "label": "PR on GitHub",
+              "detail": "open #22 on GitHub",
+              "enabled": true,
+              "args": [
+                "open",
+                "--url",
+                "https://github.com/acme/app/pull/22"
+              ]
             }
           ]
         }
@@ -2349,8 +4152,8 @@
     {
       "id": "mine",
       "kind": "mine",
-      "title": "your pull requests",
-      "subtitle": "open on GitHub, without a lane",
+      "title": "pull requests elsewhere",
+      "subtitle": "yours in other repos, and those that ask your review",
       "meta": [
         {
           "text": "2 yours",
@@ -2366,6 +4169,16 @@
           "id": "icon",
           "title": "",
           "chars": 2
+        },
+        {
+          "id": "ticket",
+          "title": "ticket",
+          "chars": 10
+        },
+        {
+          "id": "state",
+          "title": "",
+          "chars": 12
         },
         {
           "id": "ref",
@@ -2407,22 +4220,35 @@
             "pr": {
               "text": "#81",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "ref": {
               "text": "shop#81",
               "tone": "fg",
-              "state": "kitt"
+              "state": "kitt",
+              "action": "github"
             },
             "role": {
               "text": "yours",
               "tone": "dim",
               "state": "author"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "conflicts · rebase it",
               "tone": "bad",
-              "state": "me"
+              "state": "me",
+              "on": "lane"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "Faster images",
@@ -2476,7 +4302,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #81 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -2521,7 +4347,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #81 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -2551,22 +4377,35 @@
             "pr": {
               "text": "#5",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "ref": {
               "text": "someone/tool#5",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "github"
             },
             "role": {
               "text": "yours",
               "tone": "dim",
               "state": "author"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "ready to merge",
               "tone": "good",
-              "state": "ready"
+              "state": "ready",
+              "on": "you"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "Typo in the README",
@@ -2593,7 +4432,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #5 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -2610,7 +4449,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #5 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -2640,22 +4479,35 @@
             "pr": {
               "text": "#9",
               "tone": "fg",
-              "state": "open"
+              "state": "open",
+              "action": "github"
             },
             "ref": {
               "text": "acme/site#9",
               "tone": "fg",
-              "state": "github"
+              "state": "github",
+              "action": "github"
             },
             "role": {
               "text": "review",
               "tone": "accent",
               "state": "review"
             },
+            "state": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
+            },
             "status": {
               "text": "your review is asked",
               "tone": "warn",
-              "state": "me"
+              "state": "me",
+              "on": "you"
+            },
+            "ticket": {
+              "text": "",
+              "tone": "dim",
+              "state": "none"
             },
             "title": {
               "text": "A new theme",
@@ -2682,7 +4534,7 @@
                 "id": "github",
                 "key": "o",
                 "label": "on GitHub",
-                "detail": "open the pull request in the browser",
+                "detail": "open #9 on GitHub",
                 "enabled": true,
                 "args": [
                   "open",
@@ -2699,7 +4551,7 @@
               "id": "github",
               "key": "o",
               "label": "on GitHub",
-              "detail": "open the pull request in the browser",
+              "detail": "open #9 on GitHub",
               "enabled": true,
               "args": [
                 "open",
@@ -2754,6 +4606,14 @@
     {
       "key": "p",
       "label": "proof"
+    },
+    {
+      "key": "l",
+      "label": "ticket"
+    },
+    {
+      "key": "L",
+      "label": "PR"
     },
     {
       "key": "x",

@@ -157,3 +157,48 @@ func TestSetLocalProperty(t *testing.T) {
 		t.Fatalf("got %q: the other keys stay, the old value goes", data)
 	}
 }
+
+func TestSimAppMissing(t *testing.T) {
+	for out, want := range map[string]bool{
+		"xcrun simctl: An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=2): No such file or directory":               true,
+		"xcrun simctl: An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405): current state: Shutdown": false,
+		"xcrun simctl: Invalid device: 0000": false,
+	} {
+		if got := simAppMissing(fail("%s", out)); got != want {
+			t.Fatalf("simAppMissing(%q) = %v, want %v", out, got, want)
+		}
+	}
+}
+
+func TestBuildReleasesOnlyTheLockItTook(t *testing.T) {
+	t.Setenv("KITT_HOME", t.TempDir())
+	lane := Lane{Repo: "r", Name: "eng-1", Path: "/repo/r-lanes/eng-1"}
+
+	release, err := takeEmulatorForBuild(lane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if currentEmulatorLock() == nil {
+		t.Fatal("the build did not take the emulator")
+	}
+	release()
+	if held := currentEmulatorLock(); held != nil {
+		t.Fatalf("still held by %s after the build", held.Name)
+	}
+
+	if _, err := takeEmulator(lane, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if release, err = takeEmulatorForBuild(lane); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if currentEmulatorLock() == nil {
+		t.Fatal("the build released a lock the lane held before it")
+	}
+
+	other := Lane{Repo: "r", Name: "eng-2", Path: "/repo/r-lanes/eng-2"}
+	if _, err := takeEmulatorForBuild(other); err == nil {
+		t.Fatal("a build took the emulator another lane holds")
+	}
+}

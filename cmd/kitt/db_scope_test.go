@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,9 +11,6 @@ import (
 
 func scopedLane(t *testing.T, toml string) Lane {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("sh lines")
-	}
 	t.Setenv("KITT_HOME", t.TempDir())
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "kitt.toml"), []byte(toml), 0o644); err != nil {
@@ -26,7 +22,7 @@ func scopedLane(t *testing.T, toml string) Lane {
 const scopedToml = "[db]\nkind = \"supabase\"\n[[app]]\nname = \"api\"\nkind = \"backend\"\ndir = \".\"\nport = 8000\ndev = \"serve {db:DB_URL}\"\n%s[app.env]\nDATABASE_URL = \"{db:DB_URL}\"\n"
 
 func TestCheckPassesWithDatabaseDownWhenOnlyAppEnvUsesIt(t *testing.T) {
-	lane := scopedLane(t, strings.Replace(scopedToml, "%s", "checks = [\"true\"]\n", 1))
+	lane := scopedLane(t, strings.Replace(scopedToml, "%s", "checks = ["+tomlLine()+"]\n", 1))
 	f := &fakeDB{upNow: false}
 	useFake(t, f)
 	result, report := check(lane, true, "", false)
@@ -39,7 +35,7 @@ func TestCheckPassesWithDatabaseDownWhenOnlyAppEnvUsesIt(t *testing.T) {
 }
 
 func TestCheckLineWithDBPlaceholderNeedsTheDatabase(t *testing.T) {
-	lane := scopedLane(t, strings.Replace(scopedToml, "%s", "checks = [\"test {db:DB_URL} = pg://x\"]\n", 1))
+	lane := scopedLane(t, strings.Replace(scopedToml, "%s", "checks = ["+tomlLine("equal", "{db:DB_URL}", "pg://x")+"]\n", 1))
 	f := &fakeDB{upNow: false}
 	useFake(t, f)
 	result, report := check(lane, true, "", false)

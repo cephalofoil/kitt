@@ -82,7 +82,7 @@ func TestExpandBase(t *testing.T) {
 // check exits non-zero (its error) when a repo-level check fails, and passes when they pass.
 func TestCheckRunsRepoChecksAndFails(t *testing.T) {
 	w := newLaneWorld(t)
-	if err := os.WriteFile(filepath.Join(w.repo, "kitt.toml"), []byte("checks = [\"true\", \"echo boom; exit 3\", \"test {base} = origin/main\"]\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(w.repo, "kitt.toml"), []byte("checks = ["+tomlLine()+", "+tomlLine("print", "boom", "exit", "3")+", "+tomlLine("equal", "{base}", "origin/main")+"]\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	git(t, w.repo, "add", "kitt.toml")
@@ -93,7 +93,7 @@ func TestCheckRunsRepoChecksAndFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, report := check(lane, false, "", false)
-	if result.Passed != 2 || len(result.Failed) != 1 || result.Failed[0] != "repo: echo boom; exit 3" {
+	if result.Passed != 2 || len(result.Failed) != 1 || result.Failed[0] != "repo: "+line("print", "boom", "exit", "3") {
 		t.Fatalf("result %+v\n%s", result, report)
 	}
 	if !strings.Contains(report, "boom") {

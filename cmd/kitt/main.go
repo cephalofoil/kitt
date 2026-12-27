@@ -28,8 +28,16 @@ const usage = `kitt — lanes for parallel work
         [--no-up] [--no-phone]     phone's address is the same for every PR · on the base first · the checks after
         [--host ip] [--repo r]     · without starting servers · without the phone's address; no number: what is on it
   kitt agent [lane] [--prompt t] [--with k]  start the lane's agent, or hand the running one a prompt
+  kitt overview [repo] [--fresh] where everything stands and whose turn it is, a line each: the dashboard as text (--all: every repo)
+  kitt chats [repo] [--json]     who to write to: the main chat and the chat in each lane, by the names they have now
+  kitt main                      make the Claude Code chat this runs in the repo's main chat (/kitt:main does it)
   kitt ls [--all] [--json]       the lanes (--json adds each lane's Space and its Servers)
   kitt backlog [--repo r] [--json]  the repo's open issues (a Linear tracker: the team's issues in its ready state), and which has a lane
+  kitt issue [issue|lane] [--repo r] [--json]  one issue from the repo's tracker, GitHub or Linear: title, state, URL, description
+                                 and comments, newest last, kitt's own proof comments marked; no name is this lane's
+  kitt ticket [<issue> [lane]]   the lane's ticket: its own, else the one of its pull request; with an issue the lane is for that one
+        [--closes]                 from now on, and in a Linear repo its pull request is linked to it (--closes: merging it closes it)
+        [--pr n [--repo r]]        the same link for a pull request without a lane
   kitt tracker [login] [--repo r]  the repo's tracker and where its token comes from; login keeps a Linear API key (read without echo, mode 0600)
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator
         [--blank | --agent | --prompt t | --new-agent]  with a blank agent, one on its issue, one told t, or one more
@@ -52,9 +60,13 @@ const usage = `kitt — lanes for parallel work
   kitt release [lane] [--down]   hand the stack back; --down also stops the servers
   kitt who [--json]              which lane holds each repo's stack, and the emulator
   kitt open [lane] [app]         open the lane's web app in the browser
-  kitt open --pr <n> [--repo r]  open a pull request on GitHub
+  kitt open --pr <n> [--repo r] [--github]  open a pull request where the repo's tracker is: GitHub, or Linear's review page
+                                 (in Linear's desktop app when there is one); --github always opens it on GitHub
+  kitt open --ticket [lane]      open the lane's issue on GitHub or its ticket in Linear
   kitt env [lane]                the lane's ports
-  kitt status [lane]             the lane's ports, who holds the stack, and the database its env files point at
+  kitt rules [lane]              how this repo wants work done in a lane ([agent] rules in kitt.toml)
+  kitt status [lane] [--json]    the lane's ports, who holds the stack, and the database its env files point at;
+                                 --json: its tracker, ticket and proof (docs/contract.md)
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
         [--app a]                  one app's checks only; exits 1 when any check fails
   kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
@@ -70,15 +82,21 @@ const usage = `kitt — lanes for parallel work
                                  or wipe it to the lane's migrations and seed (reset and use both make the lane its owner)
   kitt fork <slice> [--lane l]   a sub-worktree of the lane for one slice: branch <lane-branch>-<slice> from its tip,
         [--apps a,b] [--no-setup]  installed (hooks included) so commits run the repo's hooks; kitt rm removes it
+  kitt card init [lane]          start the lane's test card: what is new, how to try it, what was not checked
+  kitt card post [file.md]       put it on the ticket (or the pull request without one): one comment, edited from then on
+        [--lane l] [--dry-run] [--not-visible why]
+  kitt card pair <before.png> <after.png> [--crop x,y,w,h] [--out f.png]  two shots side by side as one picture for it
+  kitt card [lane]               where the lane's card is, and whether the code changed since
   kitt proof begin [--wait 10m] [--hosted] [--keep-db]  take the emulator (and the stack in single mode), load the lane's app
   kitt proof shot <label>        a screenshot into the proof
   kitt proof add <file> [label]  any other image into the proof
   kitt proof end --pass|--fail   release the emulator and the stack, write the proof page
-  kitt proof open [lane]         look at a lane's proof
+  kitt proof open [lane] [--run]  look at a lane's proof: its ticket's newest proof sheet, else the last run's page (--run: always that)
   kitt proof sheet init [lane]   the issue's proof sheet from the lane's last proof: shots copied in, proof.json started
                                  (or moved to its next version); --issue names it when the lane has no ticket
   kitt proof sheet [spec|issue]  draw the sheet: panels (compare, feature, sequence), marks drawn onto the shots, the
         [--grid] [--out f.png]     acceptance criteria and the versions; --grid lays a pixel grid over every shot
+  kitt proof sheet html [spec|issue]  the sheet as one HTML file with its shots in it, to look through or publish
   kitt proof sheet marks <before.png> <after.png>  boxes around what differs between two shots, as marks
   kitt proof sheet grid <shot>   one shot with its pixel grid, for placing marks by hand
   kitt proof sheet post [spec|issue]  the sheet on the issue: one comment, edited on every new version
@@ -147,11 +165,11 @@ func main() {
 		return
 	}
 	commands := map[string]func([]string) error{
-		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "ls": cmdLs, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
-		"emu": cmdEmu, "client": cmdClient, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "adopt": cmdAdopt, "link": cmdLink,
-		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
+		"dash": cmdDash, "new": cmdNew, "backlog": cmdBacklog, "issue": cmdIssue, "ls": cmdLs, "overview": cmdOverview, "chats": cmdChats, "main": cmdMain, "list": cmdLs, "focus": cmdFocus, "up": cmdUp, "down": cmdDown,
+		"emu": cmdEmu, "client": cmdClient, "phone": cmdPhone, "env": cmdEnv, "check": cmdCheck, "proof": cmdProof, "card": cmdCard, "adopt": cmdAdopt, "link": cmdLink,
+		"rm": cmdRm, "review": cmdReview, "agent": cmdAgent, "rules": cmdRules, "logo": cmdLogo, "setup": cmdSetup, "pr": cmdPr, "open": cmdOpen, "detect": cmdDetect, "repo": cmdRepo, "init": cmdInit, "doctor": cmdDoctor,
 		"claim": cmdClaim, "release": cmdRelease, "who": cmdWho, "status": cmdStatus, "fork": cmdFork, "db": cmdDB,
-		"tracker": cmdTracker, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
+		"tracker": cmdTracker, "ticket": cmdTicket, "test": cmdTest, "prove": cmdProve, "ship": cmdShip, "herdr": cmdHerdr, "run-env": cmdRunEnv, "opencode": cmdOpencode,
 		"serve": cmdServe, "view": cmdView, "act": cmdAct, "config": cmdConfig, "restore": cmdRestore,
 	}
 	command, ok := commands[args[0]]
