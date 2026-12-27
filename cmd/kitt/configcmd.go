@@ -374,7 +374,8 @@ func configIssues(cfg RepoConfig) []ConfigIssue {
 	add("agent.rules", cfg.RulesErr)
 	add("proof.mode", cfg.ProofErr)
 	add("proof.sheet", cfg.SheetErr)
-	if len(cfg.Apps) == 0 {
+	// A library or a CLI has nothing to run: its own checks are what a lane needs of it.
+	if len(cfg.Apps) == 0 && len(cfg.Checks) == 0 {
 		issues = append(issues, ConfigIssue{Key: "app", Severity: "warning", Message: "kitt found no app to run", Fix: "add an [[app]] to kitt.toml (kitt init writes one)"})
 	}
 	ports := map[int]string{}

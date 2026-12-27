@@ -47,7 +47,7 @@ stop = "docker compose stop redis"  # when something outlives its terminal
 
 - `setup` and `checks` of an app run in its `dir`, through `cmd /C` on Windows and `sh -c` elsewhere; `dev` runs in the person's shell. A line for a team on both must work in both.
 - Placeholders: `{port}`, `{port:<app>}`, `{lane}`, `{slot}`, `{root}` (the lane), `{main}` (the main checkout), `{base}` (`origin/<base>`), `{db:KEY}` (see the database).
-- With no `[[app]]` in the file kitt uses the apps it detects. A repo with nothing to run (a library, a CLI) needs only `setup`, `checks` and `[test]`; the warning "kitt found no app to run" is then fine.
+- With no `[[app]]` in the file kitt uses the apps it detects. A repo with nothing to run (a library, a CLI) needs only `setup`, `checks` and `[test]`. With neither an app nor top-level `checks`, `kitt config test` warns.
 - `env_out = ".env.development.local"` in an app: kitt writes `[app.env]` into that gitignored file on each start. Only for apps whose env files win over the process's environment (dotenv with `override`).
 - `own = "touched"` in an app: a lane runs its own only when it changes the app's files, else it uses the main checkout's.
 

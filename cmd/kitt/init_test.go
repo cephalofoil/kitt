@@ -155,3 +155,19 @@ func TestSetupReferenceIsValid(t *testing.T) {
 		}
 	}
 }
+
+func TestNoAppIsOnlyAnIssueWithoutChecks(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		cfg  RepoConfig
+		want int
+	}{
+		{"neither apps nor checks", RepoConfig{}, 1},
+		{"only checks", RepoConfig{Checks: []string{"go test ./..."}}, 0},
+		{"only an app", RepoConfig{Apps: []App{{Name: "web", Port: 3000}}}, 0},
+	} {
+		if got := configIssues(c.cfg); len(got) != c.want {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+}
