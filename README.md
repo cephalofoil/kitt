@@ -12,6 +12,7 @@ Two parts:
   - the `lane` skill tells an agent how to work in a lane;
   - `/kitt:setup` sets a repo up: it reads the repo, asks you what the files do not say, writes `kitt.toml` and tries it ([kitt.toml](#kitttoml));
   - `/kitt:main` makes a chat the main one: it starts the lanes and leads them with you ([The main chat](#the-main-chat));
+  - `/kitt:factory-setup` sets up cloud runs: an API call with a ticket number, and a Claude cloud session builds it to a pull request ([Tickets in the cloud](#tickets-in-the-cloud));
   - `/kitt:proof-sheet` draws a full proof sheet when you ask for one and hands it to you as a page (its `prover` agent takes the shots on Sonnet);
   - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
 
@@ -720,6 +721,7 @@ plugin/
   skills/lane/     the lane skill (kitt:lane)
   skills/main/     the main chat (/kitt:main)
   skills/factory/  the cloud scheduled task's skill: a ticket number to a pull request (docs/cloud-plugin.md)
+  skills/factory-setup/  sets that task up with the person (/kitt:factory-setup), and holds its prompt
   agents/          the prover agent (kitt:prover)
   hooks/           the Claude Code mod: pr-watch's band, keys and tools
   tests/           the mod's tests, for `claude plugin test plugin`
@@ -732,7 +734,14 @@ plugin/
 
 Both hosts import `core/` and `types/` by relative path, and both installs keep those paths: Claude Code copies the whole plugin folder, and kitt writes the embedded files at the same places beside each other. There is no copy to keep in step.
 
-An API call with a ticket number can start a Claude scheduled task that implements the ticket in the cloud and ends with a pull request, pictures and a test card. It gets kitt as `kitt-cloud`, a small plugin built from the same folder by `go run ./cmd/cloudpack`: [docs/cloud-plugin.md](docs/cloud-plugin.md).
+## Tickets in the cloud
+
+An API call with a ticket number can start a Claude scheduled task that implements the ticket in the cloud, without your machine, and ends with a pull request, pictures and a test card on the ticket. Merging stays with you. It works for repos on GitHub with their tickets in Linear and a `kitt.toml`.
+
+1. Add kitt to your claude.ai account: at [Plugins](https://claude.ai/customize/plugins), **Add**, **Add marketplace**, `cephalofoil/kitt`, then add the plugin **kitt**. The install on your machine does not reach the cloud.
+2. Type `/kitt:factory-setup` in Claude Code, in the repo. It checks what a run needs, says what is missing, creates the task once you agree, and leads you through the API trigger on the website.
+
+How it works, how to call it and what to do when it fails: [docs/cloud-plugin.md](docs/cloud-plugin.md).
 
 ## Development
 
