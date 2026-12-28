@@ -12,7 +12,7 @@ Two parts:
   - the `lane` skill tells an agent how to work in a lane;
   - `/kitt:setup` sets a repo up: it reads the repo, asks you what the files do not say, writes `kitt.toml` and tries it ([kitt.toml](#kitttoml));
   - `/kitt:main` makes a chat the main one: it starts the lanes and leads them with you ([The main chat](#the-main-chat));
-  - `/kitt:factory-setup` sets up cloud runs: an API call with a ticket number, and a Claude cloud session builds it to a pull request ([Tickets in the cloud](#tickets-in-the-cloud));
+  - `/kitt:factory-setup` sets up cloud runs: `kitt cloud KITT-42`, and a Claude cloud session builds the ticket to a pull request ([Tickets in the cloud](#tickets-in-the-cloud));
   - `/kitt:proof-sheet` draws a full proof sheet when you ask for one and hands it to you as a page (its `prover` agent takes the shots on Sonnet);
   - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
 
@@ -63,6 +63,7 @@ kitt new 338                  # lane for issue 338: worktree, branch, env links,
 kitt new 412 --apps web       # a lane about the website: starts the web app, leaves the emulator alone
 kitt new settings-proto --prompt "/wayfinder settings across several screens"
 kitt new tryout --blank --up  # no ticket: a lane, a blank agent to talk to, its dev servers running
+kitt cloud ENG-42             # let the cloud build a ticket: prints the session's link (Tickets in the cloud, below)
 kitt issue 338                # read an issue from the repo's tracker, GitHub or Linear; in a lane, kitt issue reads its own
 ```
 
@@ -767,10 +768,13 @@ Both hosts import `core/` and `types/` by relative path, and both installs keep 
 
 ## Tickets in the cloud
 
-An API call with a ticket number can start a Claude scheduled task that implements the ticket in the cloud, without your machine, and ends with a pull request, pictures and a test card on the ticket. Merging stays with you. It works for repos on GitHub with their tickets in Linear and a `kitt.toml`.
+`kitt cloud KITT-42` starts a Claude scheduled task that implements the ticket in the cloud, without your machine, and prints the link to its session. The run ends with a pull request, pictures and a test card on the ticket. Merging stays with you. It works for repos on GitHub with their tickets in Linear and a `kitt.toml`.
 
 1. Add kitt to your claude.ai account: at [Plugins](https://claude.ai/customize/plugins), **Add**, **Add marketplace**, `cephalofoil/kitt`, then add the plugin **kitt**. The install on your machine does not reach the cloud.
 2. Type `/kitt:factory-setup` in Claude Code, in the repo. It checks what a run needs, says what is missing, creates the task once you agree, and leads you through the API trigger on the website.
+3. Type `kitt cloud login` in a terminal: it asks for the trigger's address and, without showing it, its token, and keeps both in kitt's own folder.
+
+When a lane, an open pull request or a run started in the last two hours has the ticket already, kitt says so and starts nothing. After a comment on the ticket, `kitt cloud KITT-42 --again` lets a new run go on with its pull request.
 
 How it works, how to call it and what to do when it fails: [docs/cloud-plugin.md](docs/cloud-plugin.md).
 

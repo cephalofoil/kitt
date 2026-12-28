@@ -6,14 +6,14 @@ argument-hint: "[owner/repo, when not this one]"
 
 # Set up cloud runs for a repo
 
-At the end an API call with a ticket number starts a Claude cloud session that implements the ticket and leaves a pull request and a test card (the skill `kitt:factory`). You check, create the task and guide; the person does what needs their account in a browser.
+At the end `kitt cloud <ticket>` starts a Claude cloud session that implements the ticket and leaves a pull request and a test card (the skill `kitt:factory`). You check, create the task and guide; the person does what needs their account in a browser.
 
 Talk plainly: the person may have never seen a scheduled task. Say what each step is for in one sentence, and give one step on the website at a time.
 
 Three rules hold throughout:
 
 - **Create or change nothing outside this chat before the person said yes to it**: no scheduled task, no commit, no change on GitHub.
-- **The API token never goes through you.** Do not ask for it, do not have it pasted here or typed after `!`, do not put it in a file. If it lands in the chat, do not use or repeat it: have the person press **Regenerate** on the task's page.
+- **The API token never goes through you.** Do not ask for it, do not have it pasted here or typed after `!`, do not put it in a file. If it lands in the chat, do not use or repeat it: have the person press **Regenerate** on the task's page and type `kitt cloud login` with the new one.
 - Report a check you could not make as "not checked", never as fine.
 
 ## 1. The repo
@@ -122,24 +122,16 @@ Only the website can make it. The person:
 
 1. opens the task's link, then the menu next to its name, **Edit**
 2. in the row **Trigger** chooses **+**, then **API**, and copies the **Fire URL**
-3. chooses **Generate token** and copies the token at once into a password manager, or the secrets of the tool that will make the call: it is shown only this once. It works immediately, **Save changes** is not needed
-
-Then give them the call for a terminal of their own, outside this chat, with their Fire URL (that is no secret) and `KITT_TASK_TOKEN` as the variable they put the token in:
+3. chooses **Generate token**: it is shown only this once, works immediately, and **Save changes** is not needed
+4. opens a terminal of their own (PowerShell, Terminal; not this chat, not after `!`), goes to the repo and types the command below. It asks for the Fire URL and then for the token, which is not shown while it is pasted
 
 ```bash
-curl -X POST "<Fire URL>" \
-  -H "Authorization: Bearer $KITT_TASK_TOKEN" \
-  -H "anthropic-version: 2023-06-01" \
-  -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
-  -H "Content-Type: application/json" -d '{"text": "ENG-42"}'
+kitt cloud login
 ```
 
-In PowerShell:
+kitt keeps both in its own folder on this machine, never in the repo. Do not run the command yourself, it refuses without a person at the terminal, and do not read the file it writes. `kitt cloud` says whether it is there and for which task; you may run that. "no repos registered" or "not in a registered repo": `kitt repo add` in the repo first. An unknown command `cloud`: this machine's kitt is too old, it needs an update.
 
-```powershell
-Invoke-RestMethod -Method Post "<Fire URL>" -ContentType "application/json" -Body '{"text": "ENG-42"}' -Headers @{
-  Authorization = "Bearer $env:KITT_TASK_TOKEN"; "anthropic-version" = "2023-06-01"; "anthropic-beta" = "experimental-cc-routine-2026-04-01" }
-```
+From then on **`kitt cloud ENG-42`** starts a run and prints the link to its session, and `kitt cloud ENG-42 --again` one more for the same ticket.
 
 Anyone with the token can start runs on their account, nothing else.
 
@@ -161,4 +153,4 @@ The answer has the session's id; its link is `https://claude.ai/code/session_…
 
 ## 6. Hand over
 
-In a few lines: what is set up, with the task's link; what the trial run gave; what is still open, first of all a default branch without protection or a repo without CI. And how it goes on: the call with a ticket number starts a run, a comment on the ticket and the same call again continues it, and merging stays with a person.
+In a few lines: what is set up, with the task's link; what the trial run gave; what is still open, first of all a default branch without protection or a repo without CI. And how it goes on: `kitt cloud <ticket>` starts a run, a comment on the ticket and `kitt cloud <ticket> --again` continues it, and merging stays with a person.
