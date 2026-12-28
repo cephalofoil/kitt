@@ -6,7 +6,7 @@ A run can look at a change only when the project's database, api and app run in 
 
 ```toml
 [cloud]
-install = ["docker compose pull"]                  # what the machine lacks: a CLI, images
+install = ["docker pull postgres:17"]               # what the machine lacks: a CLI, images
 start = ["docker compose up -d", "./scripts/api-start.sh"]   # database, api; each line returns
 ready = ["curl -fsS http://localhost:8000/health"]           # exits 0 once everything answers
 stop = ["docker compose down"]
