@@ -452,6 +452,7 @@ func renderConfig(cfg RepoConfig) string {
 	b.WriteString(renderSection("db", cfg.DB))
 	b.WriteString(renderSection("test", cfg.Test))
 	b.WriteString(renderSection("ship", cfg.Ship))
+	b.WriteString(renderSection("cloud", cfg.Cloud))
 	b.WriteString(renderSection("doctor", cfg.Doctor))
 
 	for _, app := range cfg.Apps {
@@ -479,6 +480,9 @@ func renderConfig(cfg RepoConfig) string {
 		}
 		if app.Dev != "" {
 			fmt.Fprintf(&b, "dev = %s\n", tomlString(app.Dev))
+		}
+		if app.CloudDev != "" {
+			fmt.Fprintf(&b, "cloud_dev = %s\n", tomlString(app.CloudDev))
 		}
 		if app.Stop != "" {
 			fmt.Fprintf(&b, "stop = %s\n", tomlString(app.Stop))
@@ -517,7 +521,7 @@ func renderConfig(cfg RepoConfig) string {
 	b.WriteString(`
 # Placeholders in dev, stop, setup, checks and env values:
 #   {port} this app's port in the lane · {port:<app>} another app's · {lane} · {slot} · {root} the lane · {main} the main checkout
-# Keys an app can have: port_env, shared, lazy, dev, stop, env_files, env_out, setup, checks, and [app.env].
+# Keys an app can have: port_env, shared, lazy, dev, cloud_dev, stop, env_files, env_out, setup, checks, and [app.env].
 # env_out = ".env.development.local" writes [app.env] and port_env into that (gitignored) file on every up,
 # for setups that read env files over the process env (dotenv with override in app.config.js).
 # [stack] mode = "single" runs one lane's servers at a time (keep = ["db"] never stops those apps).

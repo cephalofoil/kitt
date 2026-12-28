@@ -39,6 +39,7 @@ Start from `kitt detect` and read what it cannot see: the scripts in `package.js
 | Env files | gitignored files a fresh checkout lacks: `link`; the ones that mean "local": `env_files` |
 | Database | `[db]`, and whether one database serves all lanes |
 | Tests | `[test]` unit, db, e2e: only layers the repo has |
+| Cloud | `[cloud]` and an app's `cloud_dev`, only when the person wants cloud runs (`/kitt:factory-setup`) and the project has a database or an api. An existing section: check it, do not drop it |
 
 Do not invent a command: each one comes from a file you read. For env files, the names of the variables are enough: take them from an example file, or list only the names, and never print a value.
 

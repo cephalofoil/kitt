@@ -1,6 +1,6 @@
 {
   "name": "kitt",
-  "version": "0.12.1",
+  "version": "0.13.1",
   "description": "The agent side of kitt: the lane skill (ports, checks, the test card a lane ends with), /kitt:setup to write a repo's kitt.toml and try it, /kitt:factory-setup to let a cloud scheduled task build tickets with kitt:factory, /kitt:main for the chat that starts and leads the lanes, /kitt:proof-sheet for a full proof sheet as a page on demand (its prover agent takes the shots on the shared emulator), and pr-watch above the prompt (the branch PR with its checks, the lane's ticket and proof with keys that open them, uncommitted work with a commit-and-push key, and how far the branch is behind with a rebase key).",
   "types": "./pr-watch/types/index.d.ts",
   "author": {

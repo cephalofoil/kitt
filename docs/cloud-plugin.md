@@ -4,7 +4,7 @@
 
 The session has no `~/.claude` of yours: kitt reaches it only as a plugin of the claude.ai account the task belongs to. That is the same `kitt` as on your machine, from the same marketplace. The `kitt` program is not in the cloud: a session is a machine of its own, so lanes, ports and the emulator have nothing to do there.
 
-Without a ticket number the skill only diagnoses whether it arrived, and changes nothing.
+Without a ticket number the skill only diagnoses, and changes nothing: whether it arrived and, for a project with `[cloud]`, whether its stack runs there ([below](#a-project-with-a-database-or-an-api)).
 
 ## Set it up
 
@@ -34,9 +34,39 @@ The last two are the independent control. The skill promises not to push to the 
 
 ### The scheduled task
 
-At [Claude → Scheduled Tasks](https://claude.ai/code/routines): one repo, the Linear connector and no other, no schedule, an API trigger. Claude Code can create the task, but not the API trigger and its token: those exist only on the website. The environment needs no setup script, and the default network access (limited, with package managers) is enough: Chrome is there, and Linear's uploads go to `storage.googleapis.com`, which it allows.
+At [Claude → Scheduled Tasks](https://claude.ai/code/routines): one repo, the Linear connector and no other, no schedule, an API trigger. Claude Code can create the task, but not the API trigger and its token: those exist only on the website. Without a `[cloud]` section the environment needs no setup script, and the default network access (limited, with package managers) is enough: Chrome is there, and Linear's uploads go to `storage.googleapis.com`, which it allows.
 
 The prompt is the text of [task-prompt.txt](../plugin/skills/factory-setup/task-prompt.txt), unchanged. It has to name the `routine-fire-payload` block: without that the payload is only text to the run.
+
+## A project with a database or an api
+
+`[cloud]` in `kitt.toml` says how the project runs in a cloud session. On your machine it changes nothing. A repo without it runs as before.
+
+```toml
+[cloud]
+install = ["docker pull postgres:17"]                # what the machine lacks: a CLI, images
+start = ["docker compose up -d"]                     # database, api; each line returns, and may run twice
+ready = ["curl -fsS http://localhost:8000/health"]   # has to exit 0 before the run goes on
+stop = ["docker compose down"]
+stack_wait = "15m"                                   # start and ready together; default 10m
+checks_wait = "25m"                                  # for the pull request's checks; default 10m
+
+[[app]]
+name = "mobile"
+cloud_dev = "bunx expo start --web --port {port}"    # in place of dev, only in the cloud
+```
+
+- The lines run one after the other through `sh -c` in the repo's root. `{port:<app>}` (an `[[app]]` of the file with a `port`: its base port), `{root}` and `{base}` are filled; a bare `{port}` and `{db:KEY}` are not, and `install` takes no placeholder.
+- `ready` is asked every few seconds until it exits 0 or the time is up, and a try that hangs is broken off, the first after 30 seconds. So a plain `curl` will do.
+- A run starts the stack only for a ticket that needs it: for a look in the browser, or for a check that needs the database. It starts Docker's daemon when there is one and it does not run.
+- The test account, the way to sign in, and any switches or headers Chrome needs stand in `[proof] guide`.
+- `kitt config test` says what is wrong with the section.
+
+**When the stack does not start,** the ticket is built all the same. The card and the pull request say what nobody looked at and which command failed; a check that needed the stack is `not run`, which makes the result `RED`.
+
+**The environment.** `install` becomes the setup script of an environment of the project's own ([setup-script.sh](../plugin/skills/factory-setup/setup-script.sh)); `Default` stays as it is. By [the docs](https://code.claude.com/docs/en/cloud-environments) an environment keeps files and pulled images, but no running program, when the script takes less than about five minutes, for about two days; a session has about 4 CPUs, 16 GB of memory and 30 GB of disk. Only the website can create one; `/kitt:factory-setup` writes the script and leads through it. Without it, or after a change of `install`, a run installs by itself and says so: slower, not broken. No keys go into an environment: everyone who uses it can read them.
+
+**Try it before the first ticket.** A run without a ticket number (**Run now** on the task's page, or `/kitt:factory-setup`) starts the stack, signs in, takes a picture, and ends with `KITT STACK DIAGNOSIS`: the times, what failed, and where to put it right. It pushes nothing and writes on no ticket.
 
 ## Run it
 
@@ -85,6 +115,7 @@ When `kitt cloud` itself says no, it says what to do: the token does not fit the
 | the skill is listed, the call fails or `BLOCKED` names a path or a file | the skill or the plugin's version |
 | the diagnosis is all there is | no ticket number reached the skill: does the prompt name the `routine-fire-payload` block, and has the call a `text`? |
 | `BLOCKED` at the ticket | the Linear connector is not on the task, or `[tracker] team` in `kitt.toml` is another team |
+| `KITT STACK DIAGNOSIS` says `FAILED`, or the result's `stack` line says `not ready` | the project's stack: the line names the command and the reason |
 | the report says `OK`, an error names a hook | a hook: kitt's own only watch the branch and hold back a merge |
 
 A cloud environment can have hooks of its own: in the first diagnosis run a stop hook asked for an unpushed commit to be pushed.

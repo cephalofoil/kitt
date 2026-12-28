@@ -63,6 +63,14 @@ Closes {ticket}
 "quoted" \\ {checks}
 """
 
+[cloud]
+install = ["docker pull postgres:17"]
+start = ["docker compose up -d"]
+ready = ["curl -fsS http://localhost:8000/health"]
+stop = ["docker compose down"]
+stack_wait = "15m"
+checks_wait = "1h30m"
+
 [[doctor.check]]
 name = "tool"
 run = "tool --version"
@@ -81,6 +89,7 @@ port = 8081
 own = "touched"
 phone = "shared"
 scheme = "mine"
+cloud_dev = "bunx expo start --web --port {port}"
 [app.env]
 API = "http://localhost:{port:mobile}"
 `
@@ -110,7 +119,7 @@ func TestRenderConfigLeavesDefaultsOut(t *testing.T) {
 	t.Setenv("KITT_HOME", t.TempDir())
 	writeToml(t, root, "[[app]]\nname = \"m\"\nkind = \"expo\"\ndir = \".\"\nport = 8081\n")
 	text := renderConfig(loadRepoConfig(root, ""))
-	for _, unwanted := range []string{"[tracker]", "[agent]", "[proof]", "[db]", "[test]", "[ship]", "[device]", "[doctor]", "[[journey]]", "scheme =", "package ="} {
+	for _, unwanted := range []string{"[tracker]", "[agent]", "[proof]", "[db]", "[test]", "[ship]", "[device]", "[doctor]", "[cloud]", "[[journey]]", "cloud_dev =", "scheme =", "package ="} {
 		if strings.Contains(text, "\n"+unwanted) {
 			t.Errorf("%s was written, though the repo did not set it:\n%s", unwanted, text)
 		}

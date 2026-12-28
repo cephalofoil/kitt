@@ -457,6 +457,20 @@ env_out = ".env.development.local"   # gitignored: kitt writes [app.env] into it
 EXPO_PUBLIC_API_URL = "http://localhost:{port:api}"
 ```
 
+`[cloud]` is only for [tickets in the cloud](#tickets-in-the-cloud): how the project's database and api run in a Claude cloud session. Your lanes never use it, and a repo without a backend does not need it.
+
+```toml
+[cloud]
+install = ["docker pull postgres:17"]                # what a cloud machine lacks (a CLI, images)
+start = ["docker compose up -d"]                     # brings the stack up and returns
+ready = ["curl -fsS http://localhost:8000/health"]   # exits 0 once the stack answers; needed with start
+stop = ["docker compose down"]
+# stack_wait = "10m"       # how long start and ready may take together
+# checks_wait = "10m"      # how long a run waits for its pull request's checks
+```
+
+An app's `cloud_dev` starts it there in place of `dev`, such as Expo's web version instead of the dev client. More in [docs/cloud-plugin.md](docs/cloud-plugin.md#a-project-with-a-database-or-an-api).
+
 `[app.env]` reaches the dev server as its environment. Some setups read env files into the client bundle with those files winning over that environment, so a linked `.env.local` from the main checkout can send every lane's app to the main checkout's api. `env_out` names a file in the app's directory that `kitt up` writes the lane's `[app.env]` and `port_env` values into, sorted, mode 0600, before it starts the app; env files' values are never copied into it. Pick one the bundler reads last and the repo ignores; kitt warns when git would commit it and refuses a symlink (a linked file is the main checkout's). Expo CLI's own loader is not one of them: it leaves a variable the process already has alone, as its source reads (not run here). `env_out` matters where something else reads the files (an `app.config.js` that loads dotenv with `override`, `react-native-dotenv`) or Metro is started without kitt's environment; more in [docs/single-mode.md](docs/single-mode.md#what-is-written).
 
 The file's name decides whether it wins. Expo reads `.env.development.local`, `.env.local`, `.env.development` and `.env`, the first winning; when `.env.local` is linked from the main checkout, use `.env.development.local`. For an `expo` app, `kitt up` and `kitt doctor` warn when a file under `link` in the app's directory comes before `env_out` in that order (other kinds are not checked: Vite and Next order their files differently).
@@ -771,7 +785,7 @@ Both hosts import `core/` and `types/` by relative path, and both installs keep 
 `kitt cloud KITT-42` starts a Claude scheduled task that implements the ticket in the cloud, without your machine, and prints the link to its session. The run ends with a pull request, pictures and a test card on the ticket. Merging stays with you. It works for repos on GitHub with their tickets in Linear and a `kitt.toml`.
 
 1. Add kitt to your claude.ai account: at [Plugins](https://claude.ai/customize/plugins), **Add**, **Add marketplace**, `cephalofoil/kitt`, then add the plugin **kitt**. The install on your machine does not reach the cloud.
-2. Type `/kitt:factory-setup` in Claude Code, in the repo. It checks what a run needs, says what is missing, creates the task once you agree, and leads you through the API trigger on the website.
+2. Type `/kitt:factory-setup` in Claude Code, in the repo. It checks what a run needs, says what is missing, creates the task once you agree, and leads you through the API trigger on the website. For a project with a database or an api it also helps with [`[cloud]`](#kitttoml) and the environment, and tries the stack before the first ticket.
 3. Type `kitt cloud login` in a terminal: it asks for the trigger's address and, without showing it, its token, and keeps both in kitt's own folder.
 
 When a lane, an open pull request or a run started in the last two hours has the ticket already, kitt says so and starts nothing. After a comment on the ticket, `kitt cloud KITT-42 --again` lets a new run go on with its pull request.

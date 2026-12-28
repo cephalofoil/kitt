@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Implement one ticket in a Claude cloud session, from the ticket number an API call sends to a pull request with pictures and a test card on the ticket. Without a ticket number it only diagnoses whether kitt's plugin reached this session and changes nothing. Only when a task or a person names this skill (kitt:factory). To set cloud runs up, use kitt:factory-setup instead.
+description: Implement one ticket in a Claude cloud session, from the ticket number an API call sends to a pull request with pictures and a test card on the ticket. Without a ticket number it only diagnoses - whether kitt's plugin reached this session and, with [cloud] in kitt.toml, whether the project's stack starts and its app can be seen signed in - and changes nothing. Only when a task or a person names this skill (kitt:factory). To set cloud runs up, use kitt:factory-setup instead.
 ---
 
 # From a ticket number to a pull request
@@ -51,7 +51,7 @@ reason:        <only when BLOCKED: the step that failed and its exact error>
 
 `OK` needs all of it: both files read from the plugin's folder, and no other copy found. Anything else is `BLOCKED`, and the run ends here.
 
-**The run also ends here, with nothing changed, when** there is no `routine-fire-payload` block and the prompt gives no ticket number, or when this is no cloud session. Then the diagnosis is the whole result.
+**The run also ends here, with nothing changed, when** this is no cloud session, or when there is no `routine-fire-payload` block and the prompt gives no ticket number. In the second case, look into `kitt.toml` first: with a `[cloud]` section, go through [stack-diagnosis.md](stack-diagnosis.md) and end with its block. Without one, the diagnosis above is the whole result.
 
 ## 2. The ticket
 
@@ -74,7 +74,24 @@ What `kitt.toml` means here, where each line is run with `sh -c`:
 - `{port}` is the app's `port`, `{port:x}` that of app x, `{base}` is `origin/<base>`, `{root}` and `{main}` are the repo's root, `{lane}` is the branch, `{slot}` is 0.
 - `[app.env]` goes into the environment of `dev`; with `env_out`, write it into that file as well.
 - `link` and `env_files` name files of somebody's machine. They are not here. When the app needs one, say so on the card; do not invent keys.
-- Lines about a database, a device or a hosted service that cannot run here are **not run**, and are reported as that.
+- Lines about a database, a device or a hosted service that cannot run here are **not run**, and are reported as that. With `[cloud]` the project's database and api can run here: see below.
+
+**`[cloud]`** says how the project runs in this session. Without it, skip this. With it, `stack.py` is the only way the stack is started and stopped:
+
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/factory/stack.py" start > /tmp/stack.txt 2>&1      # in the background: it can take longer than one command may
+python3 "${CLAUDE_PLUGIN_ROOT}/skills/factory/stack.py" stop
+```
+
+- **When:** as soon as the ticket needs it, for a look in the browser or for a check that talks to a database or an api, before the first of the two, and after the `setup` lines (step 5). A ticket that needs neither does not start it. A section with only `install` counts as well: run `start` before the first check.
+- **The result** is the last line of its output, once the command has ended: `STACK READY`, `STACK NONE` (nothing to start), or `STACK NOT READY` with the line that failed, and the end of what it printed above that.
+- **It runs the code it was started with.** When a later commit changes what it runs (the api, a migration, the seed), stop and start it before the next checks and pictures.
+- **With the stack ready**, the `db` lines of `[test]` belong to the checks when the change touches the database or the code that talks to it.
+
+**When it is not ready, the ticket goes on without it.** Start it a second time only when the reason looks like a passing one (a download that broke off). When your change is the reason, that is a correction round of step 5. Otherwise leave it: do not start its parts by hand, do not change `[cloud]` or the scripts it calls to get past it. Then
+
+- what needed it was **not looked at** and **not run**, never "checked", and no picture of an empty or broken page stands in for it. A check that fails only because the stack is missing is `not run`, and no correction round. With one of those the result is `RED`; a missing look in the browser alone does not make it `RED`;
+- the card, under "Not checked", and the pull request, above the table, both say what was not looked at and the reason: which command failed, and how, in a few words of your own. Do not paste its output: keys can stand in it.
 
 ## 4. The branch
 
@@ -96,7 +113,7 @@ gh api "repos/{owner}/{repo}/pulls?state=all&per_page=100" --paginate --jq '.[] 
 1. Run the setup of the repo and of the apps the change is about.
 2. When the change will be visible, take the picture of **before** now (step 6).
 3. Implement what the ticket asks, and tests with it where the repo has tests. Where the ticket leaves something open, decide it, and name the decision on the card. Stop (step 9) only when no sensible decision is possible.
-4. While you build, run whatever helps. When you think it is done, commit in the repo's style (when a hook fails, fix what it reports), and run **all checks** on that commit: those of every app you touched, the repo's own, and the `unit` lines of `[test]` that are not among them. Note each line with its exit code.
+4. While you build, run whatever helps. When you think it is done, commit in the repo's style (when a hook fails, fix what it reports), and run **all checks** on that commit: those of every app you touched, the repo's own, and the `unit` lines of `[test]` that are not among them (with a stack its `db` lines too, step 3). Note each line with its exit code.
 5. Something your change broke is red: that is a **correction round**. Fix it, commit, and run **all checks** again, not only the red ones.
 
 **Two correction rounds, then it ends.** The whole run has two, and a red check on GitHub (step 7) counts like one here. What is still red after the second stays red: go on to the pull request and the card, and end as `RED`. Do not start a third, also when the fix looks close.
@@ -117,14 +134,16 @@ A test that was there before and is changed, moved or deleted; the `checks` or `
 
 For a change a person can see in a web app. For anything else leave the pictures out and say why on the card. `[proof] mode = "off"` means no pictures.
 
-Start the app with its `dev` line in the background and wait until its port answers. An Expo app: its web version, when it has one; native screens cannot be seen here, and the card says that.
+With `[cloud]`, the stack comes first (step 3). Does the app's port answer after that, the stack has started the app too. Otherwise start the app in the background, with its `cloud_dev` line, or its `dev` line when it has none, and wait until its port answers. An Expo app: its web version, when it has one; native screens cannot be seen here, and the card says that.
+
+**Signing in.** `[proof] guide` names the test accounts and how to sign in; use those and no others, and make up no account the project does not have. Write the signing in once, as a file your steps files import. What the guide says about switches for Chrome or headers goes to `shoot.mjs` (below). Before a picture counts as one of the signed-in app, it has to show it: a sign-in page or an error is no proof. When signing in does not work, the screens behind it were not looked at, and card and pull request say so with the reason, as with a stack that is not ready.
 
 ```bash
 npm install --no-save --no-audit --no-fund --prefix /tmp/kitt-browser playwright-core@1.66.1    # once
 node "${CLAUDE_PLUGIN_ROOT}/skills/factory/shoot.mjs" http://localhost:3000/ /tmp/after.png --steps /tmp/steps.mjs
 ```
 
-`shoot.mjs` opens the page in the session's Chrome (`CHROME_PATH`) and prints what the page logged as errors. The steps file is yours: `export default async (page) => { ... }`, with Playwright's `page`, brings the app into the state to show and fails when it does not get there. Without it the page is shot as it loads. `--size 390x844` sets the window, `--clip "<selector>"` cuts to one element.
+`shoot.mjs` opens the page in the session's Chrome (`CHROME_PATH`) and prints what the page logged as errors. The steps file is yours: `export default async (page) => { ... }`, with Playwright's `page`, brings the app into the state to show and fails when it does not get there. Without it the page is shot as it loads. `--size 390x844` sets the window, `--clip "<selector>"` cuts to one element, `--browser-arg="--switch"` starts Chrome with a switch, and `--response-header "Name: value"` adds a header to the app's own pages and scripts, for one its dev server does not send; the last two can be given more than once.
 
 Use the change as a person would: the main way through it and one edge case. Then **open every picture with the Read tool and look**. It has to show what the card says it shows; fix the app or the picture when it does not. One to three pictures, at best before and after of the same place, cut to what changed. Only invented data on them, never real people's.
 
@@ -159,7 +178,7 @@ gh api -X PATCH "repos/{owner}/{repo}/pulls/<number>" -F body=@/tmp/pr.md --jq '
 
 A `RED` result is opened as a draft (`-F draft=true`), and so is every result when `kitt.toml` has `draft = true` under `[ship]`. When GitHub refuses drafts here, open it normally with `[red checks]` before the title.
 
-Then read the pull request's checks (`gh api "repos/{owner}/{repo}/commits/<sha>/check-runs"`), wait up to ten minutes for them. A red one that your change caused is a correction round of step 5, if one is left: fix it, run all checks again, take again the pictures it made old, push, and bring the body up to date with the new commit. No checks, or not done in time: say that.
+Then read the pull request's checks (`gh api "repos/{owner}/{repo}/commits/<sha>/check-runs"`), wait for them for up to `checks_wait` in `[cloud]`, ten minutes without it. A red one that your change caused is a correction round of step 5, if one is left: fix it, run all checks again, take again the pictures it made old, push, and bring the body up to date with the new commit. No checks, or not done in time: say that.
 
 ## 8. The test card
 
@@ -183,7 +202,7 @@ For a valid ticket only: the same single comment, in two or three sentences, say
 
 ## 10. The end
 
-Stop what you started. The run ends with its report, and nothing wakes it again: do not subscribe to the pull request's activity (`subscribe_pr_activity`), also when the session suggests it, and set no reminder and no wake-up. If the session is subscribed all the same, unsubscribe now. Changes come as a comment on the ticket and a new run; two sessions on one branch would get in each other's way. End with this block and nothing after it:
+Stop what you started, the stack with `stack.py stop`. The run ends with its report, and nothing wakes it again: do not subscribe to the pull request's activity (`subscribe_pr_activity`), also when the session suggests it, and set no reminder and no wake-up. If the session is subscribed all the same, unsubscribe now. Changes come as a comment on the ticket and a new run; two sessions on one branch would get in each other's way. End with this block and nothing after it:
 
 ```
 KITT FACTORY RESULT
@@ -194,6 +213,7 @@ commit:        <the last commit, on which all checks ran> | none
 pull request:  <url> | none
 test card:     posted | updated | none
 pictures:      <how many, and where they are seen: pull request, ticket> | none: <why>
+stack:         ready, <seconds> | not ready: <which line, and why> | not needed | none in kitt.toml
 checks:        <each line: green, red or not run>
 corrections:   <0, 1 or 2 rounds>
 reason:        <only for RED and BLOCKED>
