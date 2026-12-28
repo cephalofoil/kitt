@@ -32,7 +32,8 @@ func TestPackageOfTheRealPlugin(t *testing.T) {
 		}
 	}
 	// No hooks, no agents, no other skill.
-	want := []string{manifestPath, "skills/factory/SKILL.md", "skills/factory/marker.json"}
+	want := []string{manifestPath, "skills/factory/SKILL.md", "skills/factory/card.md", "skills/factory/marker.json",
+		"skills/factory/pictures.mjs", "skills/factory/shoot.mjs"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("files %v, want %v", got, want)
 	}

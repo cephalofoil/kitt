@@ -3,3 +3,4 @@
 *.json text eol=lf
 *.ts text eol=lf
 *.tsx text eol=lf
+*.mjs text eol=lf

@@ -24,7 +24,7 @@ import (
 const (
 	cloudName    = "kitt-cloud"
 	manifestPath = ".claude-plugin/plugin.json"
-	description  = "kitt in a cloud scheduled task: the factory skill, without the hooks, the emulator's agent and the lane skills of the local plugin."
+	description  = "kitt in a cloud scheduled task: the factory skill takes a ticket number to a pull request with pictures and a test card. Without the hooks, the emulator's agent and the lane skills of the local plugin."
 )
 
 // carried is what the package takes from plugin/. The hooks module and the prover
