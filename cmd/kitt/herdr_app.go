@@ -18,6 +18,8 @@ import (
 type appBackend struct {
 	cached *appList
 	at     time.Time
+	// shells are, per space this run of kitt made, the tab it came with.
+	shells map[string]appMade
 }
 
 // appList is what `herdr-app ls` prints.
@@ -249,8 +251,48 @@ func (a *appBackend) open(lane Lane, focus bool) (string, error) {
 	if err := a.repoSpace(list, lane.Main); err != nil {
 		return "", err
 	}
-	made, err := a.do("space.new", map[string]any{"name": lane.Name, "folder": lane.Path, "focus": focus})
+	return a.laneSpace(lane.Name, lane.Path, focus)
+}
+
+// laneSpace makes a lane's space and keeps in mind the shell it comes with.
+func (a *appBackend) laneSpace(name, path string, focus bool) (string, error) {
+	made, err := a.do("space.new", map[string]any{"name": name, "folder": path, "focus": focus})
+	if err == nil && made.Space != "" {
+		if a.shells == nil {
+			a.shells = map[string]appMade{}
+		}
+		a.shells[made.Space] = made
+	}
 	return made.Space, err
+}
+
+// closeShell closes the shell a space came with, once an agent has a tab there:
+// nobody asked for it, and in the sidebar it is a row that says nothing. Only
+// one this run of kitt made, and only while nothing runs in it; a space that was
+// there before keeps its tabs. When the agent ends, its tab is a shell again.
+func (a *appBackend) closeShell(space string) {
+	made, ok := a.shells[space]
+	if !ok || made.Tab == "" || made.Terminal == "" {
+		return
+	}
+	delete(a.shells, space)
+	out, err := runTimeout("", 5*time.Second, tool("hc"), "get", made.Terminal, "--json")
+	if err != nil || !idleShell([]byte(out)) {
+		return
+	}
+	_, _ = a.do("tab.close", map[string]any{"id": made.Tab, "confirmed": true})
+}
+
+// idleShell is whether a terminal, as `hc get --json` prints it, runs its own
+// shell and nothing else. What cannot be read counts as busy.
+func idleShell(data []byte) bool {
+	var t struct {
+		PID        int `json:"pid"`
+		Foreground *struct {
+			PID int `json:"pid"`
+		} `json:"foreground"`
+	}
+	return json.Unmarshal(data, &t) == nil && t.PID != 0 && t.Foreground != nil && t.Foreground.PID == t.PID
 }
 
 // repoSpace makes sure the repo's main checkout has a space. Herdr's sidebar
@@ -278,8 +320,7 @@ func (a *appBackend) newWorktree(repoPath, branch, base, path, label string, foc
 			return "", err
 		}
 	}
-	made, err := a.do("space.new", map[string]any{"name": label, "folder": path, "focus": focus})
-	return made.Space, err
+	return a.laneSpace(label, path, focus)
 }
 
 func (a *appBackend) close(space string) error {
@@ -292,8 +333,8 @@ func (a *appBackend) focusAgent(terminal string) error {
 	return err
 }
 
-// startAgent starts the agent in a tab of its own: the space's shell is the
-// person's, nothing is typed into it.
+// startAgent starts the agent in a tab of its own: nothing is typed into the
+// space's shell, which closes when kitt just made it (closeShell).
 func (a *appBackend) startAgent(space string, lane Lane, kind, _ string, tab string, env map[string]string) (string, error) {
 	if tab == "" {
 		tab = kind
@@ -319,6 +360,7 @@ func (a *appBackend) startAgent(space string, lane Lane, kind, _ string, tab str
 	for waited := 0; waited < 60 && !agentReady(made.Terminal); waited++ {
 		time.Sleep(time.Second)
 	}
+	a.closeShell(space)
 	return made.Terminal, nil
 }
 

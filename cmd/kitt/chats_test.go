@@ -55,6 +55,26 @@ func TestChatsNameTheMainChatAndTheLanes(t *testing.T) {
 	}
 }
 
+// The main chat is pinned when it takes the lead, not again each time it asks.
+func TestMainPinsItselfOnce(t *testing.T) {
+	w := newLaneWorld(t)
+	t.Chdir(w.repo)
+	useChats(t, chat{"s1", "Lead", w.repo, "idle"}, chat{"s2", "Next lead", w.repo, "idle"})
+	pins, before := 0, pinOwnTerminal
+	pinOwnTerminal = func() bool { pins++; return true }
+	defer func() { pinOwnTerminal = before }()
+	for _, step := range []struct {
+		session string
+		pins    int
+	}{{"s1", 1}, {"s1", 1}, {"s2", 2}} {
+		t.Setenv("CLAUDE_CODE_SESSION_ID", step.session)
+		printed(t, func() error { return cmdMain(nil) })
+		if pins != step.pins {
+			t.Errorf("%s: pinned %d times, want %d", step.session, pins, step.pins)
+		}
+	}
+}
+
 func TestMainOutsideAChat(t *testing.T) {
 	w := newLaneWorld(t)
 	t.Chdir(w.repo)
