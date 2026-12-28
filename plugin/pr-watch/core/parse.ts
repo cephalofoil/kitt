@@ -3,6 +3,7 @@ import type { PrWatchCheck, PrWatchCheckState, PrWatchSnapshot } from '../types'
 type RollupItem = {
   __typename?: string
   name?: string
+  workflowName?: string
   context?: string
   status?: string
   state?: string
@@ -39,6 +40,7 @@ const time = (text: string | undefined): number | null => {
   return Number.isNaN(ms) || ms <= 0 ? null : ms
 }
 
+/** Each check once, by its newest run: GitHub lists the replaced ones too. */
 export const parseChecks = (rollup: readonly RollupItem[], now: number): PrWatchCheck[] => {
   const latest = new Map<string, { check: PrWatchCheck; startedAt: number }>()
 
@@ -59,10 +61,14 @@ export const parseChecks = (rollup: readonly RollupItem[], now: number): PrWatch
       runId: ids?.[1] ?? null,
       jobId: ids?.[2] ?? null,
     }
-    const seen = latest.get(name)
+    // Two workflows may have a job of the same name: those are two checks.
+    const key = JSON.stringify([item.workflowName ?? '', item.name ?? '', item.context ?? ''])
+    const seen = latest.get(key)
+    // A run that waits for its start has no time yet: it is the newest.
+    const order = startedAt ?? Infinity
 
-    if (seen === undefined || (startedAt ?? 0) >= seen.startedAt) {
-      latest.set(name, { check, startedAt: startedAt ?? 0 })
+    if (seen === undefined || order >= seen.startedAt) {
+      latest.set(key, { check, startedAt: order })
     }
   }
 

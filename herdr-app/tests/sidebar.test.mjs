@@ -22,6 +22,21 @@ test("a space finds its lane by its folder and shows the lane's pull request", (
   assert.match(pr.detail, /#77 · /);
 });
 
+test("a pull request's colour and reason are its own, not its lane's agent's", () => {
+  const row = (health, status) => ({ id: "a", cells: { pr: { text: "#7", state: "open", health }, title: { text: "A" }, status } });
+  const asks = { text: "answer the agent", tone: "bad", state: "me" }, works = { text: "", tone: "dim" };
+  const green = L.prOf(row({ text: "checks pass", tone: "good" }, asks));
+  assert.equal(green.tone, "good");
+  assert.equal(green.detail, "#7 · A · checks pass");
+  assert.equal(L.prOf(row({ text: "conflicts", tone: "bad" }, works)).tone, "bad");
+  assert.equal(L.prOf(row(undefined, asks)).tone, "", "kitt does not say: no colour");
+  // What kitt writes for a lane whose agent asks.
+  const real = L.laneOf(view, "/src/shop-lanes/412-checkout", "");
+  assert.equal(real.cells.status.text, "answer the agent");
+  assert.equal(L.prOf(real).tone, real.cells.pr.health.tone);
+  assert.ok(!L.prOf(real).detail.includes("answer the agent"));
+});
+
 test("no pull request where kitt's word does not fit the space", () => {
   assert.equal(L.prOf(L.laneOf(view, "/src/shop", "main")), null, "a main checkout without one");
   assert.equal(L.laneOf(view, "/src/shop-lanes/412-checkout", "spike"), null, "another branch than the lane's");

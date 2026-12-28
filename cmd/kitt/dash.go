@@ -1083,17 +1083,15 @@ func prCell(row LaneView, width int) string {
 		return cut("", width)
 	}
 	text := cut(prText(row), width)
-	switch {
-	case row.PR.State == "MERGED":
+	switch prHealth(row.PR).Tone {
+	case toneMagenta:
 		return magenta.Render(text)
-	case row.PR.State == "CLOSED":
+	case toneDim:
 		return dim.Render(text)
-	case row.PR.Checks == "fail":
+	case toneBad:
 		return red.Render(text)
-	case row.PR.Checks == "running":
+	case toneWarn:
 		return yellow.Render(text)
-	case row.PR.Draft:
-		return dim.Render(text)
 	}
 	return green.Render(text)
 }

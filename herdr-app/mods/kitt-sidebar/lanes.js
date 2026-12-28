@@ -52,12 +52,12 @@ export function prOf(row) {
   const pr = row && row.cells.pr;
   if (!pr || !str(pr.text) || pr.state === "none") return null;
   const action = list(row.actions).find((a) => a && a.id === pr.action && a.enabled !== false);
-  const status = row.cells.status || {};
+  // kitt says how the pull request stands; the status column is about the agent too.
+  const health = pr.health || {};
   return {
     text: str(pr.text), state: str(pr.state),
-    // Waiting on the person: kitt says so, in its tone.
-    tone: status.state === "me" ? str(status.tone) : "",
-    detail: [str(pr.text), str(row.cells.title && row.cells.title.text), str(status.text)].filter(Boolean).join(" · "),
+    tone: str(health.tone),
+    detail: [str(pr.text), str(row.cells.title && row.cells.title.text), str(health.text)].filter(Boolean).join(" · "),
     action: action ? action.id : "", row: str(row.id),
   };
 }

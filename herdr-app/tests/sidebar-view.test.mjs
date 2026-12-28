@@ -4,7 +4,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
-// An element keeps its id, its children and its handlers; every other call is look.
+// An element keeps its id, its text colour, its children and its handlers; every other call is look.
 function el() {
   const node = { id: "", kids: [], on: {}, tip: "" };
   const proxy = new Proxy(node, {
@@ -12,6 +12,7 @@ function el() {
       if (key === "node") return target;
       if (key === "id") return (v) => { target.id = v; return proxy; };
       if (key === "tooltip") return (v) => { target.tip = v; return proxy; };
+      if (key === "text_color") return (v) => { target.colour = v; return proxy; };
       if (key === "child") return (c) => { target.kids.push(c); return proxy; };
       if (key === "children") return (cs) => { target.kids.push(...cs); return proxy; };
       if (key === "when") return (yes, fn) => (yes ? fn(proxy) : proxy);
@@ -49,8 +50,8 @@ const cx = {
 };
 const settle = async () => { for (let i = 0; i < 20; i++) { await Promise.all(app.jobs.splice(0)); await new Promise((r) => setImmediate(r)); } };
 
-const view = (at) => JSON.stringify({ v: 1, ready: true, generated_at: new Date(at).toISOString(), sections: [{ rows: [{
-  id: "lane:shop/a", path: "/lanes/a", branch: "feat/a", cells: { pr: { text: "#7", state: "open", action: "github" }, title: { text: "A" }, status: { text: "draft", state: "wait" } },
+const view = (at, health = { text: "checks pass", tone: "good" }) => JSON.stringify({ v: 1, ready: true, generated_at: new Date(at).toISOString(), sections: [{ rows: [{
+  id: "lane:shop/a", path: "/lanes/a", branch: "feat/a", cells: { pr: { text: "#7", state: "open", action: "github", health }, title: { text: "A" }, status: { text: "draft", state: "wait" } },
   actions: [{ id: "github", enabled: true }] }] }] });
 
 beforeEach(() => {
@@ -178,6 +179,17 @@ test("a lane's pull request shows while kitt serve is fresh, and a click opens i
   click(nodes, "pr-a");
   await settle();
   assert.deepEqual(app.execs, [["/bin/kitt", "--herdr=app", "act", "--action", "github", "--row", "lane:shop/a"]]);
+});
+
+test("the pull request is drawn in kitt's colour for it: running checks do not look green", async () => {
+  const drawn = {};
+  for (const tone of ["good", "warn", "bad", "magenta", "dim"]) {
+    app.viewText = view(Date.now(), { text: `it is ${tone}`, tone });
+    const pr = find(draw(await open()), "pr-a");
+    assert.match(pr.tip, new RegExp(`it is ${tone}$`));
+    drawn[tone] = pr.colour;
+  }
+  assert.deepEqual(drawn, { good: "#3fb950", warn: "#d29922", bad: "#f85149", magenta: "#a371f7", dim: "#888888" });
 });
 
 test("the folded sidebar: pinned first, every space with its agents, the way back", async () => {
