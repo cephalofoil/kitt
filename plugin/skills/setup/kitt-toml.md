@@ -49,6 +49,7 @@ stop = "docker compose stop redis"  # when something outlives its terminal
 - Placeholders: `{port}`, `{port:<app>}`, `{lane}`, `{slot}`, `{root}` (the lane), `{main}` (the main checkout), `{base}` (`origin/<base>`), `{db:KEY}` (see the database).
 - With no `[[app]]` in the file kitt uses the apps it detects. A repo with nothing to run (a library, a CLI) needs only `setup`, `checks` and `[test]`. With neither an app nor top-level `checks`, `kitt config test` warns.
 - `env_out = ".env.development.local"` in an app: kitt writes `[app.env]` into that gitignored file on each start. Only for apps whose env files win over the process's environment (dotenv with `override`).
+- `cloud_dev = "bunx expo start --web --port {port}"` in an app: starts it in a cloud run in place of `dev`. Lanes never use it.
 - `own = "touched"` in an app: a lane runs its own only when it changes the app's files, else it uses the main checkout's.
 
 ## Everything else, only where needed
@@ -86,6 +87,14 @@ dir = "."                           # where supabase/ lies
 seed = ["bun run db:seed"]
 check = ["bun run db:seeded"]       # exits 0 when the seed is there
 # follow = "manual"                 # in single mode the database is reset for each lane that takes the stack, unless this is set
+
+[cloud]                             # only for cloud runs of a project with a database or an api; nothing here changes a lane
+install = ["docker pull postgres:17"]   # what a cloud machine lacks; no file of the repo, no placeholder
+start = ["docker compose up -d"]    # each line returns; may run twice
+ready = ["curl -fsS http://localhost:8000/health"]   # needed with start: exits 0 once the stack answers
+stop = ["docker compose down"]
+# stack_wait = "10m"                # start and ready together (default)
+# checks_wait = "10m"               # how long a run waits for the pull request's checks (default)
 
 [ship]                              # the pull request of kitt ship; the defaults are usually right
 title = "{ticket}: {title}"

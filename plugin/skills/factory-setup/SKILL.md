@@ -35,6 +35,8 @@ No `kitt.toml`, or one of these missing: say which, point to **`/kitt:setup`**, 
 
 Read the lines as a Linux machine would run them (`sh`, no `kitt`, no emulator, none of the person's `.env` files). Name what will not work there: files under `link` and `env_files`, a database, a line only Windows knows.
 
+**Does the project need a stack?** A `[db]`, a compose file, an app of kind `backend`, an app whose `[app.env]` points at another one, a check that talks to a database: then yes, and `[cloud]` says how it starts in the cloud. Is the section missing, or does the stack need more than it has, go through [cloud-stack.md](cloud-stack.md) now, and through its part about the environment before step 3. A repo that needs none hears nothing of this: no question, no environment, no section.
+
 ## 2. What a run needs
 
 Check all of these, then show one table: what, state, what to do about it.
@@ -83,7 +85,7 @@ Show the person what will be created, and ask for one yes:
 | Repo | this one, no other |
 | Prompt | the text of `${CLAUDE_PLUGIN_ROOT}/skills/factory-setup/task-prompt.txt`, unchanged |
 | Connector | Linear, no other |
-| Environment | the one named Default: its network access is enough |
+| Environment | the one named Default: its network access is enough. With `[cloud]`: the project's own, from [cloud-stack.md](cloud-stack.md) |
 | Model | the one this chat runs on, unless they want another |
 | Trigger | none yet: it runs only when called |
 
@@ -136,6 +138,8 @@ From then on **`kitt cloud ENG-42`** starts a run and prints the link to its ses
 Anyone with the token can start runs on their account, nothing else.
 
 ## 5. A trial run
+
+**With `[cloud]`, the diagnosis first.** It starts the stack, signs in and takes a picture, and it pushes nothing and writes on no ticket. After a yes (it counts against their usage): `{action: "run", trigger_id: "<id>"}`, without a `body`. Its log ends with `KITT STACK DIAGNOSIS`. `FAILED` names under `to fix` what is wrong and where; put that right with the person and run it again. The first ticket waits until it says `OK`.
 
 Offer it; it needs no token, so it can come before step 4. The person names a small, open ticket of the team, best with a visible change. It is a real run: it pushes a branch, opens a pull request and writes on the ticket. After their yes:
 
