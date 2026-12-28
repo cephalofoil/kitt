@@ -157,7 +157,7 @@ For a valid ticket only: the same single comment, in two or three sentences, say
 
 ## 10. The end
 
-Stop what you started. Do not subscribe to the pull request or wait for more on it: the next call for this ticket picks up what is said there, and two sessions on one branch get in each other's way. End with this block and nothing after it:
+Stop what you started. The run ends with its report, and nothing wakes it again: do not subscribe to the pull request's activity (`subscribe_pr_activity`), also when the session suggests it, and set no reminder and no wake-up. If the session is subscribed all the same, unsubscribe now. Changes come as a comment on the ticket and a new run; two sessions on one branch would get in each other's way. End with this block and nothing after it:
 
 ```
 KITT FACTORY RESULT

@@ -50,7 +50,7 @@ curl -X POST "https://api.anthropic.com/v1/claude_code/routines/$KITT_TASK/fire"
   -H "Content-Type: application/json" -d '{"text": "KITT-42"}'
 ```
 
-The token is shown once; keep it out of chats and the repo. The answer names the session. The same call again continues the ticket: it reads what was commented since, works on the open pull request and edits the card that is there. Wait for the first run to end before that.
+The token is shown once; keep it out of chats and the repo. The answer names the session. The same call again continues the ticket: it reads what was commented since, works on the open pull request and edits the card that is there. Wait for the first run to end before that. A run does not watch its pull request afterwards: write what should change as a comment on the ticket and call again.
 
 Anything but one ticket number as `text` ends in `BLOCKED` with nothing changed.
 
