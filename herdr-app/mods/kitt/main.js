@@ -831,16 +831,12 @@ export default class Kitt extends View {
         const m = Mono(cell.text, row.kind === "worktree" ? t.muted : t.foreground, f, TEXT.mono);
         return h_flex().gap(7).items_center().min_w(0).child(cell.bold ? m.font_semibold() : m).child(this.marksEl(row, p));
       }
-      case "number": case "ref": return this.linkCell(row, cell, "", f, p);
+      case "number": case "ref": case "pr": return this.prEl(row, cell, f, p);
       case "who": return h_flex().gap(5).items_center().min_w(0).child(Icon("person", 12).text_color(t.muted)).child(Text(cell.text, t.muted, TEXT.small));
       case "role": return Text(cell.text, cell.state === "author" ? t.muted : color, TEXT.small);
       case "title": return this.titleEl(row, p);
       case "branch": return Mono(cell.text, t.muted, f, TEXT.meta);
       case "apps": return Text(cell.text, color, TEXT.meta);
-      case "pr": {
-        const tip = { merged: "merged · ", closed: "closed · ", draft: "a draft · " }[cell.state] || "";
-        return this.linkCell(row, cell, tip, f, p);
-      }
       case "proof": {
         const icon = /pass/.test(cell.state) ? "check" : /fail|missing/.test(cell.state) ? "x" : cell.state === "running" || cell.state === "installing" ? "spinner" : "circle";
         return this.linkEl(row, cell, "", Pill(plain, color, { h: 20, size: TEXT.meta, icon, spin: icon === "spinner" }), p);
@@ -862,6 +858,16 @@ export default class Kitt extends View {
   // A number that is a link (the ticket, the PR): plain text like the rest of the row.
   linkCell(row, cell, before, f, p) {
     return this.linkEl(row, cell, before, Mono(cell.text, p.t.foreground, f, TEXT.mono), p);
+  }
+
+  // A pull request's number: a draft is quiet, with the draft mark before it, so it is one at a glance.
+  prEl(row, cell, f, p) {
+    const state = row.cells.pr ? row.cells.pr.state : cell.state;
+    const tip = { merged: "merged · ", closed: "closed · ", draft: "a draft · " }[state] || "";
+    if (state !== "draft") return this.linkCell(row, cell, tip, f, p);
+    const t = p.t;
+    return this.linkEl(row, cell, tip, h_flex().gap(4).items_center().min_w(0)
+      .child(Icon("draft", 11).text_color(t.muted)).child(Mono(cell.text, t.muted, f, TEXT.mono)), p);
   }
 
   // A cell that opens something: kitt names the row's action a click runs
@@ -1175,7 +1181,7 @@ export default class Kitt extends View {
           const st = n.state.state, color = st === "merged" ? p.color("magenta") : st === "open" ? p.color("good") : t.muted;
           return this.nodeLink(g, n, p, `lp-${i}`, h_flex().h(M.NODE_H).px(6).gap(7).items_center().rounded(5).min_w(0)
             .when(n.self, (e) => e.bg(tint(p.color("accent"), "33")))
-            .child(div().flex_none().w(12).flex().justify_center().child(Icon(st === "merged" ? "merged" : st === "closed" ? "x" : "pr", 11).text_color(color)))
+            .child(div().flex_none().w(12).flex().justify_center().child(Icon(st === "merged" ? "merged" : st === "closed" ? "x" : st === "draft" ? "draft" : "pr", 11).text_color(color)))
             .child(Mono(n.id, t.foreground, f, TEXT.meta).flex_none())
             .child(div().flex_1().min_w(0).child(Text(n.title, t.muted, TEXT.small)))
             .child(Text(st, color, TEXT.meta).flex_none()));

@@ -75,7 +75,13 @@ func laneStatus(row LaneView) Cell {
 // the person's own (its problems are theirs to fix); me is their GitHub login,
 // to tell a review asked of them.
 func prStatus(pr *PR, me string, mine bool) Cell {
+	// A draft says so whatever else it waits for.
+	draft := ""
+	if pr.Draft {
+		draft = "draft · "
+	}
 	problem := func(text string, tone Tone) Cell {
+		text = draft + text
 		if mine {
 			return onMe(text, tone).turn(turnLane)
 		}
@@ -101,7 +107,7 @@ func prStatus(pr *PR, me string, mine bool) Cell {
 	case pr.Review == "CHANGES_REQUESTED":
 		return problem("changes requested", toneWarn)
 	case asked && !mine:
-		return onMe("your review is asked", toneWarn).turn(turnYou)
+		return onMe(draft+"your review is asked", toneWarn).turn(turnYou)
 	case pr.Draft:
 		return waitFor("draft").turn(author(turnLane))
 	case pr.Checks == "running":

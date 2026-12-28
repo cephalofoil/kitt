@@ -29,6 +29,8 @@ func TestLaneStatus(t *testing.T) {
 		{"failing checks", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Checks = "fail" }) }), "checks fail", "me"},
 		{"changes requested", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Review = "CHANGES_REQUESTED" }) }), "changes requested", "me"},
 		{"a draft", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Draft = true }) }), "draft", "wait"},
+		{"a draft with conflicts", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Draft = true; p.Conflicts = true }) }), "draft · conflicts · rebase it", "me"},
+		{"a draft with failing checks", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Draft = true; p.Checks = "fail" }) }), "draft · checks fail", "me"},
 		{"approved", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Review = "APPROVED" }) }), "approved · merge it", "ready"},
 		{"asked reviewers", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Reviewers = []string{"ana", "bo", "cy"} }) }), "waiting for ana, bo +1", "wait"},
 		{"a review the repo needs", lane(func(v *LaneView) { v.PR = open(func(p *PR) { p.Review = "REVIEW_REQUIRED" }) }), "find a reviewer", "me"},
@@ -53,6 +55,35 @@ func TestPRStatusOfSomeoneElses(t *testing.T) {
 	pr.Checks = ""
 	if c := prStatus(pr, "me", false); c.State != "me" {
 		t.Errorf("a review asked of you is on you: %+v", c)
+	}
+	pr.Draft = true
+	if c := prStatus(pr, "me", false); c.State != "me" || c.Text != "draft · your review is asked" {
+		t.Errorf("a draft says so: %+v", c)
+	}
+}
+
+func TestPRTextSaysDraft(t *testing.T) {
+	for checks, want := range map[string]string{"": "#78 draft", "pass": "#78 draft ✓", "fail": "#78 draft ✗"} {
+		if got := prText(LaneView{PR: &PR{Number: 78, State: "OPEN", Draft: true, Checks: checks}}); got != want {
+			t.Errorf("checks %q: %q, want %q", checks, got, want)
+		}
+	}
+	// Merged is what counts, whatever it was opened as.
+	if got := prText(LaneView{PR: &PR{Number: 78, State: "MERGED", Draft: true}}); got != "#78 merged" {
+		t.Errorf("merged: %q", got)
+	}
+}
+
+// The list says draft once: with the number, or in the status.
+func TestOverviewSaysDraftOnce(t *testing.T) {
+	line := func(status string) overviewLine {
+		return lineOf(Row{Kind: "pr", Cells: map[string]Cell{"pr": {Text: "#78", State: "draft"}, "status": {Text: status}}})
+	}
+	if l := line("draft · checks fail"); l.pr != "#78" {
+		t.Errorf("twice: %+v", l)
+	}
+	if l := line("answer the agent"); l.pr != "#78 draft" {
+		t.Errorf("not at all: %+v", l)
 	}
 }
 

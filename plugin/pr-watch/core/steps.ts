@@ -455,6 +455,15 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     }
   }
 
+  /** Whether the repo opens its pull requests as drafts (`[ship] draft`); false without kitt, or with one too old to say. */
+  async function opensDraft(): Promise<boolean> {
+    try {
+      return (JSON.parse((await text(['kitt', 'status', '--json'])) ?? '{}') as { pulls_draft?: boolean }).pulls_draft === true
+    } catch {
+      return false
+    }
+  }
+
   /** The last line a kitt command wrote: what it opened, or why not. */
   const line = (ran: Ran | null): string => why(ran).replace(/^kitt: /, '')
 
@@ -490,7 +499,7 @@ export function createSteps(run: Run, host: Host, state = createState()) {
     return gh?.exitCode === 0 ? `opened PR #${number} on GitHub` : why(gh)
   }
 
-  return { text, loadGit, loadPr, loadLane, rulesHint, openProof, openTicket, openPr, fetchBase, retry, branchFor, commit, push, rebase, changes }
+  return { text, loadGit, loadPr, loadLane, rulesHint, openProof, openTicket, openPr, opensDraft, fetchBase, retry, branchFor, commit, push, rebase, changes }
 }
 
 export type Steps = ReturnType<typeof createSteps>

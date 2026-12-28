@@ -182,7 +182,7 @@ func lineOf(r Row) overviewLine {
 	if s := c["ticket"].State; s == "github" || s == "linear" {
 		l.ticket = c["ticket"].Text
 	}
-	if s := c["pr"].State; (s == "merged" || s == "closed" || s == "draft") && l.status != s && l.status != "PR "+s {
+	if s := c["pr"].State; (s == "merged" || s == "closed" || s == "draft") && !strings.HasPrefix(l.status, s) && l.status != "PR "+s {
 		l.pr += " " + s
 	}
 	// The key that opens the proof means nothing outside the dashboard.

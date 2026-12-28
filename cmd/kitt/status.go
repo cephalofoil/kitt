@@ -89,9 +89,11 @@ type laneStatusJSON struct {
 	// Tracker is where the repo's pull requests (and its tickets) open: github or linear.
 	Tracker string `json:"tracker"`
 	// Pulls is the address a pull request's number is put behind to open it there, "" when unknown.
-	Pulls  string            `json:"pulls"`
-	Ticket *ticketStatusJSON `json:"ticket"`
-	Proof  *proofStatusJSON  `json:"proof"`
+	Pulls string `json:"pulls"`
+	// PullsDraft says a new pull request is opened as a draft ([ship] draft).
+	PullsDraft bool              `json:"pulls_draft"`
+	Ticket     *ticketStatusJSON `json:"ticket"`
+	Proof      *proofStatusJSON  `json:"proof"`
 }
 
 type ticketStatusJSON struct {
@@ -120,7 +122,7 @@ type proofStatusJSON struct {
 
 // laneStatusOf is a lane with its ticket as the tracker has it (laneLinked).
 func laneStatusOf(lane Lane, cfg RepoConfig, linked *linkedTicket) laneStatusJSON {
-	out := laneStatusJSON{V: viewVersion, Repo: lane.Repo, Lane: lane.Name, Tracker: cmp.Or(cfg.Tracker.Kind, "github"), Pulls: pullsPage(lane.Main, cfg.Tracker.linear())}
+	out := laneStatusJSON{V: viewVersion, Repo: lane.Repo, Lane: lane.Name, Tracker: cmp.Or(cfg.Tracker.Kind, "github"), Pulls: pullsPage(lane.Main, cfg.Tracker.linear()), PullsDraft: cfg.Ship.Draft}
 	if !lane.Managed {
 		return out
 	}

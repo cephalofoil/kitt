@@ -19,8 +19,11 @@ type TestCfg struct {
 	E2E  []string `toml:"e2e"`
 }
 
-// ShipCfg is a repo's `[ship]` section: the pull request's title and body, as templates.
+// ShipCfg is a repo's `[ship]` section: the pull request's title and body, as
+// templates, and whether the lanes' agents and pr-watch's key open it as a
+// draft too (kitt ship always does).
 type ShipCfg struct {
+	Draft bool   `toml:"draft,omitempty"`
 	Body  string `toml:"body"`
 	Title string `toml:"title"`
 }

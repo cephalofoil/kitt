@@ -157,7 +157,7 @@ gh api "repos/{owner}/{repo}/pulls" -f title="..." -f head="claude/kitt-42" -f b
 gh api -X PATCH "repos/{owner}/{repo}/pulls/<number>" -F body=@/tmp/pr.md --jq '.html_url'      # when there is one
 ```
 
-A `RED` result is opened as a draft (`-F draft=true`). When GitHub refuses drafts here, open it normally with `[red checks]` before the title.
+A `RED` result is opened as a draft (`-F draft=true`), and so is every result when `kitt.toml` has `draft = true` under `[ship]`. When GitHub refuses drafts here, open it normally with `[red checks]` before the title.
 
 Then read the pull request's checks (`gh api "repos/{owner}/{repo}/commits/<sha>/check-runs"`), wait up to ten minutes for them. A red one that your change caused is a correction round of step 5, if one is left: fix it, run all checks again, take again the pictures it made old, push, and bring the body up to date with the new commit. No checks, or not done in time: say that.
 

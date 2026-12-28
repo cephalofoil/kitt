@@ -206,9 +206,15 @@ test('Push & open PR runs the checks, pushes and opens the PR a fork wrote', asy
   const ran: string[] = []
   const sent: string[] = []
   let hasKitt = true
+  let isDraft = false
 
   on('process.run', (_, e) => {
     ran.push(e.argv.join(' '))
+    if (isDraft && e.argv.join(' ') === 'kitt status --json') {
+      const stdout = JSON.stringify({ v: 1, tracker: 'github', pulls: '', pulls_draft: true, ticket: null, proof: null })
+
+      return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, exitCode: 0, stdout } }
+    }
 
     return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...unopened(e.argv) } }
   })
@@ -256,7 +262,13 @@ test('Push & open PR runs the checks, pushes and opens the PR a fork wrote', asy
   await band.press({ key: 'push' })
   expect(ran.filter(one => one === 'kitt check')).toHaveLength(1)
   expect(ran.filter(one => one.startsWith('gh pr create'))).toHaveLength(2)
+  expect(ran.some(one => one.includes('--draft'))).toBe(false)
   expect(sent).toEqual([])
+
+  // [ship] draft = true: the same key opens a draft.
+  isDraft = true
+  await band.press({ key: 'push' })
+  expect(ran.filter(one => one.startsWith('gh pr create') && one.endsWith(' --draft'))).toHaveLength(1)
   await band.unmount()
 })
 
