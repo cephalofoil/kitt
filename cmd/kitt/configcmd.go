@@ -64,6 +64,7 @@ var configSchema = []Field{
 	{Key: "link", Type: "string[]", Section: "general", Label: "Linked files", Help: "gitignored files every lane links to the main checkout's (env files)", Example: "apps/mobile/.env", Default: "the .env files found"},
 	{Key: "setup", Type: "string[]", Section: "general", Label: "Setup", Help: "run once in a new lane, after the apps' own", Example: "bun install"},
 	{Key: "checks", Type: "string[]", Section: "general", Label: "Checks", Help: "the repo's own checks, after the apps' (kitt check)", Example: "bun run lint"},
+	{Key: "acceptance", Type: "string[]", Section: "general", Label: "Acceptance files", Help: "files and folders a lane may not change: kitt check --strict refuses one that did", Example: "tests/acceptance"},
 	{Key: "agent.kind", Type: "enum", Choices: []string{"claude", "opencode"}, Section: "agent", Label: "Agent", Help: "what a lane's agent starts as", Default: "claude"},
 	{Key: "agent.prompt", Type: "text", Section: "agent", Label: "Prompt", Help: "what an agent put on an issue is told; {issue}, {title} and {url} are filled", Default: "kitt's: through to a pull request and a test card"},
 	{Key: "agent.rules", Type: "string", Section: "agent", Label: "Rules", Help: "a file in the repo that says how work is done here; every lane's agent reads it on top of the prompt", Example: "docs/lane-rules.md"},
@@ -287,7 +288,7 @@ func repoSettings(repo RepoRef) *RepoSettings {
 	cfg := loadRepoConfig(repo.Path, "")
 	eff := map[string]any{
 		"name": cfg.Name, "base": cfg.Base, "lanes": cfg.Lanes, "branch_prefix": cfg.BranchPrefix, "link": orEmpty(cfg.Link),
-		"setup": orEmpty(cfg.Setup), "checks": orEmpty(cfg.Checks), "agent.kind": cfg.Agent.Kind, "agent.prompt": cfg.Agent.Prompt, "agent.rules": cfg.Agent.Rules,
+		"setup": orEmpty(cfg.Setup), "checks": orEmpty(cfg.Checks), "acceptance": orEmpty(cfg.Acceptance), "agent.kind": cfg.Agent.Kind, "agent.prompt": cfg.Agent.Prompt, "agent.rules": cfg.Agent.Rules,
 		"emulator.platform": cfg.Emulator.Platform, "emulator.serial": cfg.Emulator.Serial, "emulator.simulator": cfg.Emulator.Simulator,
 		"emulator.reverse": orEmptyInts(cfg.Emulator.Reverse), "device.port": cfg.Device.port(), "stack.mode": cfg.Stack.Mode,
 		"stack.lease_ttl": cfg.Stack.LeaseTTL, "stack.keep": orEmpty(cfg.Stack.Keep), "tracker.kind": cfg.Tracker.Kind, "tracker.team": cfg.Tracker.Team,

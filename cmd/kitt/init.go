@@ -384,6 +384,9 @@ func renderConfig(cfg RepoConfig) string {
 	if len(cfg.Checks) > 0 {
 		fmt.Fprintf(&b, "\n# The repo's own checks, run from the lane's root after the apps'.\nchecks = %s\n", quote(cfg.Checks))
 	}
+	if len(cfg.Acceptance) > 0 {
+		fmt.Fprintf(&b, "\n# What a lane may not change: kitt check --strict refuses one that did.\nacceptance = %s\n", quote(cfg.Acceptance))
+	}
 
 	// What loadRepoConfig fills in by itself is not written down as a choice of the repo.
 	tracker := cfg.Tracker

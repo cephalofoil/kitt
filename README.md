@@ -468,6 +468,28 @@ On Windows a `;` does not separate commands: `echo a; echo b` prints `a; echo b`
 
 `checks` at the top of the file (before any `[table]`) are the repo's own: `kitt check` runs them from the lane's root after the apps' checks, whatever apps were touched. This is where CI's diff-wide steps go, e.g. `checks = ["bun run lint --diff {base}"]`. `kitt check --app worker` runs one app's checks only. A check that fails makes `kitt check` exit 1; a step CI only reports (coverage) ends in `|| exit 0` to be as lenient here (not `|| true`: Windows has no `true` outside Git Bash).
 
+### A check to release on: `--strict`
+
+`kitt check` is for work in progress: it reads the lane's own `kitt.toml`, takes uncommitted files as they are, and has nothing to say about an app it does not know. Where something is released on the result, ask for more:
+
+```bash
+kitt check --all --app web --strict --json > ../run.json   # outside the checkout: a new file in it is an uncommitted change
+kitt check --verify ../run.json --app web                  # later: does it still hold for the code as it is now?
+```
+
+`--strict` runs the checks the **base commit's** `kitt.toml` lists, and exits 0 only when every one of them ran and passed. It refuses, before it runs anything:
+
+- an app the base does not have, or nothing to check;
+- a lane whose `kitt.toml` dropped, changed or added a check;
+- a checkout with uncommitted or untracked files;
+- a change to an acceptance file: `acceptance = ["tests/acceptance", "package.json"]` at the top of `kitt.toml` lists files and folders a lane may not change. The base commit's list counts. A check like `bun run test` is only as fixed as the script behind it, so list the `package.json` that holds it.
+
+A failed setup or a red check fails the run, and so does a commit or a file changed while it ran. In the main checkout setup is yours, as always: kitt does not run it there, and the report says `not_run`.
+
+The base is where the lane left its base branch; `--base <commit>` pins it. `--run-id` names the run (1 to 32 of `a-z`, `0-9`, `-`), else kitt makes one up. With `--app` the repo's own checks are left out, strict or not, so put what must run into the app's `checks`.
+
+`--verify` runs no checks. It fails when the commit moved, a file changed, an acceptance file differs from the base, or the report lacks a passed result for a check the base requires. `--app`, `--base` and `--run-id` say which run it has to be. The file is trusted as kitt wrote it: it is not signed. `--json` works without `--strict` too, as the plain check in JSON. Fields: [docs/contract.md](docs/contract.md).
+
 ### Doctor for a lane
 
 ```

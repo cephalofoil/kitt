@@ -157,6 +157,35 @@ For a UI beside the lane's agent (pr-watch), run in the lane's folder or with it
 
 `kitt open --ticket`, `kitt open --pr <n>` and `kitt proof open` open them, and print what they opened.
 
+## The checks: `kitt check --json`
+
+The JSON is all of stdout; progress and setup output go to stderr. The exit status is 0 exactly when `ok` is true. A wrong option or an unknown lane exits 1 with no JSON.
+
+```jsonc
+{
+  "v": 1, "ok": true,
+  "strict": true,                           // only a strict report can be verified
+  "run_id": "portions-a01",                 // --run-id, or one kitt made up
+  "repo": "app", "lane": "eng-14-logout",
+  "app": "web",                             // --app; left out without it
+  "all": true,                              // --all
+  "base": "<sha>",                          // strict: the commit whose kitt.toml said what is required
+  "commit": "<sha>", "tree": "<sha>",       // what the run started on
+  "started": "…", "finished": "…",
+  "checks": [{
+    "app": "web",                           // "repo" for the repo's own checks
+    "name": "bun run lint",                 // the line as kitt.toml has it
+    "command": "bun run lint",              // the line that ran; {db:KEY} stays as written
+    "status": "passed|failed|not_run", "ms": 1840,
+    "error": "…"                            // a failed line's last 30 lines, without colours, logins in URLs and secrets from kitt's environment or database
+  }],
+  "setup": [{"app": "web", "status": "ok|failed|not_run"}],   // not_run: not kitt's to run here (the main checkout, a shared app, none)
+  "problems": ["…"]                         // strict: everything that kept it from passing
+}
+```
+
+`kitt check --verify <file> --json` → `{v, ok, run_id, base, commit, tree, problems}`: whether that report holds for the lane as it is now. In Go it is `verifyReport`.
+
 ## The chats: `kitt chats --json`
 
 `{"v": 1, "repo": "shop", "chats": [{"lane": "412-checkout", "main": false, "name": "Checkout in one step", "status": "busy", "self": false}]}`: the running Claude Code chats that belong to the repo's lanes, the main chat first (`main` true, `lane` empty). `name` is what the chat is called now, the address a message goes to; `self` marks the chat that asked. A lane without a running chat is not listed, one with two is listed twice.
