@@ -1,13 +1,14 @@
-// Package herdrapp carries the herdr app's kitt mod inside the kitt binary:
-// `kitt herdr install` writes it into the app's mods folder (docs/principles.md 8).
+// Package herdrapp carries kitt's two herdr app mods inside the kitt binary:
+// `kitt herdr install` writes them into the app's mods folder (docs/principles.md 8).
 package herdrapp
 
 import "embed"
 
-// Mod is mods/kitt as the app loads it.
+// Mods is mods/kitt (the button, the board, the dialogs) and mods/kitt-sidebar
+// (the list of pinned agents and spaces) as the app loads them.
 //
-//go:embed mods/kitt
-var Mod embed.FS
+//go:embed mods/kitt mods/kitt-sidebar
+var Mods embed.FS
 
-// ModDir is Mod's folder.
-const ModDir = "mods/kitt"
+// Names are the mods' folders under mods.
+var Names = []string{"kitt", "kitt-sidebar"}

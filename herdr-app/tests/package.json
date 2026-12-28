@@ -1,5 +1,5 @@
 {
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test model.test.mjs settings.test.mjs" }
+  "scripts": { "test": "node --test model.test.mjs settings.test.mjs sidebar.test.mjs sidebar-view.test.mjs" }
 }

@@ -1855,7 +1855,7 @@ export default class Kitt extends View {
       }
       case "mod":
         return this.line(i, on, p, "herdr app", Text(k.mod.detail, k.mod.current ? t.foreground : p.color("warn"), TEXT.small),
-          "kitt herdr install puts this mod, the kitt button and ctrl-shift-j in; kitt herdr uninstall takes them out");
+          "kitt herdr install puts the kitt button, the sidebar's list and ctrl-shift-j in; kitt herdr uninstall takes them out");
       case "home":
         return this.line(i, on, p, "kitt's home", Mono(S.tildePath(k.home, home()), t.foreground, f, TEXT.mono), "state, leases and this board's view; KITT_HOME moves it");
       case "apps":
