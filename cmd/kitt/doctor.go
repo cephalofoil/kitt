@@ -152,6 +152,7 @@ func dbChecks(cfg RepoConfig, lane Lane, env doctorEnv) []DoctorCheck {
 				if !ok {
 					break
 				}
+				warnSemicolon(line)
 				ok = env.runLine(lane.Path, checked.expand(line, App{}, lane)) == nil
 			}
 		}
@@ -184,6 +185,7 @@ func repoCheck(cfg RepoConfig, lane Lane, env doctorEnv, check DoctorCheckCfg) D
 	if err != nil {
 		return DoctorCheck{Name: check.Name, Fix: err.Error()}
 	}
+	warnSemicolon(check.Run)
 	if env.runLine(lane.Path, filled.expand(check.Run, App{}, lane)) != nil {
 		return DoctorCheck{Name: check.Name, Fix: fix}
 	}

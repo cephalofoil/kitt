@@ -462,9 +462,11 @@ kitt remembers what it started each app with. When the command, the environment 
 
 `{port}`, `{port:<app>}`, `{lane}`, `{slot}`, `{root}`, `{main}` and `{base}` (`origin/<base>`) are filled per lane. `lazy = true` defers an app's setup and start until it is named; `shared = true` runs it once for all lanes.
 
-`dev` runs in a herdr pane, in your shell; `setup` and `checks` run through `cmd /C` (`sh -c` elsewhere).
+`dev` runs in a herdr pane, in your shell; `setup` and `checks` run through `cmd /C` (`sh -c` elsewhere), and so does every other command line in the file. In the herdr app `dev` does too.
 
-`checks` at the top of the file (before any `[table]`) are the repo's own: `kitt check` runs them from the lane's root after the apps' checks, whatever apps were touched. This is where CI's diff-wide steps go, e.g. `checks = ["bun run lint --diff {base}"]`. `kitt check --app worker` runs one app's checks only. A check that fails makes `kitt check` exit 1; a step CI only reports (coverage) ends in `|| true` to be as lenient here.
+On Windows a `;` does not separate commands: `echo a; echo b` prints `a; echo b` and exits 0, so the second part never runs. Write `&&` (stop at a failure) or `&` (go on anyway; `sh` puts the first part in the background instead). kitt warns about a `;` outside double quotes when it runs such a line, and runs it as written.
+
+`checks` at the top of the file (before any `[table]`) are the repo's own: `kitt check` runs them from the lane's root after the apps' checks, whatever apps were touched. This is where CI's diff-wide steps go, e.g. `checks = ["bun run lint --diff {base}"]`. `kitt check --app worker` runs one app's checks only. A check that fails makes `kitt check` exit 1; a step CI only reports (coverage) ends in `|| exit 0` to be as lenient here (not `|| true`: Windows has no `true` outside Git Bash).
 
 ### Doctor for a lane
 

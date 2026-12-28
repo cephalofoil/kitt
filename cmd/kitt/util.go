@@ -55,6 +55,7 @@ func runBytes(limit time.Duration, name string, args ...string) ([]byte, error) 
 
 // shell builds a command that runs one line through the platform's shell, the
 // line passed through untouched so quotes and && mean what the author wrote.
+// Whoever runs a line of kitt.toml calls warnSemicolon with it first.
 func shell(dir string, line string) *exec.Cmd {
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
