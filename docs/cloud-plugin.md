@@ -59,6 +59,8 @@ Anything but one ticket number as `text` ends in `BLOCKED` with nothing changed.
 - **Pull request:** GitHub's API takes no uploads, so they are pushed to the branch `kitt-pictures`, which holds nothing else, and linked by commit. In a private repo everyone who is signed in and may read the repo sees them; an e-mail notification does not show them. Deleting that branch breaks the pictures of old pull requests. A service that deploys every branch should skip it.
 - **Ticket:** uploaded to Linear through the connector.
 
+A public repo's pull request names the ticket by its number alone, without a link: the tracker is not public. Its pictures are public like the rest of the repo.
+
 ## When it fails
 
 | In the session's log | What failed |
