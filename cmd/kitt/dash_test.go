@@ -319,6 +319,24 @@ func TestIssuePrompt(t *testing.T) {
 	}
 }
 
+// [ship] draft reaches the agent's prompt, for a GitHub issue and a tracker's ticket.
+func TestPromptOpensADraft(t *testing.T) {
+	prompts := func(cfg RepoConfig) []string {
+		return []string{agentPrompt(Lane{State: &LaneState{Issue: 412, Title: "Empty state"}}, cfg, ""),
+			ticketPrompt(cfg, Issue{Ticket: "ENG-12", Title: "Empty state"})}
+	}
+	for _, prompt := range prompts(RepoConfig{Ship: ShipCfg{Draft: true}}) {
+		if !strings.Contains(prompt, "`gh pr create --draft`") || !strings.Contains(prompt, "a person marks it ready") {
+			t.Errorf("no draft: %s", prompt)
+		}
+	}
+	for _, prompt := range prompts(RepoConfig{}) {
+		if strings.Contains(prompt, "draft") || strings.Contains(prompt, "%!") {
+			t.Errorf("a draft nobody asked for: %s", prompt)
+		}
+	}
+}
+
 // Another lane's hard lease: the dialog offers to take the stack over, last,
 // never as the choice it starts on, naming whose test that ends.
 func TestTakeoverOpening(t *testing.T) {

@@ -237,10 +237,11 @@ e2e  = ["npm run e2e"]
 
 ## Ship
 
-`[ship]` shapes the pull request; both keys are optional templates:
+`[ship]` shapes the pull request; every key is optional:
 
 ```toml
 [ship]
+draft = true                    # default: false
 title = "{ticket}: {title}"     # default: the lane's last commit subject
 body = """
 Closes {ticket}
@@ -260,6 +261,8 @@ Closes {ticket}
 `kitt ship [lane]` runs `kitt check`, then pushes the branch once (`git push -u origin <branch>`) and opens `gh pr create --draft` into the lane's base: the branch given to `kitt new --base`, the lane a fork was made from, else the repo's base, so a stacked lane targets its parent. It refuses, pushing and opening nothing, when a check fails, tracked files have uncommitted changes (they would not be in the pull request) or the lane's proof is failed, still running or stale (the code changed since it); a lane with no proof needs none. `--force` ships anyway and the body ends with `shipped with --force: <what was ignored>`. `--dry-run` prints what it would do.
 
 When the branch has a pull request already, `kitt ship` opens no second one: it pushes once more only when the branch is ahead of origin's copy (a diverged branch is not pushed) and says what it found.
+
+**Drafts first.** `kitt ship` always opens a draft. With `draft = true` everything else in kitt that opens a pull request does too: a lane's agent (its prompt says `gh pr create --draft`, unless `[agent] prompt` replaces that prompt) and pr-watch's **Push & open PR** key. It is read when the lane is made and when the key is pressed; pull requests that are open already stay as they are. Both dashboards, `kitt ls` and `kitt overview` show a draft as one, whatever else it waits for.
 
 **A draft stays a draft.** `kitt ship` never marks a pull request ready. `kitt ship --ready [lane]` does, for an existing pull request, and is the only path to `gh pr ready` in kitt. It is a person's step: agents and skills are expected never to pass it.
 

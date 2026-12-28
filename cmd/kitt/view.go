@@ -573,6 +573,9 @@ func prText(v LaneView) string {
 	case "CLOSED":
 		return fmt.Sprintf("#%d closed", v.PR.Number)
 	}
+	if v.PR.Draft {
+		mark = strings.TrimSpace("draft " + mark)
+	}
 	return strings.TrimSpace(fmt.Sprintf("#%d %s", v.PR.Number, mark))
 }
 

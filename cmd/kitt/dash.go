@@ -884,10 +884,7 @@ func (d dash) View() string {
 				label = bold.Render(label)
 			}
 			state := prCell(LaneView{PR: pr.PR}, prW)
-			draft := ""
-			if pr.PR.Draft {
-				draft = dim.Render(" draft")
-			}
+			more := ""
 			title := pr.PR.Title
 			if pr.Linked.known() {
 				title = pr.Linked.ID + " " + title
@@ -896,13 +893,13 @@ func (d dash) View() string {
 				title = strings.Repeat("  ", pr.Depth-1) + "└ " + title
 			}
 			if open := pr.Kin.openBlockers(); len(open) > 0 {
-				draft += yellow.Render(" blocked by " + open[0].ID)
+				more += yellow.Render(" blocked by " + open[0].ID)
 			}
 			if pr.Under != nil {
-				draft += dim.Render(fmt.Sprintf(" on #%d", pr.Under.Number))
+				more += dim.Render(fmt.Sprintf(" on #%d", pr.Under.Number))
 			}
 			b.WriteString(pointer + dim.Render("◦ ") + label + cut(title, min(70, max(20, width-60))) + " " +
-				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + draft + linkedWord(pr.Linked) + "\n")
+				dim.Render(cut(pr.PR.Branch, 34)) + " " + state + more + linkedWord(pr.Linked) + "\n")
 		}
 	}
 
@@ -1095,6 +1092,8 @@ func prCell(row LaneView, width int) string {
 		return red.Render(text)
 	case row.PR.Checks == "running":
 		return yellow.Render(text)
+	case row.PR.Draft:
+		return dim.Render(text)
 	}
 	return green.Render(text)
 }

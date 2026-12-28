@@ -696,16 +696,26 @@ func isTicket(arg string, fromTracker bool) bool {
 	return fromTracker || key == strings.ToUpper(key)
 }
 
-// laneGoal is where every lane's agent ends, whatever the tracker.
+// laneGoal is where every lane's agent ends, whatever the tracker (laneGoalOf fills it).
 const laneGoal = "This checkout is a kitt lane: `kitt env` prints its ports. The goal is a pull request a person can test and merge. " +
-	"Build it, run `kitt check` and fix what fails, commit, push and open the pull request with `gh pr create`; %s. " +
+	"Build it, run `kitt check` and fix what fails, commit, push and open the pull request with %s; %s. " +
 	"Fix what its checks and reviews find. Then hand it over with a test card on the ticket: `kitt card init` says what belongs on it, " +
 	"`kitt card post` puts it there, and after every later change you post it again. Record no proof and draw no proof sheet unless you are asked to. " +
 	"Do not merge the pull request. Where the issue leaves a detail open, decide it and name the decision on the card; " +
 	"ask only when you cannot go on without an answer. If `kitt chats` names a main chat, send it one message when you are ready, have such a question or are blocked."
 
-var issuePrompt = "Implement issue #{issue}: {title}. Read it first with `gh issue view {issue} --comments`. " +
-	fmt.Sprintf(laneGoal, "its body closes the issue (`Closes #{issue}`)")
+// laneGoalOf is laneGoal for a repo: names is how the pull request's body names the issue.
+func laneGoalOf(cfg RepoConfig, names string) string {
+	if cfg.Ship.Draft {
+		return fmt.Sprintf(laneGoal, "`gh pr create --draft`", names+", and it stays a draft: a person marks it ready")
+	}
+	return fmt.Sprintf(laneGoal, "`gh pr create`", names)
+}
+
+func issuePrompt(cfg RepoConfig) string {
+	return "Implement issue #{issue}: {title}. Read it first with `gh issue view {issue} --comments`. " +
+		laneGoalOf(cfg, "its body closes the issue (`Closes #{issue}`)")
+}
 
 // startAgent puts an agent to work in a lane: it starts one in the lane's shell
 // pane unless one is already there, then hands it the prompt, or for an issue
@@ -800,7 +810,7 @@ func agentPrompt(lane Lane, cfg RepoConfig, prompt string) string {
 	}
 	prompt = cfg.Agent.Prompt
 	if prompt == "" {
-		prompt = issuePrompt
+		prompt = issuePrompt(cfg)
 	}
 	return withRules(lane, fillPrompt(prompt, strconv.Itoa(lane.State.Issue), lane.State.Title, lane.State.URL, ""))
 }
@@ -809,8 +819,6 @@ func agentPrompt(lane Lane, cfg RepoConfig, prompt string) string {
 func fillPrompt(template, id, title, url, description string) string {
 	return strings.NewReplacer("{issue}", id, "{ticket}", id, "{title}", title, "{url}", url, "{description}", description).Replace(template)
 }
-
-var ticketPromptTail = fmt.Sprintf(laneGoal, "its body names the issue ({ticket})")
 
 // ticketPrompt is the brief an agent gets for a tracker's issue: [agent] prompt
 // as a template, else its title, URL and description.
@@ -821,7 +829,7 @@ func ticketPrompt(cfg RepoConfig, issue Issue) string {
 		if description == "" {
 			description = "(the issue has no description)"
 		}
-		template = "Work on {ticket}: {title}\n{url}\n\n{description}\n\n" + ticketPromptTail
+		template = "Work on {ticket}: {title}\n{url}\n\n{description}\n\n" + laneGoalOf(cfg, "its body names the issue ({ticket})")
 	}
 	return fillPrompt(template, issue.Ticket, issue.Title, issue.URL, description)
 }

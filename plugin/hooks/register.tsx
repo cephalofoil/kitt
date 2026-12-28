@@ -43,7 +43,7 @@ const HOW = {
     `Sent by the Push & open PR key of the pr-watch band. First run the repo's own checks for what changed: \`kitt check\` when the ` +
     `repo has a kitt.toml, otherwise the checks AGENTS.md or CLAUDE.md name. If a check fails, stop and report it. If the branch is ` +
     `behind the default branch, call ${TOOL.rebase} first. Then call ${TOOL.push}, and open a PR against the default branch with ` +
-    `\`gh pr create\`, following the repo's PR conventions: title style, the sections its instructions ask for, the issue it closes. ` +
+    `\`gh pr create\` (with \`--draft\` when \`kitt status --json\` says \`"pulls_draft": true\`), following the repo's PR conventions: title style, the sections its instructions ask for, the issue it closes. ` +
     `If \`kitt proof status\` shows a proof for this lane, say in the PR body what it shows. Do not merge the PR: merging is the person's decision. Answer with the PR link and one line on the checks.`,
   push:
     `Sent by the Push key of the pr-watch band. Call the tool ${TOOL.push}. If it answers that the remote holds other commits, ` +
@@ -556,12 +556,13 @@ async function shipKey($: EngineInterface): Promise<Answer> {
 
   if ('result' in pr) return { result: `${pr.result}\nThe branch is pushed (${checks}); no PR was opened.` }
 
-  const opened = await run($, ['gh', 'pr', 'create', '--base', onto, '--head', git.branch, '--title', pr.head, '--body', pr.rest], 60_000)
+  const isDraft = await stepsFor($).opensDraft()
+  const opened = await run($, ['gh', 'pr', 'create', '--base', onto, '--head', git.branch, '--title', pr.head, '--body', pr.rest, ...(isDraft ? ['--draft'] : [])], 60_000)
 
   await refreshPr($)
 
   return opened?.exitCode === 0
-    ? { result: `Pushed and PR opened, ${checks}: ${opened.stdout.trim().split(/\r?\n/).pop() ?? ''}`, isDone: true }
+    ? { result: `Pushed and ${isDraft ? 'draft PR' : 'PR'} opened, ${checks}: ${opened.stdout.trim().split(/\r?\n/).pop() ?? ''}`, isDone: true }
     : { result: `The PR could not be opened: ${ghSaid(opened)}\nThe branch is pushed (${checks}). gh said: ${why(opened)}` }
 }
 

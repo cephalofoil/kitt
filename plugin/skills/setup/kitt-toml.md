@@ -89,6 +89,7 @@ check = ["bun run db:seeded"]       # exits 0 when the seed is there
 
 [ship]                              # the pull request of kitt ship; the defaults are usually right
 title = "{ticket}: {title}"
+draft = true                        # agents open pull requests as drafts, a person marks them ready; only when the person wants it
 
 [[journey]]                         # kitt prove login: a script that drives the app
 name = "login"

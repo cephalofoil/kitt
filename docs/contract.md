@@ -93,7 +93,7 @@ A cell with an `action` is a link: a click runs the row's action of that id (the
 
 Cell states, for a UI that draws more than text: `mark` blocked|working|done|idle|none|pr; `icon` issue|linear|main|review|pr|lane|worktree (its text names it, for a tooltip); `ticket` github|linear|lane (no pull request, or the tracker has not answered: the lane's name)|none (a pull request without a ticket: `no ticket`, its action `set-ticket`; empty on a pull request's row while the tracker has not answered); `state` (the ticket's status in its tracker: Linear's state name, or GitHub's open / in progress / in review / done / not planned) backlog|todo|progress|review|done|canceled|none, left out of a repo with `[tracker] status = false`; `agent` the same as mark; `git` dirty|behind; `pr` ("#77 conflicts": the number, then the word) open|pass|approved|changes|conflicts|fail|running|merged|closed|draft|none; `proof` pass|fail|stale|running|sheet (a proof sheet and no run)|installing|missing|checks-pass|checks-fail(-stale)|none; `status` me (on you: coloured, counted) | ready (your next step, nothing wrong) | merged | closed | wait (on someone or something else); `role` author|assigned|review; `ref` kitt|github (whether kitt knows the repo).
 
-The status column is the agent (`agent`), what the row waits for (`status`) and the git counts (`git`), drawn together. kitt decides the order: an agent that asks or is done, a merged or closed PR, conflicts, failing checks, requested changes, a failed proof, then draft, running checks, approval, reviewers, and before a PR: commits, changes, not started.
+The status column is the agent (`agent`), what the row waits for (`status`) and the git counts (`git`), drawn together. kitt decides the order: an agent that asks or is done, a merged or closed PR, conflicts, failing checks, requested changes, a failed proof, then draft (a draft with one of the problems before it says both: "draft · checks fail"), running checks, approval, reviewers, and before a PR: commits, changes, not started.
 
 An action:
 
@@ -142,6 +142,7 @@ For a UI beside the lane's agent (pr-watch), run in the lane's folder or with it
   "v": 1, "repo": "app", "lane": "eng-14-logout",
   "tracker": "github|linear",               // where the repo's pull requests open
   "pulls": "https://linear.review/o/app/pull/",   // a pull request's number behind it is its page there; "" when unknown
+  "pulls_draft": false,                     // a new pull request is opened as a draft ([ship] draft)
   "ticket": {                               // or null: the lane's own, else its pull request's
     "id": "ENG-14", "on": "github|linear",
     "title": "Logout",                      // title, state and kind are "" while the tracker has not answered

@@ -90,6 +90,7 @@ var configSchema = []Field{
 	{Key: "proof.sheet.footer", Type: "string", Section: "proof", Label: "Sheet footer", Help: "the sheet's last line; {issue} and {version} are filled", Default: "Proof sheet for {issue}, made with kitt"},
 	{Key: "proof.sheet.logo", Type: "bool", Section: "proof", Label: "Sheet wordmark", Help: "kitt's wordmark in the sheet's footer", Default: "true"},
 	{Key: "proof.sheet.tokens", Type: "string", Section: "proof", Label: "Sheet tokens", Help: "a JSON file of design tokens [proof.sheet.colors] may name values of", Example: "packages/design-tokens/colors.json"},
+	{Key: "ship.draft", Type: "bool", Section: "proof", Label: "Draft PRs", Help: "a lane's agent and the Push & open PR key open pull requests as drafts; kitt ship always does", Default: "false"},
 	{Key: "ship.title", Type: "string", Section: "proof", Label: "PR title", Help: "kitt ship's title template", Example: "{title}"},
 	{Key: "ship.body", Type: "text", Section: "proof", Label: "PR body", Help: "kitt ship's body template"},
 	{Key: "test.unit", Type: "string[]", Section: "test", Label: "Unit", Help: "kitt test --unit", Example: "bun test"},
@@ -295,7 +296,7 @@ func repoSettings(repo RepoRef) *RepoSettings {
 		"tracker.ready": cfg.Tracker.Ready, "tracker.started": cfg.Tracker.Started, "tracker.status": cfg.Tracker.Status, "proof.mode": cfg.Proof.mode(), "proof.guide": cfg.Proof.Guide, "proof.wait_ms": cfg.Proof.WaitMs, "proof.prune": cfg.Proof.Prune,
 		"proof.sheet.theme": orText(cfg.Proof.Sheet.Theme, "dark"), "proof.sheet.subject": orText(cfg.Proof.Sheet.Subject, "Subject"),
 		"proof.sheet.footer": cfg.Proof.Sheet.Footer, "proof.sheet.logo": cfg.Proof.Sheet.Logo == nil || *cfg.Proof.Sheet.Logo, "proof.sheet.tokens": cfg.Proof.Sheet.Tokens,
-		"ship.title": cfg.Ship.Title, "ship.body": cfg.Ship.Body, "test.unit": orEmpty(cfg.Test.Unit), "test.db": orEmpty(cfg.Test.DB), "test.e2e": orEmpty(cfg.Test.E2E),
+		"ship.draft": cfg.Ship.Draft, "ship.title": cfg.Ship.Title, "ship.body": cfg.Ship.Body, "test.unit": orEmpty(cfg.Test.Unit), "test.db": orEmpty(cfg.Test.DB), "test.e2e": orEmpty(cfg.Test.E2E),
 	}
 	rs.Effective = eff
 	for _, app := range cfg.Apps {
