@@ -23,7 +23,11 @@ func touchedApps(lane Lane, cfg RepoConfig) []App {
 	if out, err := run(lane.Path, "git", "ls-files", "--others", "--exclude-standard"); err == nil {
 		files = append(files, strings.Split(out, "\n")...)
 	}
+	return appsOf(files, cfg)
+}
 
+// appsOf are the apps these files belong to.
+func appsOf(files []string, cfg RepoConfig) []App {
 	var apps []App
 	for _, app := range cfg.Apps {
 		prefix := strings.Trim(filepath.ToSlash(app.Dir), "/") + "/"
@@ -38,9 +42,12 @@ func touchedApps(lane Lane, cfg RepoConfig) []App {
 }
 
 func cmdCheck(args []string) error {
-	rest, opts := flags(args, "all")
+	rest, opts := flags(args, "all", "strict", "json")
 	lane, err := findLane(strings.Join(rest, ""))
 	if err != nil {
+		return err
+	}
+	if handled, err := cmdCheckReport(lane, opts); handled {
 		return err
 	}
 	result, report := check(lane, opts["all"] != "", opts["app"], true)
@@ -61,7 +68,25 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 	if all {
 		apps = cfg.Apps
 	}
+	run := runChecks(lane, cfg, apps, only, live, false)
+	return run.Result, run.Report
+}
 
+// checkRun is what one run of the checks came to: the count the lane's state
+// keeps, the text for a person, and each line and setup by itself.
+type checkRun struct {
+	Result CheckResult
+	Report string
+	Checks []CheckLine
+	Setup  []CheckSetup
+	// Problem is why no check could start (the database is down).
+	Problem string
+}
+
+// runChecks runs the check lines of these apps, then the repo's own. A strict
+// run does not start an app's checks when its setup failed.
+func runChecks(lane Lane, cfg RepoConfig, apps []App, only string, live, strict bool) checkRun {
+	var done checkRun
 	var report strings.Builder
 	say := func(format string, args ...any) {
 		if live {
@@ -84,7 +109,14 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
 		err := cmd.Run()
-		took := time.Since(started).Round(100 * time.Millisecond)
+		elapsed := time.Since(started)
+		took := elapsed.Round(100 * time.Millisecond)
+		entry := CheckLine{App: label, Name: written, Command: line, Status: checkPassed, Ms: elapsed.Milliseconds()}
+		if err != nil {
+			entry.Status = checkFailed
+			entry.Error = orText(cleanOutput(cfg.scrub(out.String())), err.Error())
+		}
+		done.Checks = append(done.Checks, entry)
 
 		if err == nil {
 			result.Passed++
@@ -120,17 +152,23 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 	if cfg, dbErr = cfg.withDB(lane, lines); dbErr != nil {
 		result.Failed = append(result.Failed, "database: "+dbErr.Error())
 		say("✗ %-8s %s\n", "database", dbErr)
-		return result, report.String()
+		done.Checks = plannedLines(lane, cfg, selected, only == "")
+		done.Problem = "database: " + cleanOutput(dbErr.Error())
+		done.Result, done.Report = result, report.String()
+		return done
 	}
 
-	for _, app := range apps {
-		if only != "" && app.Name != only {
-			continue
-		}
+	for _, app := range selected {
 		// A lane has every app's code, the shared ones included: check it where the change is.
 		dir := filepath.Join(lane.Path, filepath.FromSlash(app.Dir))
 		if len(app.Checks) > 0 {
-			ensureSetup(lane, cfg, app)
+			installed := ensureSetup(lane, cfg, app)
+			done.Setup = append(done.Setup, setupOf(lane, app, installed))
+			if strict && !installed {
+				say("✗ %-8s setup failed: its checks did not run\n", app.Name)
+				done.Checks = append(done.Checks, plannedLines(lane, cfg, []App{app}, false)...)
+				continue
+			}
 		}
 		for _, line := range app.Checks {
 			runLine(app.Name, dir, line, app)
@@ -154,5 +192,6 @@ func check(lane Lane, all bool, only string, live bool) (CheckResult, string) {
 		}
 	})
 
-	return result, report.String()
+	done.Result, done.Report = result, report.String()
+	return done
 }

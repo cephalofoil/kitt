@@ -69,6 +69,11 @@ const usage = `kitt — lanes for parallel work
                                  --json: its tracker, ticket and proof (docs/contract.md)
   kitt check [lane] [--all]      run the repo's checks for the apps the lane touched, then the repo's own
         [--app a]                  one app's checks only; exits 1 when any check fails
+        [--json]                   the result as JSON on stdout, the progress on stderr (docs/contract.md)
+        [--strict]                 passes only when every check the base commit's kitt.toml asks for ran and passed on a clean
+        [--base ref] [--run-id id] commit that did not change meanwhile · the commit that says what is required · the run's name
+  kitt check --verify <file> [lane]  does the JSON of a --strict run still hold for the lane as it is now? exits 1 when not
+        [--app a] [--base ref] [--run-id id] [--json]  and is it of this app, base and run
   kitt test [lane] [--unit | --db | --e2e | --changed]  the [test] lines of a layer (default --unit); --db first makes the database
                                  up and this lane's; --changed runs the checks of the apps the lane touched; exit 1 when a line fails
   kitt prove <journey> [lane] [--keep-db] [--hosted] [--no-post]  one proof end to end: proof begin, the [[journey]]'s command,

@@ -36,11 +36,14 @@ type RepoConfig struct {
 	Setup        []string `toml:"setup"`
 	// Checks are the repo's own checks, run from the lane's root by `kitt check`
 	// after the apps' (a linter over the diff). {base} is the diff base, origin/<base>.
-	Checks   []string `toml:"checks"`
-	Agent    AgentCfg `toml:"agent"`
-	Emulator EmuCfg   `toml:"emulator"`
-	Proof    ProofCfg `toml:"proof"`
-	Stack    StackCfg `toml:"stack"`
+	Checks []string `toml:"checks"`
+	// Acceptance are the files and folders, from the repo's root, that say when work
+	// is accepted: `kitt check --strict` refuses a lane that changed one since its base.
+	Acceptance []string `toml:"acceptance"`
+	Agent      AgentCfg `toml:"agent"`
+	Emulator   EmuCfg   `toml:"emulator"`
+	Proof      ProofCfg `toml:"proof"`
+	Stack      StackCfg `toml:"stack"`
 	// DB is the database the apps talk to; nil when kitt.toml has no [db].
 	DB     *DBCfg    `toml:"db"`
 	Doctor DoctorCfg `toml:"doctor"`
