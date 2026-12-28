@@ -141,7 +141,7 @@ Anyone with the token can start runs on their account, nothing else.
 
 **With `[cloud]`, the diagnosis first.** It starts the stack, signs in and takes a picture, and it pushes nothing and writes on no ticket. After a yes (it counts against their usage): `{action: "run", trigger_id: "<id>"}`, without a `body`. Its log ends with `KITT STACK DIAGNOSIS`. `FAILED` names under `to fix` what is wrong and where; put that right with the person and run it again. The first ticket waits until it says `OK`.
 
-Offer it; it needs no token, so it can come before step 4. The person names a small, open ticket of the team, best with a visible change. It is a real run: it pushes a branch, opens a pull request and writes on the ticket. After their yes:
+**Then a real ticket.** Offer it; neither run needs the token, so both can come before step 4. The person names a small, open ticket of the team, best with a visible change. It is a real run: it pushes a branch, opens a pull request and writes on the ticket. After their yes:
 
 `{action: "run", trigger_id: "<id>", body: {"text": "<ticket>"}}`
 
