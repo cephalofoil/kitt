@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Implement one ticket in a Claude cloud session, from the ticket number an API call sends to a pull request with pictures and a test card on the ticket. Without a ticket number it only diagnoses whether kitt's plugin reached this session and changes nothing. Only when a task or a person names this skill (kitt-cloud:factory in a cloud scheduled task, kitt:factory in a local session).
+description: Implement one ticket in a Claude cloud session, from the ticket number an API call sends to a pull request with pictures and a test card on the ticket. Without a ticket number it only diagnoses whether kitt's plugin reached this session and changes nothing. Only when a task or a person names this skill (kitt:factory). To set cloud runs up, use kitt:factory-setup instead.
 ---
 
 # From a ticket number to a pull request
@@ -11,7 +11,7 @@ Nobody watches this run and nobody answers questions. It ends in one of three wa
 - `RED`: the same, but a check is red or could not run. The pull request and the card say so in their first line.
 - `BLOCKED`: the run stopped. Nothing half-done is presented as a result.
 
-Always: never merge, never push to the default branch, never force-push, deploy nothing, touch no other ticket, and never go around a repo's hooks (`--no-verify`). There are no lanes, no emulator and no `kitt` command here: the session is a machine of its own, so do not look for them or install them.
+Always: never merge, never push to the default branch, never force-push, deploy nothing, touch no other ticket, and never go around a repo's hooks (`--no-verify`). There are no lanes, no emulator and no `kitt` command here: the session is a machine of its own, so do not look for them or install them. The plugin also brings what belongs to a person's own machine: the skills `kitt:lane`, `kitt:main`, `kitt:setup`, `kitt:factory-setup` and `kitt:proof-sheet`, the agent `kitt:prover`, and the tools `mcp__kitt__commit`, `mcp__kitt__push` and `mcp__kitt__rebase_and_push`. Use none of them here; the last one force-pushes. Commit and push with plain `git`.
 
 The plugin's folder is `${CLAUDE_PLUGIN_ROOT}`. If that is not an absolute path (it still reads like a variable), the plugin's path did not reach the skill: `BLOCKED`, with that as the reason. Do not search the disk for the files instead.
 
@@ -96,10 +96,22 @@ gh api "repos/{owner}/{repo}/pulls?state=all&per_page=100" --paginate --jq '.[] 
 1. Run the setup of the repo and of the apps the change is about.
 2. When the change will be visible, take the picture of **before** now (step 6).
 3. Implement what the ticket asks, and tests with it where the repo has tests. Where the ticket leaves something open, decide it, and name the decision on the card. Stop (step 9) only when no sensible decision is possible.
-4. Run the checks of every app you touched, then the repo's own, then the `unit` lines of `[test]` that have not run yet. Note each line with its exit code. Fix what your change broke, and run the line again.
-5. Commit in the repo's style. When a hook fails, fix what it reports.
+4. While you build, run whatever helps. When you think it is done, commit in the repo's style (when a hook fails, fix what it reports), and run **all checks** on that commit: those of every app you touched, the repo's own, and the `unit` lines of `[test]` that are not among them. Note each line with its exit code.
+5. Something your change broke is red: that is a **correction round**. Fix it, commit, and run **all checks** again, not only the red ones.
+
+**Two correction rounds, then it ends.** The whole run has two, and a red check on GitHub (step 7) counts like one here. What is still red after the second stays red: go on to the pull request and the card, and end as `RED`. Do not start a third, also when the fix looks close.
+
+**The last commit is the one that counts.** Every check in the pull request and on the card ran on the branch's last commit, with nothing uncommitted (`git status --short` is empty). Any commit after that, however small, also a merge of the base or a fix after looking at the browser or at GitHub, means all checks once more. Write that commit down; the pull request, the card and the report name it.
 
 A check that stays red: run it once on `origin/<base>` in a separate `git worktree`, to say whether it was red before. It stays red in the result either way. Never weaken, skip or delete a check or a test to get past it.
+
+**Tests and check rules.** Look at what the branch changes in them:
+
+```bash
+git diff --name-status origin/<base>...HEAD
+```
+
+A test that was there before and is changed, moved or deleted; the `checks` or `[test]` in `kitt.toml`; the CI's workflows; what a check runs or reads (the scripts in `package.json`, the settings of the linter, the type checker or the tests, git hooks): each of them only when the ticket asks for it or its behaviour makes the old test wrong. The card then says so on a line of its own, in plain words: what was checked before, what is checked now, and why. So does the pull request. New tests alone do not belong there.
 
 ## 6. Look at it in the browser
 
@@ -116,15 +128,27 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/factory/shoot.mjs" http://localhost:3000/ /tm
 
 Use the change as a person would: the main way through it and one edge case. Then **open every picture with the Read tool and look**. It has to show what the card says it shows; fix the app or the picture when it does not. One to three pictures, at best before and after of the same place, cut to what changed. Only invented data on them, never real people's.
 
+A picture belongs to the commit it was taken at. When a later commit changes the place it shows, take it again, and look at it again; the **before** picture stays. That goes for the pictures of an earlier run as well.
+
 ## 7. The pull request
 
-Push the branch. Then host the pictures; they go to a branch of their own, `kitt-pictures`, so they never reach the default branch:
+Push the branch: its last commit is the one all checks ran on (step 5). Then host the pictures; they go to a branch of their own, `kitt-pictures`, so they never reach the default branch:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/skills/factory/pictures.mjs" KITT-42 /tmp/before.png /tmp/after.png
 ```
 
-It prints a Markdown line for each. Write the body to a file: what changed and why, a table of every check with its result (`green`, `red`, `not run` and why), a section `## Visual Proof` with the pictures or the reason there are none, and the ticket. With a red or missing check the first line of the body says which.
+It prints a Markdown line for each. Write the body to a file: what changed and why, a table of every check with its result (`green`, `red`, `not run` and why), a section `## Visual Proof` with the pictures or the reason there are none, `## Changed tests and check rules` when step 5 found any, and the ticket. With a red or missing check the first line of the body says which.
+
+Above the table stands the commit the checks ran on, and the body ends with where it comes from, both filled in anew on every run:
+
+```
+Checked at commit abc1234, the last one of this branch.
+
+Built by kitt:factory <version from step 1> in [this session](https://claude.ai/code/session_...)
+```
+
+The session's link is the one the session gives you for pull requests. Without one it is made from `$CLAUDE_CODE_REMOTE_SESSION_ID`, with `session_` in place of a leading `cse_`. Neither there: write `session not known`, never a guessed one.
 
 The ticket is a link only in a private repo (`gh api "repos/{owner}/{repo}" --jq .private` says `true`). In a public one it is the bare number, such as KITT-42: the tracker is not public, so its address and what only the ticket says stay out of the title, the body and the commits.
 
@@ -135,13 +159,15 @@ gh api -X PATCH "repos/{owner}/{repo}/pulls/<number>" -F body=@/tmp/pr.md --jq '
 
 A `RED` result is opened as a draft (`-F draft=true`). When GitHub refuses drafts here, open it normally with `[red checks]` before the title.
 
-Then read the pull request's checks (`gh api "repos/{owner}/{repo}/commits/<sha>/check-runs"`), wait up to ten minutes for them, and fix what fails. No checks, or not done in time: say that.
+Then read the pull request's checks (`gh api "repos/{owner}/{repo}/commits/<sha>/check-runs"`), wait up to ten minutes for them. A red one that your change caused is a correction round of step 5, if one is left: fix it, run all checks again, take again the pictures it made old, push, and bring the body up to date with the new commit. No checks, or not done in time: say that.
 
 ## 8. The test card
 
 One comment on the ticket for the person who tests and merges. Fill in `${CLAUDE_PLUGIN_ROOT}/skills/factory/card.md`, by the notes in it, in the ticket's language.
 
 Pictures for Linear are uploaded there, one at a time: ask the connector to prepare a file upload (name, `image/png`, exact size in bytes), then at once PUT the file to the address it returns with **every** header it returns, `curl -fsS -X PUT --data-binary @/tmp/after.png -H "..." "<url>"`, then use the Markdown it gave. When that fails, the card links to the pull request's pictures and says so.
+
+Write it last, when nothing will be committed any more. Its commit is the one the checks ran on, the pull request's last: compare it with `gh api "repos/{owner}/{repo}/pulls/<number>" --jq .head.sha`.
 
 The last line is always this, by which this comment is found again:
 
@@ -163,11 +189,14 @@ Stop what you started. The run ends with its report, and nothing wakes it again:
 KITT FACTORY RESULT
 status:        DONE | RED | BLOCKED
 ticket:        <number>
+plugin:        <name> <version>
+commit:        <the last commit, on which all checks ran> | none
 pull request:  <url> | none
 test card:     posted | updated | none
 pictures:      <how many, and where they are seen: pull request, ticket> | none: <why>
 checks:        <each line: green, red or not run>
+corrections:   <0, 1 or 2 rounds>
 reason:        <only for RED and BLOCKED>
 ```
 
-`DONE` needs every check green. In doubt it is `RED`.
+`DONE` needs every check green on the last commit. In doubt it is `RED`.

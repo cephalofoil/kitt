@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,44 @@ import (
 	"strings"
 	"testing"
 )
+
+const plugin = "../../plugin"
+
+// A run proves it read the plugin only if the marker is nowhere else in what it was given.
+func TestFactoryMarkerIsOnlyInItsFile(t *testing.T) {
+	raw, err := os.ReadFile(plugin + "/skills/factory/marker.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct{ Marker string }
+	if err := json.Unmarshal(raw, &m); err != nil || m.Marker == "" {
+		t.Fatalf("no marker: %v", err)
+	}
+	for _, path := range []string{plugin + "/skills/factory/SKILL.md", plugin + "/skills/factory-setup/SKILL.md",
+		plugin + "/skills/factory-setup/task-prompt.txt", "../../docs/cloud-plugin.md", "../../README.md"} {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(text), m.Marker) {
+			t.Errorf("%s gives the marker away", path)
+		}
+	}
+}
+
+// The task's prompt is copied as it is: without the payload's name a run gets no ticket,
+// and without the skill's full name it starts nothing.
+func TestFactoryTaskPrompt(t *testing.T) {
+	raw, err := os.ReadFile(plugin + "/skills/factory-setup/task-prompt.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, need := range []string{"routine-fire-payload", "skill kitt:factory ", "Never merge"} {
+		if !strings.Contains(string(raw), need) {
+			t.Errorf("the prompt does not say %q", need)
+		}
+	}
+}
 
 // pictures.mjs is run by a cloud session in the middle of its work: it has to add to
 // the pictures' branch and leave the checkout as it is.
