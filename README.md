@@ -719,7 +719,7 @@ plugin/
   .claude-plugin/  the manifest: the plugin kitt, its option autoRebase
   skills/lane/     the lane skill (kitt:lane)
   skills/main/     the main chat (/kitt:main)
-  skills/factory/  the cloud scheduled task's skill, a diagnosis so far (docs/cloud-plugin.md)
+  skills/factory/  the cloud scheduled task's skill: a ticket number to a pull request (docs/cloud-plugin.md)
   agents/          the prover agent (kitt:prover)
   hooks/           the Claude Code mod: pr-watch's band, keys and tools
   tests/           the mod's tests, for `claude plugin test plugin`
@@ -732,7 +732,7 @@ plugin/
 
 Both hosts import `core/` and `types/` by relative path, and both installs keep those paths: Claude Code copies the whole plugin folder, and kitt writes the embedded files at the same places beside each other. There is no copy to keep in step.
 
-A cloud scheduled task gets kitt as `kitt-cloud`, a small plugin built from the same folder by `go run ./cmd/cloudpack`: [docs/cloud-plugin.md](docs/cloud-plugin.md).
+An API call with a ticket number can start a Claude scheduled task that implements the ticket in the cloud and ends with a pull request, pictures and a test card. It gets kitt as `kitt-cloud`, a small plugin built from the same folder by `go run ./cmd/cloudpack`: [docs/cloud-plugin.md](docs/cloud-plugin.md).
 
 ## Development
 
