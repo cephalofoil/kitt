@@ -13,7 +13,14 @@ import (
 const shippedMain = `{
   "type": "row", "titlebar": "none",
   "children": [
-    { "id": "side", "type": "column", "size": { "px": 260 }, "children": [ { "id": "side-block", "type": "block", "content": { "mod": "sheet-side" } } ] },
+    { "id": "sidebar", "type": "column", "size": { "px": 268 }, "children": [
+      { "id": "sidebar-top", "type": "block", "content": { "mod": "sheet-side", "props": { "part": "top" } }, "size": { "px": 46 } },
+      { "id": "sidebar-lists", "type": "column", "divider": { "width": 1 }, "children": [
+        { "id": "spaces", "type": "block", "min": 90, "size": { "weight": 1 }, "content": { "mod": "sheet-side", "props": { "part": "spaces" } } },
+        { "id": "agents", "type": "block", "min": 90, "size": { "weight": 1 }, "content": { "mod": "sheet-side", "props": { "part": "agents" } } }
+      ] },
+      { "id": "sidebar-footer", "type": "block", "content": { "mod": "sheet-side", "props": { "part": "foot" } }, "size": { "px": 32 } }
+    ] },
     { "id": "work", "type": "column", "children": [
       { "id": "tabs", "type": "block", "content": { "mod": "sheet-tabs" }, "size": { "px": 46 } },
       { "id": "work-body", "type": "row", "children": [
@@ -289,15 +296,15 @@ func TestAStaleCopyIsRewrittenAndNeverRemoved(t *testing.T) {
 	a.write(t, "main-kitt", old)
 	backup := filepath.Join(a.home, "backup")
 
-	if _, _, err := placeInLayout(a.home, "", backup, true); err != nil || a.read(t, "main-kitt") != old {
+	if _, _, _, err := placeInLayout(a.home, "", backup, true, true); err != nil || a.read(t, "main-kitt") != old {
 		t.Fatalf("a dry run writes nothing (%v)", err)
 	}
-	name, base, err := placeInLayout(a.home, "", backup, false)
+	name, base, _, err := placeInLayout(a.home, "", backup, true, false)
 	if err != nil || name != "main-kitt" || base != "main" {
 		t.Fatalf("%q from %q: %v", name, base, err)
 	}
 	tree := layoutTree(t, a.read(t, "main-kitt"))
-	for _, id := range []string{"panel", toggleNodeID, boardNodeID} {
+	for _, id := range []string{"panel", toggleNodeID, boardNodeID, sidebarNodeID} {
 		if findNodeByID(tree, id) == nil {
 			t.Errorf("the new copy has no %s", id)
 		}
@@ -321,7 +328,7 @@ func TestARefusedCopyIsPutBack(t *testing.T) {
 	useFakeApp(t, a)
 	old := oldCopy(t)
 	a.write(t, "main-kitt", old)
-	if _, _, err := placeInLayout(a.home, "", filepath.Join(a.home, "backup"), false); err == nil {
+	if _, _, _, err := placeInLayout(a.home, "", filepath.Join(a.home, "backup"), true, false); err == nil {
 		t.Fatal("the app's refusal is an error")
 	}
 	if a.read(t, "main-kitt") != old {
@@ -333,11 +340,146 @@ func TestACopyThatIsGoneComesBackDespiteItsSavedChoices(t *testing.T) {
 	for _, saved := range []bool{true, false} {
 		a := &fakeApp{shown: "main", saved: saved}
 		useFakeApp(t, a)
-		if _, _, err := placeInLayout(a.home, "", filepath.Join(a.home, "backup"), false); err != nil {
+		if _, _, _, err := placeInLayout(a.home, "", filepath.Join(a.home, "backup"), true, false); err != nil {
 			t.Fatalf("saved %v: %v", saved, err)
 		}
 		if findNodeByID(layoutTree(t, a.read(t, "main-kitt")), toggleNodeID) == nil || a.shown != "main-kitt" {
 			t.Errorf("saved %v: no button, or the window shows %s", saved, a.shown)
+		}
+	}
+}
+
+func hiddenNode(tree map[string]any, id string) bool {
+	n := findNodeByID(tree, id)
+	return n != nil && n["hidden"] == true
+}
+
+func TestSidebarGoesInAndComesOutAsItWas(t *testing.T) {
+	for _, out := range []struct {
+		name string
+		take func(map[string]any) bool
+	}{
+		{"uninstall", unpatchLayout},
+		{"--no-sidebar", func(tree map[string]any) bool { changed, _ := patchSidebar(tree, false); return changed }},
+	} {
+		tree := layoutTree(t, shippedMain)
+		// Sizes the person dragged come back too.
+		findNodeByID(tree, "agents")["size"] = map[string]any{"weight": 0.4}
+		before := encodeTree(t, tree)
+		if changed, _ := patchSidebar(tree, true); !changed {
+			t.Fatalf("%s: the app's own pair of lists takes kitt's", out.name)
+		}
+		if n := findNodeByID(tree, sidebarNodeID); n == nil || contentMod(n) != sidebarMod || n["hidden"] != nil {
+			t.Errorf("%s: kitt's list shows: %v", out.name, n)
+		}
+		if !hiddenNode(tree, "spaces") || !hiddenNode(tree, "agents") {
+			t.Errorf("%s: the app's lists stay, hidden", out.name)
+		}
+		once := encodeTree(t, tree)
+		if changed, _ := patchSidebar(tree, true); changed || encodeTree(t, tree) != once {
+			t.Errorf("%s: a second install changes nothing", out.name)
+		}
+		if !out.take(tree) || encodeTree(t, tree) != before {
+			t.Errorf("%s gives the sidebar back as it was:\n%s", out.name, encodeTree(t, tree))
+		}
+	}
+}
+
+func TestASidebarOfOnesOwnStays(t *testing.T) {
+	for name, change := range map[string]func(lists map[string]any){
+		"another list": func(l map[string]any) {
+			l["children"].([]any)[0].(map[string]any)["content"] = map[string]any{"mod": "better-sidebar"}
+		},
+		"a block more": func(l map[string]any) {
+			l["children"] = append(l["children"].([]any), map[string]any{"id": "git", "type": "block", "content": map[string]any{"mod": "git"}})
+		},
+		"agents hidden":   func(l map[string]any) { l["children"].([]any)[1].(map[string]any)["hidden"] = true },
+		"agents on top":   func(l map[string]any) { c := l["children"].([]any); c[0], c[1] = c[1], c[0] },
+		"side by side":    func(l map[string]any) { l["type"] = "row" },
+		"only the spaces": func(l map[string]any) { l["children"] = l["children"].([]any)[:1] },
+		"no lists at all": func(l map[string]any) { l["children"] = []any{} },
+	} {
+		tree := layoutTree(t, shippedMain)
+		change(findNodeByID(tree, "sidebar-lists"))
+		before := encodeTree(t, tree)
+		changed, note := patchSidebar(tree, true)
+		if changed || encodeTree(t, tree) != before {
+			t.Errorf("%s: changed", name)
+		}
+		if !strings.Contains(note, "left as it is") {
+			t.Errorf("%s: it says so: %q", name, note)
+		}
+		if unpatchLayout(tree) || encodeTree(t, tree) != before {
+			t.Errorf("%s: uninstall changes nothing either", name)
+		}
+	}
+}
+
+func TestNoSidebarLeavesTheListsAndTakesKittsOut(t *testing.T) {
+	a := &fakeApp{shown: "main"}
+	useFakeApp(t, a)
+	backup := filepath.Join(a.home, "backup")
+	place := func(sidebar bool) map[string]any {
+		t.Helper()
+		if _, _, _, err := placeInLayout(a.home, "", backup, sidebar, false); err != nil {
+			t.Fatal(err)
+		}
+		return layoutTree(t, a.read(t, "main-kitt"))
+	}
+	if tree := place(false); findNodeByID(tree, sidebarNodeID) != nil || hiddenNode(tree, "spaces") || findNodeByID(tree, toggleNodeID) == nil {
+		t.Error("--no-sidebar: the button, but the app's lists")
+	}
+	if tree := place(true); findNodeByID(tree, sidebarNodeID) == nil || !hiddenNode(tree, "spaces") {
+		t.Error("--sidebar puts kitt's list in")
+	}
+	if tree := place(false); findNodeByID(tree, sidebarNodeID) != nil || hiddenNode(tree, "spaces") || hiddenNode(tree, "agents") {
+		t.Error("--no-sidebar after an install takes it out")
+	}
+}
+
+func TestUninstallGivesTheLayoutsBack(t *testing.T) {
+	t.Setenv("KITT_HOME", t.TempDir())
+	for _, own := range []bool{false, true} {
+		a := &fakeApp{shown: "main"}
+		if own {
+			a.shown = "mine"
+		}
+		useFakeApp(t, a)
+		t.Setenv("HERDR_APP_HOME", a.home)
+		if own {
+			a.write(t, "mine", shippedMain)
+		}
+		backup := filepath.Join(a.home, "backup")
+		name, base, _, err := placeInLayout(a.home, "", backup, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, mod := range []string{modName, sidebarMod} {
+			if err := writeMod(a.home, mod, backup, false); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(a.home, "mods", mod, "main.js")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		stamp, _ := json.Marshal(installStamp{Layout: name, Base: base})
+		if err := os.WriteFile(filepath.Join(modDir(), modStamp), stamp, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := cmdHerdrUninstall(nil); err != nil {
+			t.Fatal(err)
+		}
+		if own {
+			if got := encodeTree(t, layoutTree(t, a.read(t, "mine"))); got != encodeTree(t, layoutTree(t, shippedMain)) {
+				t.Errorf("a layout of one's own is as it was:\n%s", got)
+			}
+		} else if _, err := os.Stat(a.file("main-kitt")); err == nil || a.shown != "main" {
+			t.Errorf("kitt's copy goes and the window shows main: %v, shows %s", err, a.shown)
+		}
+		for _, mod := range []string{modName, sidebarMod} {
+			if _, err := os.Stat(filepath.Join(a.home, "mods", mod)); err == nil {
+				t.Errorf("mods/%s is still there", mod)
+			}
 		}
 	}
 }

@@ -10,7 +10,7 @@ A daemon writes the view, the mod draws it and calls back with ids, and a Settin
 - `kitt view` / `kitt serve`: the whole board as one view model (`viewmodel.go`, pure, golden-tested) in `<kitt home>/ui/view.json`, written atomically and only on change, with a keep-alive (`serve.go`).
 - `kitt act`: every action by the id the view gave it; prompts, confirmation and `--force` after a refused remove; backlog and new-lane menus; the phone's link as a QR code (`act.go`).
 - `kitt config get/set/test`: the schema of `kitt.toml`, text-level edits that keep comments, an etag against lost updates, `.bak`; the checks behind Settings' Test (`configcmd.go`).
-- `kitt herdr install/uninstall`: the mod from this binary (`go:embed`), the two layout nodes, the key; migrates kitt's old setup (its own layout, its copy of the tab bar) aside (`herdr_install.go`).
+- `kitt herdr install/uninstall`: the mods from this binary (`go:embed`), the layout nodes, the key; migrates kitt's old setup (its own layout, its copy of the tab bar) aside (`herdr_install.go`).
 - `herdr-app` and `hc` are found in their install folders when they are not on the PATH (Windows, `tools.go`).
 
 **The mod (`herdr-app/mods/kitt`), thin:**
@@ -35,5 +35,5 @@ A daemon writes the view, the mod draws it and calls back with ids, and a Settin
 
 ## Open questions
 
-1. **The layout duplicate.** The app offers no other place for a button beside its tab bar, so kitt adds its two nodes to a duplicate of the shipped layout. A duplicate is not updated with the app: after an app update that changes `main`, `kitt herdr uninstall && kitt herdr install` takes the new one. Worth asking the app for a documented tab-bar slot.
+1. **The layout duplicate.** The app offers no other place for a button beside its tab bar, so kitt adds its nodes to a duplicate of the shipped layout. A duplicate is not updated with the app: after an app update that changes `main`, `kitt herdr uninstall && kitt herdr install` takes the new one. Worth asking the app for a documented tab-bar slot.
 2. **`exec` env.** The mod passes `--herdr=app` as a flag; `kitt serve --detach` passes it on as `KITT_HERDR`.

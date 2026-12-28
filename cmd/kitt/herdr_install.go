@@ -21,11 +21,13 @@ import (
 
 // kitt herdr install puts kitt into the herdr app (docs/principles.md 4 and 8):
 //
-//   - the mod, written from this binary into <app home>/mods/kitt;
-//   - in the layout the app shows, two nodes of kitt's own and nothing else: a
+//   - its two mods, written from this binary into <app home>/mods/kitt and
+//     mods/kitt-sidebar;
+//   - in the layout the app shows, three nodes of kitt's own and nothing else: a
 //     kitt button beside the tab bar (its own block, the app's tab bar is not
-//     copied) and the dashboard, a hidden block beside the work area the button
-//     swaps in. A layout the app ships is read-only, so it is duplicated first
+//     copied), the dashboard, a hidden block beside the work area the button
+//     swaps in, and kitt's sidebar list beside the app's two, which stay there
+//     hidden (--no-sidebar leaves them as they are). A layout the app ships is read-only, so it is duplicated first
 //     (layout.clone, as the app itself offers) and the window switches to the
 //     copy; a layout of the person's own is changed in place, with a backup;
 //   - ctrl-shift-j in keys.json, which opens the dashboard from anywhere.
@@ -35,9 +37,11 @@ import (
 
 const (
 	modName       = "kitt"
+	sidebarMod    = "kitt-sidebar"
 	modStamp      = ".kitt-install.json"
 	toggleNodeID  = "kitt-toggle"
 	boardNodeID   = "kitt"
+	sidebarNodeID = "kitt-sidebar"
 	tabRowNodeID  = "kitt-tab-row"
 	kittKey       = "ctrl-shift-j"
 	kittKeyAction = "mod.open:kitt"
@@ -66,6 +70,9 @@ type installStamp struct {
 	Base   string `json:"base,omitempty"`
 	// Key is set when kitt added its key to keys.json.
 	Key bool `json:"key,omitempty"`
+	// NoSidebar is the person's --no-sidebar, kept for the installs after an
+	// update; --sidebar takes it back.
+	NoSidebar bool `json:"no_sidebar,omitempty"`
 }
 
 // ModState says whether the mod is there and the one this binary carries.
@@ -77,14 +84,14 @@ type ModState struct {
 	Detail    string `json:"detail"`
 }
 
-// modVersion is a hash of the mod's files in this binary.
+// modVersion is a hash of the mods' files in this binary.
 func modVersion() string {
 	h := sha256.New()
-	_ = fs.WalkDir(herdrapp.Mod, herdrapp.ModDir, func(p string, d fs.DirEntry, err error) error {
+	_ = fs.WalkDir(herdrapp.Mods, "mods", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, _ := herdrapp.Mod.ReadFile(p)
+		data, _ := herdrapp.Mods.ReadFile(p)
 		fmt.Fprintf(h, "%s\x00%d\x00", p, len(data))
 		h.Write(data)
 		return nil
@@ -92,6 +99,7 @@ func modVersion() string {
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
+// modDir is the kitt mod's folder, which holds the stamp.
 func modDir() string { return filepath.Join(appHome(), "mods", modName) }
 
 func readStamp() (installStamp, bool) {
@@ -124,7 +132,10 @@ func modState() ModState {
 }
 
 func cmdHerdrInstall(args []string) error {
-	_, opts := flags(args, "no-layout", "dry-run")
+	_, opts := flags(args, "no-layout", "no-sidebar", "sidebar", "dry-run")
+	if opts["sidebar"] != "" && opts["no-sidebar"] != "" {
+		return fail("--sidebar or --no-sidebar, not both")
+	}
 	home := appHome()
 	if _, err := os.Stat(home); err != nil {
 		return fail("the herdr app's folder %s is not there: start the herdr app once first", home)
@@ -132,7 +143,8 @@ func cmdHerdrInstall(args []string) error {
 	dry := opts["dry-run"] != ""
 	say := func(format string, a ...any) { fmt.Printf(format+"\n", a...) }
 	old, _ := readStamp()
-	stamp := installStamp{Version: modVersion(), At: time.Now().UTC(), Layout: old.Layout, Base: old.Base, Key: old.Key}
+	stamp := installStamp{Version: modVersion(), At: time.Now().UTC(), Layout: old.Layout, Base: old.Base, Key: old.Key,
+		NoSidebar: opts["no-sidebar"] != "" || (old.NoSidebar && opts["sidebar"] == "")}
 	backup := filepath.Join(home, ".kitt-backup", time.Now().Format("20060102-150405"))
 
 	// 1. What an older kitt left: its own layout and its copy of the tab bar.
@@ -144,21 +156,32 @@ func cmdHerdrInstall(args []string) error {
 		say("· %s", m)
 	}
 
-	// 2. The mod.
-	if err := writeMod(home, backup, dry); err != nil {
-		return err
+	// 2. The mods.
+	for _, name := range herdrapp.Names {
+		if err := writeMod(home, name, backup, dry); err != nil {
+			return err
+		}
+		say("✓ mod  %s (%s)", filepath.Join(home, "mods", name), stamp.Version)
 	}
-	say("✓ mod  %s (%s)", modDir(), stamp.Version)
 
 	// 3. The layout.
 	if opts["no-layout"] == "" {
-		layout, base, err := placeInLayout(home, opts["layout"], backup, dry)
+		layout, base, note, err := placeInLayout(home, opts["layout"], backup, !stamp.NoSidebar, dry)
 		if err != nil {
 			return err
 		}
 		stamp.Layout, stamp.Base = layout, orText(base, stamp.Base)
 		if layout != "" {
 			say("✓ layout  %s: the kitt button beside the tab bar, the dashboard beside the work area", layout)
+		}
+		if note != "" {
+			say("%s", note)
+		}
+		if opts["sidebar"] != "" && !dry && findSidebar(home, layout) {
+			// The list's own way out hides it by a click, which the app keeps over the file.
+			for _, c := range [][2]string{{"layout.show", sidebarNodeID}, {"layout.hide", "spaces"}, {"layout.hide", "agents"}} {
+				_ = appDo(c[0], map[string]string{"id": c[1]})
+			}
 		}
 	}
 
@@ -178,8 +201,10 @@ func cmdHerdrInstall(args []string) error {
 	if err := os.WriteFile(filepath.Join(modDir(), modStamp), data, 0o644); err != nil {
 		return err
 	}
-	if out, err := exec.Command(tool("herdr-app"), "check", modDir()).CombinedOutput(); err != nil {
-		return fail("herdr-app check refused the mod: %s", strings.TrimSpace(string(out)))
+	for _, name := range herdrapp.Names {
+		if out, err := exec.Command(tool("herdr-app"), "check", filepath.Join(home, "mods", name)).CombinedOutput(); err != nil {
+			return fail("herdr-app check refused the mod %s: %s", name, strings.TrimSpace(string(out)))
+		}
 	}
 	say("✓ herdr-app check passed")
 	if pid := servePID(); pid == 0 {
@@ -190,11 +215,11 @@ func cmdHerdrInstall(args []string) error {
 	return nil
 }
 
-// writeMod replaces mods/kitt with the mod this binary carries. Files the app
+// writeMod replaces mods/<name> with the mod this binary carries. Files the app
 // writes into a mod folder it loads (gpui-kit.d.ts, jsconfig.json, *.error) stay.
-func writeMod(home, backup string, dry bool) error {
-	dir := modDir()
-	if _, err := os.Stat(dir); err == nil {
+func writeMod(home, name, backup string, dry bool) error {
+	dir := filepath.Join(home, "mods", name)
+	if _, err := os.Stat(dir); err == nil && name == modName {
 		if _, ok := readStamp(); !ok && !dry {
 			// A kitt mod copied by hand before kitt installed it: kept aside.
 			if err := copyDir(dir, filepath.Join(backup, "mods", modName)); err != nil {
@@ -203,15 +228,16 @@ func writeMod(home, backup string, dry bool) error {
 		}
 	}
 	want := map[string][]byte{}
-	err := fs.WalkDir(herdrapp.Mod, herdrapp.ModDir, func(p string, d fs.DirEntry, err error) error {
+	root := "mods/" + name
+	err := fs.WalkDir(herdrapp.Mods, root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := herdrapp.Mod.ReadFile(p)
+		data, err := herdrapp.Mods.ReadFile(p)
 		if err != nil {
 			return err
 		}
-		rel := strings.TrimPrefix(p, herdrapp.ModDir+"/")
+		rel := strings.TrimPrefix(p, root+"/")
 		if strings.HasPrefix(rel, "tests/") {
 			return nil
 		}
@@ -445,16 +471,17 @@ var appVersion = func() string {
 	return f[len(f)-1]
 }
 
-// placeInLayout puts kitt's two nodes into the layout the window shows (or
-// `want`): into a copy of it when the app ships it. It answers the layout it
-// changed and, when it made that copy, the one it copied.
-func placeInLayout(home, want, backup string, dry bool) (string, string, error) {
+// placeInLayout puts kitt's nodes into the layout the window shows (or `want`):
+// into a copy of it when the app ships it. sidebar: with kitt's list in the
+// sidebar, else the app's own lists show. It answers the layout it changed, when
+// it made that copy the one it copied, and what to say of the sidebar.
+func placeInLayout(home, want, backup string, sidebar, dry bool) (string, string, string, error) {
 	name := want
 	if name == "" {
 		name = shownLayout()
 	}
 	if name == "" {
-		return "", "", fail("the herdr app does not answer (herdr-app status): start it, or pass --no-layout")
+		return "", "", "", fail("the herdr app does not answer (herdr-app status): start it, or pass --no-layout")
 	}
 	base := ""
 	// The window may show kitt's copy already: its base is the layout it copied.
@@ -474,23 +501,23 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 			// choices for, and the person would be left without the layout.
 			if dry {
 				fmt.Printf("· would copy the layout %s again: %s\n", base, why)
-				return name, base, nil
+				return name, base, "", nil
 			}
 			var err error
 			if fresh, err = copyOfShipped(home, base); err != nil {
-				return "", "", err
+				return "", "", "", err
 			}
 			fmt.Printf("· %s is copied again from %s: %s (the old copy is in %s)\n", name, base, why, backup)
 		} else if _, err := os.Stat(file); err != nil {
 			if dry {
 				fmt.Printf("· would duplicate the layout %s as %s (the app's own are read-only) and switch to it\n", base, name)
-				return name, base, nil
+				return name, base, "", nil
 			}
 			if err := appDo("layout.clone", map[string]string{"name": base, "as": name}); err != nil {
 				// Choices saved for a copy that is gone: the app does not clone to
 				// its name, but takes the file back, choices and all.
 				if fresh, _ = copyOfShipped(home, base); fresh == nil {
-					return "", "", err
+					return "", "", "", err
 				}
 			} else {
 				for i := 0; i < 50; i++ {
@@ -506,51 +533,52 @@ func placeInLayout(home, want, backup string, dry bool) (string, string, error) 
 	file := filepath.Join(home, "layouts", name+".json")
 	data, err := os.ReadFile(file)
 	if err != nil && (fresh == nil || !os.IsNotExist(err)) {
-		return "", "", fail("no layout %s: %v", name, err)
+		return "", "", "", fail("no layout %s: %v", name, err)
 	}
 	tree := fresh
 	if tree == nil {
 		if err := json.Unmarshal(data, &tree); err != nil {
-			return "", "", fail("layouts/%s.json does not parse: %v", name, err)
+			return "", "", "", fail("layouts/%s.json does not parse: %v", name, err)
 		}
 	}
 	changed, err := patchLayout(tree)
 	if err != nil {
-		return "", "", fail("layouts/%s.json: %v", name, err)
+		return "", "", "", fail("layouts/%s.json: %v", name, err)
 	}
-	if !changed || dry {
+	moved, note := patchSidebar(tree, sidebar)
+	if (!changed && !moved) || dry {
 		if changed {
 			fmt.Printf("· would add the kitt button and the dashboard to %s\n", name)
 		}
-		return name, base, nil
+		return name, base, note, nil
 	}
 	out, _ := json.MarshalIndent(tree, "", "  ")
 	if data != nil {
 		if err := os.MkdirAll(filepath.Join(backup, "layouts"), 0o755); err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 		if err := os.WriteFile(filepath.Join(backup, "layouts", name+".json"), data, 0o644); err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 	}
 	if err := writeAtomic(file, append(out, '\n')); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	time.Sleep(layoutSettle)
 	if errs := appErrors(); len(errs) > 0 && strings.Contains(strings.Join(errs, " "), name) {
 		if data == nil {
 			_ = os.Remove(file)
-			return "", "", fail("the app refused the layout %s, which is removed again: %s", name, strings.Join(errs, "; "))
+			return "", "", "", fail("the app refused the layout %s, which is removed again: %s", name, strings.Join(errs, "; "))
 		}
 		_ = writeAtomic(file, data)
-		return "", "", fail("the app refused the changed layout %s, which is back as it was: %s", name, strings.Join(errs, "; "))
+		return "", "", "", fail("the app refused the changed layout %s, which is back as it was: %s", name, strings.Join(errs, "; "))
 	}
 	if shownLayout() != name {
 		if err := appDo("layout.switch", map[string]string{"name": name}); err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 	}
-	return name, base, nil
+	return name, base, note, nil
 }
 
 // layoutSettle is how long the app gets to read a changed layout; tests shorten it.
@@ -631,6 +659,69 @@ func patchLayout(tree map[string]any) (bool, error) {
 	return changed, nil
 }
 
+// patchSidebar puts kitt's list into the sidebar (on) or takes it out. The app's
+// two lists stay in the layout, hidden beside it, with their sizes: taking kitt's
+// node out and showing them again gives the sidebar back as it was. A sidebar that
+// is not the app's own pair of lists is someone's own work and stays as it is. It
+// reports whether it changed the tree, and what to tell the person.
+func patchSidebar(tree map[string]any, on bool) (bool, string) {
+	if findNodeByID(tree, sidebarNodeID) != nil {
+		if on {
+			return false, "✓ sidebar  pinned agents on top, the spaces with their agents under them"
+		}
+		return unpatchSidebar(tree), "✓ sidebar  the app's own lists (kitt herdr install --sidebar puts kitt's list there)"
+	}
+	if !on {
+		return false, "· sidebar  the app's own lists stay (kitt herdr install --sidebar puts kitt's list there)"
+	}
+	parent, at := findParentOf(tree, func(n map[string]any) bool { return isAppList(n, "spaces") })
+	var children []any
+	if parent != nil {
+		children = parent["children"].([]any)
+	}
+	if parent == nil || parent["type"] != "column" || len(children) != 2 || at != 0 {
+		return false, "· sidebar  left as it is: it is not the app's own spaces and agents lists, one above the other"
+	}
+	spaces := children[0].(map[string]any)
+	agents, _ := children[1].(map[string]any)
+	if agents == nil || !isAppList(agents, "agents") || spaces["hidden"] == true || agents["hidden"] == true {
+		return false, "· sidebar  left as it is: it is not the app's own spaces and agents lists, one above the other"
+	}
+	spaces["hidden"], agents["hidden"] = true, true
+	parent["children"] = append(slices.Clone(children), map[string]any{"id": sidebarNodeID, "type": "block", "content": map[string]any{"mod": sidebarMod}})
+	return true, "✓ sidebar  pinned agents on top, the spaces with their agents under them (--no-sidebar keeps the app's own lists)"
+}
+
+// unpatchSidebar takes kitt's list out and shows the app's two again.
+func unpatchSidebar(tree map[string]any) bool {
+	parent, at := findParentOf(tree, func(n map[string]any) bool { return n["id"] == sidebarNodeID && contentMod(n) == sidebarMod })
+	if parent == nil {
+		return false
+	}
+	children := slices.Delete(slices.Clone(parent["children"].([]any)), at, at+1)
+	parent["children"] = children
+	for _, c := range children {
+		if n, _ := c.(map[string]any); n != nil && (isAppList(n, "spaces") || isAppList(n, "agents")) {
+			delete(n, "hidden")
+		}
+	}
+	return true
+}
+
+// isAppList is whether a node shows the app's own list of spaces or agents.
+func isAppList(n map[string]any, part string) bool {
+	content, _ := n["content"].(map[string]any)
+	props, _ := content["props"].(map[string]any)
+	return contentMod(n) == "sheet-side" && props["part"] == part
+}
+
+// findSidebar is whether a layout shows kitt's list.
+func findSidebar(home, layout string) bool {
+	var tree map[string]any
+	data, err := os.ReadFile(filepath.Join(home, "layouts", layout+".json"))
+	return err == nil && json.Unmarshal(data, &tree) == nil && findNodeByID(tree, sidebarNodeID) != nil
+}
+
 // moveToggleLeft puts the button before the tab bar block it stands beside,
 // when it stands after it. It reports whether it moved it.
 func moveToggleLeft(tree map[string]any) bool {
@@ -652,7 +743,7 @@ func moveToggleLeft(tree map[string]any) bool {
 
 // unpatchLayout takes kitt's nodes out of a layout tree again.
 func unpatchLayout(tree map[string]any) bool {
-	changed := false
+	changed := unpatchSidebar(tree)
 	var walk func(n map[string]any)
 	walk = func(n map[string]any) {
 		children, _ := n["children"].([]any)
@@ -807,9 +898,8 @@ func cmdHerdrUninstall(args []string) error {
 		}
 		if name == st.Layout && st.Base != "" {
 			if shownLayout() == name {
-				args, _ := json.Marshal(map[string]string{"name": st.Base})
-				_, _ = exec.Command(tool("herdr-app"), "do", "layout.switch", string(args)).CombinedOutput()
-				time.Sleep(500 * time.Millisecond)
+				_ = appDo("layout.switch", map[string]string{"name": st.Base})
+				time.Sleep(layoutSettle)
 			}
 			_ = os.Remove(file)
 			fmt.Printf("✓ layout %s removed (kitt made it from %s); the window shows %s\n", name, st.Base, st.Base)
@@ -819,7 +909,7 @@ func cmdHerdrUninstall(args []string) error {
 		if err := writeAtomic(file, append(out, '\n')); err != nil {
 			return err
 		}
-		fmt.Printf("✓ layout %s: the kitt button and the dashboard are out\n", name)
+		fmt.Printf("✓ layout %s: the kitt button, the dashboard and the sidebar list are out\n", name)
 	}
 	if st.Key {
 		if removed, err := editKeys(home, false, func(keys map[string]map[string]any) bool {
@@ -839,12 +929,16 @@ func cmdHerdrUninstall(args []string) error {
 			_ = p.Kill()
 		}
 	}
-	if _, err := os.Stat(modDir()); err == nil {
+	for _, name := range herdrapp.Names {
+		dir := filepath.Join(home, "mods", name)
+		if _, err := os.Stat(dir); err != nil {
+			continue
+		}
 		time.Sleep(500 * time.Millisecond)
-		if err := os.RemoveAll(modDir()); err != nil {
+		if err := os.RemoveAll(dir); err != nil {
 			return err
 		}
-		fmt.Println("✓ mod removed")
+		fmt.Printf("✓ mod %s removed\n", name)
 	}
 	return nil
 }

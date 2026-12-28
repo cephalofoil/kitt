@@ -100,6 +100,8 @@
         {
           "id": "lane:shop/main",
           "kind": "main",
+          "path": "/src/shop",
+          "branch": "main",
           "attention": false,
           "cells": {
             "agent": {
@@ -434,6 +436,8 @@
         {
           "id": "lane:shop/412-checkout",
           "kind": "lane",
+          "path": "/src/shop-lanes/412-checkout",
+          "branch": "feat/412-checkout",
           "attention": true,
           "cells": {
             "agent": {
@@ -873,6 +877,8 @@
         {
           "id": "lane:shop/415-search",
           "kind": "lane",
+          "path": "/src/shop-lanes/415-search",
+          "branch": "feat/415-search",
           "attention": false,
           "cells": {
             "agent": {
@@ -1304,6 +1310,8 @@
         {
           "id": "lane:shop/409-cart",
           "kind": "lane",
+          "path": "/src/shop-lanes/409-cart",
+          "branch": "feat/409-cart",
           "attention": false,
           "cells": {
             "agent": {
@@ -1946,6 +1954,8 @@
         {
           "id": "lane:app/eng-12",
           "kind": "lane",
+          "path": "/src/app-lanes/eng-12",
+          "branch": "eng-12-login",
           "attention": false,
           "cells": {
             "agent": {
@@ -2341,6 +2351,8 @@
         {
           "id": "lane:app/eng-14-logout",
           "kind": "lane",
+          "path": "/src/app-lanes/eng-14-logout",
+          "branch": "tom/eng-14-logout",
           "attention": false,
           "cells": {
             "agent": {

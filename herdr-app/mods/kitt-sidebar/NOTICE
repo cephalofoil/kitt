@@ -1,0 +1,17 @@
+kitt sidebar, a mod for the Herdr desktop app
+Copyright 2026 cephalofoil and contributors
+
+This folder is licensed under the Apache License, Version 2.0
+(LICENSE-APACHE-2.0.txt), unlike the rest of kitt, which is under the MIT License.
+
+spaces.js and agents.js contain code from Herdr Desktop's shipped sheet-side mod
+(version 0.1.21), https://github.com/herdrdev/herdr-app, licensed under the Apache
+License, Version 2.0. kitt changed both files; each says at its top what changed.
+main.js follows the same mod's main.js in how the list scrolls, drags and folds.
+The icons server.svg and monitor.svg come from Herdr Desktop too; pin.svg,
+pin-off.svg and the plain line icons are from Lucide (https://lucide.dev), ISC License.
+
+One list with the pinned agents above the spaces and each space's agents and tabs
+under it is the idea of Better Sidebar's combined list, from Herdr Mods,
+https://github.com/munza/herdr-mods, Copyright 2026 Tawsif Aqib, Apache License,
+Version 2.0. No code was taken from it.

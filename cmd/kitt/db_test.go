@@ -14,6 +14,8 @@ import (
 // No test may reach a real database CLI: unless a test installs a fake, asking for a driver is a bug.
 func TestMain(m *testing.M) {
 	runAsProgram()
+	// Nor may a test pin the terminal it runs in.
+	pinOwnTerminal = func() bool { return false }
 	dbDriverFor = func(DBCfg, Lane) dbDriver {
 		panic("a test asked for the real database driver: install a fake with useFake")
 	}

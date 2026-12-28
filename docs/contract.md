@@ -59,6 +59,8 @@ A row:
   "id": "lane:shop/412-checkout",          // lane:<repo>/<name> | worktree:<repo>/<name> | pr:<repo>#<n> | mine:<owner/name>#<n>
   "kind": "lane|main|worktree|pr|mine|ticket",
   "depth": 1,                               // left out when 0: under the row before it with a smaller depth, whose ticket is its ticket's parent
+  "path": "/src/shop-lanes/412-checkout",   // the checkout's folder and its branch, on lane, main and worktree rows: a host's
+  "branch": "feat/412-checkout",            //   own list (the herdr app's sidebar) finds its row by them
   "attention": true,                        // its status is on you (counted in waiting)
   "cells": { "<column id>": { "text": "...", "tone": "bad", "bold": true, "state": "blocked", "action": "issue" } },
   "marks": [{ "id": "up|partial|emulator|phone|lease|hosted", "glyph": "▲", "tone": "good", "label": "...", "text": "api, web" }],

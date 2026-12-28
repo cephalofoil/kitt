@@ -136,6 +136,18 @@ func printChats(w io.Writer, rows []chatRow) {
 	}
 }
 
+// pinOwnTerminal puts the terminal this runs in on top of the herdr app's
+// sidebar, by the label the app itself keeps a pin in. It says whether it did:
+// outside the app there is nothing to pin.
+var pinOwnTerminal = func() bool {
+	terminal := os.Getenv("HC_TERMINAL_ID")
+	if terminal == "" || os.Getenv("KITT_NO_HERDR") != "" {
+		return false
+	}
+	_, err := runTimeout("", 5*time.Second, tool("hc"), "label", terminal, "herdr.pinned=1")
+	return err == nil
+}
+
 // cmdMain makes the chat it runs in the repo's main chat.
 func cmdMain(args []string) error {
 	if rest, _ := flags(args); len(rest) > 0 {
@@ -162,6 +174,10 @@ func cmdMain(args []string) error {
 		return err
 	}
 	fmt.Printf("this is the main chat of %s now\n", lane.Repo)
+	// Once, when it takes the lead: a pin the person took off stays off.
+	if before.Session != self && pinOwnTerminal() {
+		fmt.Println("it is pinned on top of the herdr app's sidebar")
+	}
 	chats, err := readChats()
 	if err != nil {
 		return err

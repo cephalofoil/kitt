@@ -28,7 +28,7 @@ checks = [
   "bun run --cwd plugin/pr-watch/opencode typecheck",
   "bun run --cwd plugin/pr-watch/opencode test",
   # Not in CI.
-  "node --test herdr-app/tests/model.test.mjs herdr-app/tests/settings.test.mjs",
+  "node --test herdr-app/tests/model.test.mjs herdr-app/tests/settings.test.mjs herdr-app/tests/sidebar.test.mjs herdr-app/tests/sidebar-view.test.mjs",
   "claude plugin test plugin",
 ]
 
@@ -43,7 +43,7 @@ started = "In Progress"
 unit = [
   "go test ./...",
   "bun run --cwd plugin/pr-watch/opencode test",
-  "node --test herdr-app/tests/model.test.mjs herdr-app/tests/settings.test.mjs",
+  "node --test herdr-app/tests/model.test.mjs herdr-app/tests/settings.test.mjs herdr-app/tests/sidebar.test.mjs herdr-app/tests/sidebar-view.test.mjs",
   "claude plugin test plugin",
 ]
 

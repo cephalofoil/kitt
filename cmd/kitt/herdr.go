@@ -205,7 +205,7 @@ func cmdHerdr(args []string) error {
 			return cmdHerdrUninstall(args[1:])
 		}
 		if rest[0] != "use" || len(rest) < 2 || !validHerdrMode(rest[1]) {
-			return fail("usage: kitt herdr [use app|tui|auto | install [--layout name] [--no-layout] [--dry-run] | uninstall]")
+			return fail("usage: kitt herdr [use app|tui|auto | install [--layout name] [--no-layout] [--no-sidebar|--sidebar] [--dry-run] | uninstall]")
 		}
 		g := loadGlobal()
 		g.Herdr = rest[1]

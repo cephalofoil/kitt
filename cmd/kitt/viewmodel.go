@@ -136,6 +136,10 @@ type Row struct {
 	// Depth nests the row under the one before it with a smaller depth: its
 	// ticket is a sub-issue of that one's.
 	Depth int `json:"depth,omitempty"`
+	// Path is the checkout's folder and Branch what it has checked out, for a
+	// lane, a main checkout and a worktree: a host's own list finds its row by them.
+	Path   string `json:"path,omitempty"`
+	Branch string `json:"branch,omitempty"`
 	// Attention is set when the row wants the person (its agent waits).
 	Attention bool            `json:"attention"`
 	Cells     map[string]Cell `json:"cells"`
@@ -546,7 +550,7 @@ func rowID(row LaneView) string {
 
 func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	row := lane.View
-	r := Row{ID: rowID(row), Kind: "lane", Cells: map[string]Cell{}, Marks: []Mark{}, Actions: []Action{}}
+	r := Row{ID: rowID(row), Kind: "lane", Path: row.Path, Branch: row.Branch, Cells: map[string]Cell{}, Marks: []Mark{}, Actions: []Action{}}
 	if row.IsMain {
 		r.Kind = "main"
 	}

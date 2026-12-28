@@ -120,7 +120,8 @@ const usage = `kitt — lanes for parallel work
                                  (in Claude Code, /kitt:setup reads the repo, writes the file with you and tries it)
   kitt detect [path]             print what kitt detects in a repo; registers and writes nothing
   kitt herdr [use app|tui|auto]  which herdr kitt uses and why · set it for good
-  kitt herdr install [--no-layout]  put kitt into the herdr app: its mod, a kitt button beside the tab bar, ctrl-shift-j
+  kitt herdr install [--no-layout] [--no-sidebar]  put kitt into the herdr app: a kitt button beside the tab bar, ctrl-shift-j,
+                                 one sidebar list (pinned agents, spaces with their agents); --no-sidebar keeps the app's lists
   kitt herdr uninstall           take it out again
   kitt opencode [install|uninstall]  pr-watch and the herdr app's status for opencode: in lanes by themselves, everywhere with install
   kitt doctor                    what kitt needs and whether it is there

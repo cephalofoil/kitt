@@ -164,6 +164,20 @@ func TestAppList(t *testing.T) {
 	}
 }
 
+func TestIdleShell(t *testing.T) {
+	for data, want := range map[string]bool{
+		`{"pid": 7, "foreground": {"pid": 7, "name": "pwsh.exe"}}`:   true,
+		`{"pid": 7, "foreground": {"pid": 9, "name": "claude.exe"}}`: false,
+		`{"pid": 7, "foreground": null}`:                             false,
+		`{}`:                                                         false,
+		`no answer`:                                                  false,
+	} {
+		if got := idleShell([]byte(data)); got != want {
+			t.Errorf("%s: %v", data, got)
+		}
+	}
+}
+
 func TestParseAppMade(t *testing.T) {
 	made, problem := parseAppMade([]byte(`{"space": "sp1", "tab": "tb1", "terminal": "t9"}`))
 	if problem != "" || made.Space != "sp1" || made.Tab != "tb1" || made.Terminal != "t9" {

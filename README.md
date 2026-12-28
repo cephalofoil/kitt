@@ -674,7 +674,13 @@ kitt herdr install        # once, and again after updating kitt
 
 puts kitt into the herdr app: a **kitt** button left of the tab bar (on a Mac with the sidebar folded, clear of the traffic lights) swaps the terminals for the lanes board and back, `ctrl-shift-j` does the same from anywhere, and the palette has *kitt: lanes*, *kitt: new lane* and *kitt: settings*. The board shows each repo's lanes (agent, git, PR, proof, servers, emulator and phone), the open PRs without a lane, and what needs you (the button counts it, a toast says it); enter opens a row's menu, its keys run directly, `n` starts a lane, `b` picks one from the backlog, `,` opens Settings, which edit the repo's `kitt.toml` (as text: comments stay) and test the setup. Picking a tab or a space goes back to the terminals.
 
-What it installs, all of it from this binary: the mod in `~/.config/herdr-app/mods/kitt`, and in the layout the app shows two nodes of kitt's own, the button and the board, nothing of the app's copied. The app's own layouts are read-only, so `main` is duplicated as `main-kitt` first (as *Duplicate layout* would) and the window switches to it; a layout of your own is changed in place, with a backup in `.kitt-backup`. `kitt herdr install --no-layout` leaves the layouts alone (then the board opens as a tab), `--dry-run` says what it would do, and `kitt herdr uninstall` takes it all out again.
+What it installs, all of it from this binary: the mods `kitt` and `kitt-sidebar` in `~/.config/herdr-app/mods`, and in the layout the app shows three nodes of kitt's own: the button, the board and the sidebar's list. The app's own layouts are read-only, so `main` is duplicated as `main-kitt` first (as *Duplicate layout* would) and the window switches to it; a layout of your own is changed in place, with a backup in `.kitt-backup`. `kitt herdr install --no-layout` leaves the layouts alone (then the board opens as a tab and the sidebar stays the app's), `--dry-run` says what it would do, and `kitt herdr uninstall` takes it all out again.
+
+**One list in the sidebar.** Instead of the app's two lists, spaces and agents, there is one: on top the pinned agents (made for the main chats that lead a repo's lanes; without a pin that part is not there), under them the spaces, worktrees under their checkout, each with its agents and its tabs. Hover an agent and click the pin to pin or unpin it; the app keeps the pin with the terminal, so it is there after a restart. `kitt main` pins the main chat when it takes the lead; take the pin off and it stays off. A lane shows its pull request, coloured when it waits on you, and a click opens it; that comes from `kitt serve`, and without it the list is the same without pull requests. A space folds with the arrow on its row, *1 needs you* goes to the agent that asks, and `alt-down` and `alt-up` follow the list's order.
+
+A lane kitt makes with an agent has only the agent's tab: the empty shell its space came with closes once the agent is up, unless something runs in it. When the agent ends, its tab is a shell. A lane without an agent keeps its shell, and so does a space that was there before.
+
+`kitt herdr install --no-sidebar` keeps the app's own lists, also in later installs, until `--sidebar`. They stay in the layout either way, hidden while kitt's list shows, and `kitt herdr uninstall` shows them again. A sidebar you built yourself is left as it is.
 
 The board draws what `kitt serve` writes to `view.json` and runs what it offers through `kitt act`; kitt decides, the mod only shows (docs/principles.md, the contract in docs/contract.md). The board starts `kitt serve` when it is not running; `kitt serve --status` and `--stop` say and end it.
 
@@ -773,4 +779,4 @@ CI runs gofmt, `go vet` (also for Windows and macOS) and `go test -race` on the 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except `herdr-app/mods/kitt-sidebar`: it contains code from the Herdr desktop app and is under the Apache License 2.0 ([NOTICE](herdr-app/mods/kitt-sidebar/NOTICE), [license](herdr-app/mods/kitt-sidebar/LICENSE-APACHE-2.0.txt)).
