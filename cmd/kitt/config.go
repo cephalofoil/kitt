@@ -52,6 +52,8 @@ type RepoConfig struct {
 	// Test and Ship are the lines `kitt test` runs and the pull request `kitt ship` opens.
 	Test TestCfg `toml:"test"`
 	Ship ShipCfg `toml:"ship"`
+	// Cloud is how the project runs in a Claude cloud session (kitt:factory).
+	Cloud CloudCfg `toml:"cloud"`
 	// Journeys are the proofs `kitt prove` runs.
 	Journeys []Journey `toml:"journey"`
 	Apps     []App     `toml:"app"`
@@ -69,6 +71,8 @@ type RepoConfig struct {
 	TrackerErr error `toml:"-"`
 	// TestErr and ShipErr are what is wrong with [test] and [ship].
 	TestErr, ShipErr error `toml:"-"`
+	// CloudErr is what is wrong with [cloud].
+	CloudErr error `toml:"-"`
 	// JourneyErr is what is wrong with [[journey]].
 	JourneyErr error `toml:"-"`
 	// ProofErr is what is wrong with [proof] mode, SheetErr with [proof.sheet].
@@ -145,14 +149,17 @@ type ProofCfg struct {
 
 // App is one runnable part of a repo. Kind is expo, web or backend.
 type App struct {
-	Name     string            `toml:"name"`
-	Kind     string            `toml:"kind"`
-	Dir      string            `toml:"dir"`
-	Port     int               `toml:"port"`
-	PortEnv  string            `toml:"port_env"`
-	Shared   bool              `toml:"shared"`
-	Dev      string            `toml:"dev"`
-	Stop     string            `toml:"stop"`
+	Name    string `toml:"name"`
+	Kind    string `toml:"kind"`
+	Dir     string `toml:"dir"`
+	Port    int    `toml:"port"`
+	PortEnv string `toml:"port_env"`
+	Shared  bool   `toml:"shared"`
+	Dev     string `toml:"dev"`
+	Stop    string `toml:"stop"`
+	// CloudDev starts the app in a Claude cloud session instead of Dev (Expo's web
+	// version in place of the dev client).
+	CloudDev string            `toml:"cloud_dev"`
 	EnvFiles []string          `toml:"env_files"`
 	Env      map[string]string `toml:"env"`
 	Setup    []string          `toml:"setup"`
@@ -243,6 +250,7 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.DBErr = checkDB(cfg.DB, meta)
 			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
+			cfg.CloudErr = checkCloud(cfg.Cloud, cfg.Apps, meta)
 			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
 			cfg.ProofErr = checkProofMode(cfg.Proof.Mode)
 			cfg.SheetErr = checkSheet(cfg.Proof.Sheet, meta)

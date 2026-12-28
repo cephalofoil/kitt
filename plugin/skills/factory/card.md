@@ -4,7 +4,7 @@ The test card. Fill in every (...), leave out the notes in this comment.
 - in the ticket's language, the headings too, in plain words: no file names, no function names
 - for the person who tests the change and has not read the code; read in a minute, at most 2500 characters
 - three to five steps at most, each with what is to be seen
-- say what was not checked; a card that hides it is worth nothing
+- say what was not checked; a card that hides it is worth nothing. When the project's stack did not start or signing in failed, "Not checked" names what nobody looked at because of it, and the reason in plain words
 - one to three pictures, each large and cut to what changed; none taller than 2.6 times its width
 - with a red check, or one that did not run, the first line is **Not ready: (which check, and why)** instead
 - "Tests or checks changed" is left out when the run changed no existing test, no check in kitt.toml and no CI; when it did, it always stands there

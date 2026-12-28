@@ -52,6 +52,7 @@ var configSections = []ConfigSection{
 	{"device", "Device", "the emulator, the simulator and the phone on the Wi-Fi"},
 	{"stack", "Stack", "single mode: one lane at a time runs the stack"},
 	{"tracker", "Tracker", "where the backlog comes from"},
+	{"cloud", "Cloud", "how the project runs in a Claude cloud session (kitt:factory)"},
 	{"proof", "Proof & ship", "how a lane shows it works, and how its pull request reads"},
 	{"test", "Tests", "the test layers of kitt test"},
 }
@@ -81,6 +82,12 @@ var configSchema = []Field{
 	{Key: "tracker.ready", Type: "string", Section: "tracker", Label: "Ready state", Help: "the state the backlog lists", Example: "Todo"},
 	{Key: "tracker.status", Type: "bool", Section: "tracker", Label: "Ticket status", Help: "a board column with each lane's ticket status: Linear's state, or GitHub's open, in progress, in review, done", Default: "true"},
 	{Key: "tracker.started", Type: "string", Section: "tracker", Label: "Started state", Help: "the state a new lane moves its issue to", Example: "In Progress"},
+	{Key: "cloud.install", Type: "string[]", Section: "cloud", Label: "Install", Help: "what the stack needs on a cloud machine (a CLI, images): the environment's setup script", Example: "docker pull postgres:17"},
+	{Key: "cloud.start", Type: "string[]", Section: "cloud", Label: "Start", Help: "brings the stack up and returns: database, api", Example: "docker compose up -d"},
+	{Key: "cloud.ready", Type: "string[]", Section: "cloud", Label: "Ready", Help: "exits 0 once the stack answers", Example: "curl -fsS http://localhost:8000/health"},
+	{Key: "cloud.stop", Type: "string[]", Section: "cloud", Label: "Stop", Help: "takes down what start brought up", Example: "docker compose down"},
+	{Key: "cloud.stack_wait", Type: "string", Section: "cloud", Label: "Wait for the stack", Help: "how long start and ready may take together", Example: "15m", Default: "10m"},
+	{Key: "cloud.checks_wait", Type: "string", Section: "cloud", Label: "Wait for the checks", Help: "how long a run waits for its pull request's checks", Example: "25m", Default: "10m"},
 	{Key: "proof.mode", Type: "enum", Choices: proofModes, Section: "proof", Label: "Pictures", Help: "pictures on a lane's test card: off none, suggest the agent names one and you decide, required for every visible change", Default: "suggest"},
 	{Key: "proof.guide", Type: "text", Section: "proof", Label: "Proof guide", Help: "test accounts, how to reach a screen: a file or the text", Example: "docs/proof.md"},
 	{Key: "proof.wait_ms", Type: "int", Section: "proof", Label: "Wait", Help: "how long proof begin waits for the app, in ms", Default: "8000"},
@@ -296,7 +303,8 @@ func repoSettings(repo RepoRef) *RepoSettings {
 		"tracker.ready": cfg.Tracker.Ready, "tracker.started": cfg.Tracker.Started, "tracker.status": cfg.Tracker.Status, "proof.mode": cfg.Proof.mode(), "proof.guide": cfg.Proof.Guide, "proof.wait_ms": cfg.Proof.WaitMs, "proof.prune": cfg.Proof.Prune,
 		"proof.sheet.theme": orText(cfg.Proof.Sheet.Theme, "dark"), "proof.sheet.subject": orText(cfg.Proof.Sheet.Subject, "Subject"),
 		"proof.sheet.footer": cfg.Proof.Sheet.Footer, "proof.sheet.logo": cfg.Proof.Sheet.Logo == nil || *cfg.Proof.Sheet.Logo, "proof.sheet.tokens": cfg.Proof.Sheet.Tokens,
-		"ship.draft": cfg.Ship.Draft, "ship.title": cfg.Ship.Title, "ship.body": cfg.Ship.Body, "test.unit": orEmpty(cfg.Test.Unit), "test.db": orEmpty(cfg.Test.DB), "test.e2e": orEmpty(cfg.Test.E2E),
+		"ship.draft": cfg.Ship.Draft, "ship.title": cfg.Ship.Title, "ship.body": cfg.Ship.Body, "cloud.install": orEmpty(cfg.Cloud.Install), "cloud.start": orEmpty(cfg.Cloud.Start), "cloud.ready": orEmpty(cfg.Cloud.Ready), "cloud.stop": orEmpty(cfg.Cloud.Stop),
+		"cloud.stack_wait": orText(cfg.Cloud.StackWait, "10m"), "cloud.checks_wait": orText(cfg.Cloud.ChecksWait, "10m"), "test.unit": orEmpty(cfg.Test.Unit), "test.db": orEmpty(cfg.Test.DB), "test.e2e": orEmpty(cfg.Test.E2E),
 	}
 	rs.Effective = eff
 	for _, app := range cfg.Apps {
@@ -351,7 +359,7 @@ func fileIssues(text string) []ConfigIssue {
 	for _, key := range meta.Undecoded() {
 		name := key.String()
 		// These sections name an unknown key themselves, as an error (configIssues).
-		if slices.Contains([]string{"db", "tracker", "test", "ship", "journey"}, key[0]) || strings.HasPrefix(name, "proof.sheet") || seen[name] {
+		if slices.Contains([]string{"db", "tracker", "test", "ship", "journey", "cloud"}, key[0]) || strings.HasPrefix(name, "proof.sheet") || seen[name] {
 			continue
 		}
 		seen[name] = true
@@ -373,6 +381,7 @@ func configIssues(cfg RepoConfig) []ConfigIssue {
 	add("test.unit", cfg.TestErr)
 	add("ship.title", cfg.ShipErr)
 	add("journey", cfg.JourneyErr)
+	add("cloud", cfg.CloudErr)
 	add("agent.rules", cfg.RulesErr)
 	add("proof.mode", cfg.ProofErr)
 	add("proof.sheet", cfg.SheetErr)
@@ -558,7 +567,7 @@ func firstNew(after, before string) string {
 			return []string{err.Error()}
 		}
 		var out []string
-		for _, err := range []error{checkDB(cfg.DB, meta), checkTracker(&cfg.Tracker, meta), unknownKeys(meta, "test"), unknownKeys(meta, "ship"), checkJourneys(cfg.Journeys, meta)} {
+		for _, err := range []error{checkDB(cfg.DB, meta), checkTracker(&cfg.Tracker, meta), unknownKeys(meta, "test"), unknownKeys(meta, "ship"), checkJourneys(cfg.Journeys, meta), checkCloud(cfg.Cloud, cfg.Apps, meta)} {
 			if err != nil {
 				out = append(out, strings.TrimPrefix(err.Error(), "kitt: "))
 			}
