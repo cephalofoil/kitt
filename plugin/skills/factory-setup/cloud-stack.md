@@ -23,7 +23,7 @@ Every line comes from the repo: its compose file, scripts, CI (which often start
 - `sh -c` runs each line in the repo's root, on Ubuntu, as root, nobody answers a question, and the exit code has to be true.
 - `install` can run before there is a checkout: no file of the repo, no placeholder. `docker compose pull` needs the compose file, so in the environment's setup script it only works when the checkout is there; `docker pull <image>` always does.
 - `start` may run a second time without harm, brings the database to the branch's migrations with its seed, and leaves servers in the background.
-- `ready` is asked again every few seconds until the time is up.
+- `ready` is asked again every few seconds until the time is up; a try that hangs is broken off, the first after 30 seconds. Another app's port is `{port:<app>}`, a bare `{port}` has no meaning here.
 - `pkill -f <name>` in a line also hits the shell that runs the line, because the name stands in it. Stop by a pid file, a port or the compose project instead.
 - A session is behind a proxy with a certificate of its own. A container that fetches something while it is built needs that certificate.
 - **No real keys.** The stack runs with test values that `start` writes itself. If something wants a key, a placeholder usually does; if it does not, name that part as one that cannot run in the cloud. Never ask for a key, and never put one into the environment: everyone who uses it can read it.

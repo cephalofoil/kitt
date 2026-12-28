@@ -2,8 +2,8 @@
 
 A run without a ticket number, in a repo with `[cloud]`: does the project run in this session, and can its app be seen signed in? The person reads the answer before the first ticket. Push nothing, commit nothing, write on no ticket, open no pull request, and repair nothing: what is wrong is named, with the place where it is put right.
 
-1. Run `start` of `stack.py` as step 3 of the skill says, once, and read its whole output. Every line has its time.
-2. With `STACK READY` and an app that has pages: run that app's `setup`, start it as step 6 says unless the stack did, sign in with the account `[proof] guide` names, and take one picture of a page behind the sign-in. An app without a sign-in: a picture of its first page. A project with an api alone: no picture, and `ready` is the answer.
+1. Run the repo's own `setup` and that of the apps the stack or the picture needs, as a run with a ticket does. One that fails goes under `to fix`. Then run `start` of `stack.py` as step 3 of the skill says, once, and read its whole output. Every line has its time.
+2. With `STACK READY` and an app that has pages: start it as step 6 says unless the stack did, sign in with the account `[proof] guide` names, and take one picture of a page behind the sign-in. An app without a sign-in: a picture of its first page. A project with an api alone: no picture, and `ready` is the answer.
 3. Open the picture with the Read tool and look: is it the signed-in app? If the session has a tool that hands the person a file, give them the picture with it.
 4. Run `stop`, and stop the app. `git status --short` has to show what it showed in step 1 of the skill; name what a line left behind.
 

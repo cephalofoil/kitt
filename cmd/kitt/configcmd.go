@@ -567,7 +567,7 @@ func firstNew(after, before string) string {
 			return []string{err.Error()}
 		}
 		var out []string
-		for _, err := range []error{checkDB(cfg.DB, meta), checkTracker(&cfg.Tracker, meta), unknownKeys(meta, "test"), unknownKeys(meta, "ship"), checkJourneys(cfg.Journeys, meta), checkCloud(cfg.Cloud, meta)} {
+		for _, err := range []error{checkDB(cfg.DB, meta), checkTracker(&cfg.Tracker, meta), unknownKeys(meta, "test"), unknownKeys(meta, "ship"), checkJourneys(cfg.Journeys, meta), checkCloud(cfg.Cloud, cfg.Apps, meta)} {
 			if err != nil {
 				out = append(out, strings.TrimPrefix(err.Error(), "kitt: "))
 			}

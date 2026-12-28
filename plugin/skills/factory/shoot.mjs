@@ -3,8 +3,8 @@
 //   node shoot.mjs <url> <out.png> [--steps steps.mjs] [--size 1280x800] [--clip "<selector>"]
 //                 [--browser-arg="--switch"]... [--response-header "Name: value"]...
 //
-// --browser-arg starts Chrome with that switch. --response-header adds a header to the
-// pages and scripts the url's own server answers with, for an app that needs one its dev
+// --browser-arg starts Chrome with that switch. --response-header adds a header to
+// the pages and scripts the url's own server answers with, for an app that needs one its dev
 // server does not send (Cross-Origin-Opener-Policy). Both can be given more than once.
 //
 // steps.mjs: export default async (page) => { ... } brings the page into the state to
@@ -40,15 +40,32 @@ try {
   page.on("pageerror", (e) => console.log(`page error: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && console.log(`console error: ${m.text()}`));
   if (headers.length > 0) {
-    const { origin } = new URL(url);
-    const added = Object.fromEntries(headers.map(([, name, value]) => [name.toLowerCase(), value]));
-    await page.context().route((u) => u.origin === origin, async (route) => {
-      if (!["document", "script"].includes(route.request().resourceType())) return route.fallback();
-      const response = await route.fetch({ maxRedirects: 0 });
-      // The body comes unpacked, so what described the packed one goes.
-      const { "content-encoding": _, "content-length": __, ...rest } = response.headers();
-      await route.fulfill({ response, headers: { ...rest, ...added } });
+    // In Chrome itself and not with page.route, which does not see what follows a redirect.
+    const added = headers.map(([, name, value]) => ({ name, value }));
+    const names = added.map((h) => h.name.toLowerCase());
+    const cdp = await page.context().newCDPSession(page);
+    // The packed body is unpacked here, so what described it goes with it.
+    names.push("content-encoding", "content-length", "transfer-encoding");
+    cdp.on("Fetch.requestPaused", async ({ requestId, resourceType, responseStatusCode: code, responseHeaders = [] }) => {
+      try {
+        // A redirect goes on as it is: Chrome's next request comes through here again. The rest of
+        // the types need no header, and a stream among them never ends.
+        const wanted = ["Document", "Script", "Other"].includes(resourceType) && code >= 200 && code !== 204 && !(code >= 300 && code < 400);
+        if (!wanted) return await cdp.send("Fetch.continueResponse", { requestId });
+        const { body, base64Encoded } = await cdp.send("Fetch.getResponseBody", { requestId });
+        // New headers count for the page's isolation only in an answer given here, not in one let through.
+        await cdp.send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: code,
+          responseHeaders: [...responseHeaders.filter((h) => !names.includes(h.name.toLowerCase())), ...added],
+          body: base64Encoded ? body : Buffer.from(body).toString("base64"),
+        });
+      } catch {
+        // The request is gone or the browser closes; one that is still there must not hang.
+        cdp.send("Fetch.continueResponse", { requestId }).catch(() => {});
+      }
     });
+    await cdp.send("Fetch.enable", { patterns: [{ urlPattern: `${new URL(url).origin}/*`, requestStage: "Response" }] });
   }
   const answer = await page.goto(url, { waitUntil: "load", timeout: 60_000 });
   if (answer && !answer.ok()) throw new Error(`${url} answered ${answer.status()}`);

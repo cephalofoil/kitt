@@ -12,8 +12,8 @@ import (
 const goodCloud = "[cloud]\ninstall = [\"docker pull x\"]\nstart = [\"up {port:api}\"]\nready = [\"curl {root}\"]\nstop = [\"down\"]\nstack_wait = \"15m\"\nchecks_wait = \"1h30m\"\n"
 
 func TestCloudConfig(t *testing.T) {
-	cfg := configFrom(t, goodCloud+"[[app]]\nname = \"m\"\nkind = \"web\"\ncloud_dev = \"vite\"\n")
-	if cfg.CloudErr != nil || cfg.Cloud.Start[0] != "up {port:api}" || cfg.Cloud.ChecksWait != "1h30m" || cfg.Apps[0].CloudDev != "vite" {
+	cfg := configFrom(t, goodCloud+"[[app]]\nname = \"api\"\nport = 8000\n[[app]]\nname = \"m\"\nkind = \"web\"\ncloud_dev = \"vite\"\n")
+	if cfg.CloudErr != nil || cfg.Cloud.Start[0] != "up {port:api}" || cfg.Cloud.ChecksWait != "1h30m" || cfg.Apps[1].CloudDev != "vite" {
 		t.Fatalf("%v %+v", cfg.CloudErr, cfg)
 	}
 	for _, good := range []string{"", "[cloud]\ninstall = [\"x\"]\n", "[cloud]\nchecks_wait = \"25m\"\n"} {
@@ -30,6 +30,8 @@ func TestCloudConfig(t *testing.T) {
 		"install = [\"a\\nb\"]":                     "line break",
 		"install = [\"cd {root}\"]":                 "{root}",
 		"start = [\"x {db:URL}\"]\nready = [\"y\"]": "{db:URL}",
+		"start = [\"x {port}\"]\nready = [\"y\"]":   "{port}",
+		"start = [\"x {port:b}\"]\nready = [\"y\"]": "{port:b}",
 		"checks_wait = \"20\"":                      "checks_wait",
 		"stack_wait = \"1.5h\"":                     "stack_wait",
 		"stack_wait = \"0m\"":                       "stack_wait",
@@ -88,7 +90,7 @@ func TestStackStartsInOrderAndStops(t *testing.T) {
 	repo, run := stackRun(t, `base = "main"
 [cloud]
 install = ["echo install >> log"]
-start = ["echo start {port:api} {base} {slot} {port:none} >> log"]
+start = ["echo start {port:api} {base} {slot} >> log"]
 ready = ["echo ready >> log"]
 stop = ["false", "echo stop >> log"]
 [[app]]
@@ -97,6 +99,9 @@ port = 8000
 `)
 	out, ok := run("start")
 	if !ok || !strings.HasPrefix(lastLine(out), "STACK READY after ") || !strings.Contains(out, "not from the environment") {
+		t.Fatal(out)
+	}
+	if out, ok := run("start"); !ok || !strings.Contains(out, "install: done earlier in this session") {
 		t.Fatal(out)
 	}
 	// With the list the environment's setup script leaves, nothing is installed again.
@@ -110,8 +115,8 @@ port = 8000
 		t.Fatal(out)
 	}
 	log, _ := os.ReadFile(filepath.Join(repo, "log"))
-	start := "start 8000 origin/main 0 {port:none}\nready\n"
-	if got := strings.ReplaceAll(string(log), "\r\n", "\n"); got != "install\n"+start+start+"stop\n" {
+	start := "start 8000 origin/main 0\nready\n"
+	if got := strings.ReplaceAll(string(log), "\r\n", "\n"); got != "install\n"+start+start+start+"stop\n" {
 		t.Errorf("ran %q", got)
 	}
 }
@@ -149,6 +154,20 @@ func TestStackWaitsUntilReady(t *testing.T) {
 	_, run := stackRun(t, "[cloud]\nstart = [\"true\"]\nready = [\"test -f there || { touch there; exit 1; }\"]\n")
 	if out, ok := run("start"); !ok || !strings.HasPrefix(lastLine(out), "STACK READY") {
 		t.Fatal(out)
+	}
+}
+
+// kitt finds the base branch by itself when the file does not name it; so does the stack.
+func TestStackDetectsTheBase(t *testing.T) {
+	repo, run := stackRun(t, "[cloud]\nstart = [\"echo {base} > log\"]\nready = [\"true\"]\n")
+	if out, err := exec.Command("git", "-C", repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop").CombinedOutput(); err != nil {
+		t.Fatal(string(out))
+	}
+	if out, ok := run("start"); !ok {
+		t.Fatal(out)
+	}
+	if log, _ := os.ReadFile(filepath.Join(repo, "log")); strings.TrimSpace(string(log)) != "origin/develop" {
+		t.Errorf("got %q", log)
 	}
 }
 

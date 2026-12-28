@@ -250,7 +250,7 @@ func loadRepoConfig(mainRoot, laneRoot string) RepoConfig {
 			cfg.DBErr = checkDB(cfg.DB, meta)
 			cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 			cfg.TestErr, cfg.ShipErr = unknownKeys(meta, "test"), unknownKeys(meta, "ship")
-			cfg.CloudErr = checkCloud(cfg.Cloud, meta)
+			cfg.CloudErr = checkCloud(cfg.Cloud, cfg.Apps, meta)
 			cfg.JourneyErr = checkJourneys(cfg.Journeys, meta)
 			cfg.ProofErr = checkProofMode(cfg.Proof.Mode)
 			cfg.SheetErr = checkSheet(cfg.Proof.Sheet, meta)

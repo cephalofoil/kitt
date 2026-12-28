@@ -31,6 +31,8 @@ LOGS = Path(os.environ.get("KITT_STACK", "/tmp/kitt-stack"))
 INSTALLED = Path(os.environ.get("KITT_INSTALLED", "/opt/kitt/installed"))
 INSTALL_WAIT = 20 * 60
 RETRY = 3
+# How long one try of ready may take at first; each one that hangs doubles it.
+TRY = 30
 
 
 class Failed(Exception):
@@ -50,8 +52,14 @@ def seconds(text, default=600):
 def filled(line, cfg, root):
     """kitt's placeholders, with their meaning in the cloud: one checkout, on its base ports."""
     ports = {a.get("name"): a.get("port") for a in cfg.get("app", [])}
+    base = cfg.get("base")
+    if not base:
+        # As kitt does it: origin's default branch, else main or master, whichever is there.
+        git = lambda *a: subprocess.run(["git", *a], cwd=root, capture_output=True, text=True)
+        base = git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").stdout.strip().removeprefix("origin/")
+        base = base or next((b for b in ("main", "master") if git("rev-parse", "--verify", "--quiet", "origin/" + b).returncode == 0), "main")
     branch = subprocess.run(["git", "branch", "--show-current"], cwd=root, capture_output=True, text=True).stdout.strip()
-    fixed = {"root": root.as_posix(), "main": root.as_posix(), "slot": "0", "lane": branch, "base": "origin/" + cfg.get("base", "main")}
+    fixed = {"root": root.as_posix(), "main": root.as_posix(), "slot": "0", "lane": branch, "base": "origin/" + base}
 
     def value(m):
         if m[1] == "port":
@@ -99,19 +107,24 @@ def one(kind, i, lines, cfg, root, deadline, retry=False):
     line, log, began = lines[i], LOGS / f"{kind}-{i + 1}.log", time.monotonic()
     name = f"{kind} {i + 1}/{len(lines)}"
     log.write_bytes(b"")
-    code = 0
+    text, last, limit = filled(line, cfg, root), None, TRY
     while True:
         left = deadline - time.monotonic()
-        last, code = code, run(filled(line, cfg, root), log, root, left) if left > 0 else None
+        # A curl without an answer would hang until the end, though the stack is up long since.
+        code = run(text, log, root, min(left, limit) if retry else left)
+        if code is None:
+            limit *= 2
+        else:
+            last = code
         took = round(time.monotonic() - began)
         if code == 0:
             print(f"{name}: ok, {took}s: {line}", flush=True)
             return
-        if not retry or code is None or deadline - time.monotonic() <= RETRY:
+        if not retry or deadline - time.monotonic() <= RETRY:
             break
         time.sleep(RETRY)
     tail(log)
-    how = f"exited {code}" if code is not None else f"was not done in time (last exit {last})" if last else "was not done in time"
+    how = "was not done in time" if last is None else f"exited {last}"
     raise Failed(f"{name} {how} after {took}s: {line}")
 
 
@@ -122,6 +135,13 @@ def docker():
     up = lambda: subprocess.run(["docker", "info"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
     if up():
         return
+    # A pid file saved with the environment can name a process that is another one here.
+    pid = Path("/var/run/docker.pid")
+    try:
+        if Path(f"/proc/{pid.read_text().strip()}/comm").read_text().strip() != "dockerd":
+            pid.unlink()
+    except FileNotFoundError:
+        pid.unlink(missing_ok=True)
     with open(LOGS / "dockerd.log", "ab") as out:
         subprocess.Popen(["dockerd"], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(30):
@@ -142,14 +162,18 @@ def start(cfg, cloud, root):
         docker()
     if install:
         have = INSTALLED.read_text("utf-8").splitlines() if INSTALLED.exists() else None
+        mine = LOGS / "installed"
         if have == install:
             print("install: the environment has it")
+        elif mine.exists() and mine.read_text("utf-8").splitlines() == install:
+            print("install: done earlier in this session")
         else:
             why = "its setup script has other lines" if have is not None else "it has none of it, or its setup script failed"
             print(f"install: not from the environment ({why}), running it now", flush=True)
             deadline = time.monotonic() + INSTALL_WAIT
             for i in range(len(install)):
                 one("install", i, install, cfg, root, deadline)
+            mine.write_text("\n".join(install) + "\n", "utf-8")
     if not lines:
         return "STACK NONE: [cloud] has no start"
     deadline = time.monotonic() + wait

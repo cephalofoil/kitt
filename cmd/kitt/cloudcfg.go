@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,8 +30,9 @@ type CloudCfg struct {
 // cloudDuration is the part of Go's durations stack.py reads as well.
 var cloudDuration = regexp.MustCompile(`^(\d+h)?(\d+m)?(\d+s)?$`)
 
-// checkCloud says what is wrong with [cloud], nil for nothing.
-func checkCloud(cfg CloudCfg, meta toml.MetaData) error {
+// checkCloud says what is wrong with [cloud], nil for nothing. apps are the file's
+// own: stack.py does not see the ones kitt detects.
+func checkCloud(cfg CloudCfg, apps []App, meta toml.MetaData) error {
 	if err := unknownKeys(meta, "cloud"); err != nil {
 		return err
 	}
@@ -48,6 +50,9 @@ func checkCloud(cfg CloudCfg, meta toml.MetaData) error {
 			for _, m := range placeholder.FindAllStringSubmatch(line, -1) {
 				if list.key == "install" {
 					return fail("[cloud] install cannot use %s: it runs before there is a checkout", m[0])
+				}
+				if m[1] == "port" && !slices.ContainsFunc(apps, func(a App) bool { return a.Name == m[2] && a.Port != 0 }) {
+					return fail("[cloud] %s cannot use %s: write {port:<app>}, with an [[app]] of kitt.toml that has a port", list.key, m[0])
 				}
 				if m[1] == "db" || m[1] == "shots" {
 					return fail("[cloud] %s cannot use %s: nothing fills it in the cloud", list.key, m[0])

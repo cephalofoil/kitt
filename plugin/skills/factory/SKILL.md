@@ -83,7 +83,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/factory/stack.py" start > /tmp/stack.txt 2
 python3 "${CLAUDE_PLUGIN_ROOT}/skills/factory/stack.py" stop
 ```
 
-- **When:** as soon as the ticket needs it, for a look in the browser or for a check that talks to a database or an api, and before the first of the two. A ticket that needs neither does not start it. A section with only `install` counts as well: run `start` before the first check.
+- **When:** as soon as the ticket needs it, for a look in the browser or for a check that talks to a database or an api, before the first of the two, and after the `setup` lines (step 5). A ticket that needs neither does not start it. A section with only `install` counts as well: run `start` before the first check.
 - **The result** is the last line of its output, once the command has ended: `STACK READY`, `STACK NONE` (nothing to start), or `STACK NOT READY` with the line that failed, and the end of what it printed above that.
 - **It runs the code it was started with.** When a later commit changes what it runs (the api, a migration, the seed), stop and start it before the next checks and pictures.
 - **With the stack ready**, the `db` lines of `[test]` belong to the checks when the change touches the database or the code that talks to it.

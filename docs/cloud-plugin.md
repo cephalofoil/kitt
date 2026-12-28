@@ -56,8 +56,8 @@ name = "mobile"
 cloud_dev = "bunx expo start --web --port {port}"    # in place of dev, only in the cloud
 ```
 
-- The lines run one after the other through `sh -c` in the repo's root. `{port}`-like placeholders of [kitt.toml](../README.md#kitttoml) work, with the apps on their base ports; `{db:KEY}` does not, and `install` takes none.
-- `ready` is asked every few seconds until it exits 0 or the time is up, so a plain `curl` will do.
+- The lines run one after the other through `sh -c` in the repo's root. `{port:<app>}` (an `[[app]]` of the file with a `port`: its base port), `{root}` and `{base}` are filled; a bare `{port}` and `{db:KEY}` are not, and `install` takes no placeholder.
+- `ready` is asked every few seconds until it exits 0 or the time is up, and a try that hangs is broken off, the first after 30 seconds. So a plain `curl` will do.
 - A run starts the stack only for a ticket that needs it: for a look in the browser, or for a check that needs the database. It starts Docker's daemon when there is one and it does not run.
 - The test account, the way to sign in, and any switches or headers Chrome needs stand in `[proof] guide`.
 - `kitt config test` says what is wrong with the section.
