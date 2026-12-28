@@ -413,6 +413,7 @@ func configAt(lane Lane, commit string) (RepoConfig, error) {
 		return cfg, fail("its kitt.toml does not load: %s", firstLine(err.Error()))
 	}
 	cfg.DBErr = checkDB(cfg.DB, meta)
+	cfg.TrackerErr = checkTracker(&cfg.Tracker, meta)
 	if cfg.Base == "" {
 		cfg.Base = detectBase(lane.Main)
 	}

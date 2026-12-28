@@ -1,6 +1,6 @@
 # kitt in a cloud scheduled task
 
-An API call with a ticket number starts a Claude scheduled task. In a fresh cloud session with a clone of the repo, the skill `kitt:factory` reads the ticket, implements it by the repo's own rules (`CLAUDE.md`, `kitt.toml`), and ends with a pull request with pictures and a test card on the ticket. Merging stays with a person.
+`kitt cloud KITT-42` starts a Claude scheduled task with a ticket number. In a fresh cloud session with a clone of the repo, the skill `kitt:factory` reads the ticket, implements it by the repo's own rules (`CLAUDE.md`, `kitt.toml`), and ends with a pull request with pictures and a test card on the ticket. Merging stays with a person.
 
 The session has no `~/.claude` of yours: kitt reaches it only as a plugin of the claude.ai account the task belongs to. That is the same `kitt` as on your machine, from the same marketplace. The `kitt` program is not in the cloud: a session is a machine of its own, so lanes, ports and the emulator have nothing to do there.
 
@@ -40,17 +40,26 @@ The prompt is the text of [task-prompt.txt](../plugin/skills/factory-setup/task-
 
 ## Run it
 
+Once, in a terminal of your own, in the repo:
+
 ```bash
-curl -X POST "https://api.anthropic.com/v1/claude_code/routines/$KITT_TASK/fire" \
-  -H "Authorization: Bearer $KITT_TASK_TOKEN" \
-  -H "anthropic-version: 2023-06-01" \
-  -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
-  -H "Content-Type: application/json" -d '{"text": "KITT-42"}'
+kitt cloud login     # asks for the task's Fire URL and, without showing it, the token
 ```
 
-The token is shown once; keep it out of chats and the repo. The answer names the session. The same call again continues the ticket: it reads what was commented since, works on the open pull request and edits the card that is there. Wait for the first run to end before that. A run does not watch its pull request afterwards: write what should change as a comment on the ticket and call again.
+Then, for a ticket:
 
-Anything but one ticket number as `text` ends in `BLOCKED` with nothing changed.
+```bash
+kitt cloud KITT-42             # starts the run and prints the link to its session
+kitt cloud KITT-42 --again     # once more, such as after a comment on the ticket
+```
+
+**The second start.** kitt starts nothing and says why when a lane on your machine has the ticket, a pull request for it is open, or it started a run for it in the last two hours. `--again` starts one all the same. That is the normal way to go on: write what should change as a comment on the ticket and start it `--again`. The run reads what was commented since, works on the open pull request and edits the card that is there; it does not watch its pull request afterwards. Let the first run end before that: two on one branch get in each other's way. The token only starts runs, so kitt cannot ask whether one is still going, and it does not know of a run started on the website or another machine until its pull request is open.
+
+**What is checked first.** The ticket is one of the repo's team, Linear has it and it is not done (this needs kitt's Linear key; without one kitt says that it did not look), and the `kitt.toml` on GitHub's default branch, which is the one the run reads, names Linear and the team.
+
+**What kitt keeps.** The task's id and its token lie in kitt's own folder, `cloud/<repo>.json`, readable by you alone. Not in `kitt.toml`: the task belongs to one person's account, and everyone who works on the repo has their own. Both are replaced together by another `kitt cloud login`, which takes the token only from a person typing in a terminal. kitt sends it to `api.anthropic.com` and nowhere else, and never prints it; `kitt cloud` shows the task and where the file is. With the token somebody can start runs on your account, nothing else. **Generate token** on the task's page makes the old one invalid.
+
+Another program can call the Fire URL itself ([the API](https://platform.claude.com/docs/en/api/claude-code/routines-fire)), with one ticket number as `text`. Anything else in it ends in `BLOCKED` with nothing changed.
 
 ## Where the pictures are
 
@@ -67,6 +76,8 @@ A public repo's pull request names the ticket by its number alone, without a lin
 - The pull request names the plugin's version and links the session.
 
 ## When it fails
+
+When `kitt cloud` itself says no, it says what to do: the token does not fit the task (generate one, `kitt cloud login`), the task is paused (turn it on on its page), the limit of starts is reached (when to try again). When no answer came, the run may have started all the same: look at [claude.ai/code](https://claude.ai/code) first.
 
 | In the session's log | What failed |
 | -- | -- |
