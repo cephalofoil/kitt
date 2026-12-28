@@ -161,6 +161,15 @@ type Cell struct {
 	Action string `json:"action,omitempty"`
 	// On, on a status cell, is whose turn it is: you, lane, ci or others; "" when nobody's.
 	On string `json:"on,omitempty"`
+	// Health, on a pr cell, is how the pull request itself stands, whatever its lane's
+	// agent does; nil when kitt has not read the pull request.
+	Health *Health `json:"health,omitempty"`
+}
+
+// Health is a pull request's state in a colour, and in a few words why.
+type Health struct {
+	Text string `json:"text"`
+	Tone Tone   `json:"tone"`
 }
 
 // Mark is one of a row's markers: up (its dev servers answer), partial (some of
@@ -576,7 +585,7 @@ func laneRow(lane laneIn, kinds []string, tracker string) Row {
 	r.Cells["apps"] = Cell{Text: strings.Join(row.Touched, " · "), Tone: toneCyan}
 	r.Cells["agent"] = agentWord(row.Agent)
 	r.Cells["git"] = gitWord(row)
-	r.Cells["pr"] = prWord(lanePR(row))
+	r.Cells["pr"] = prWithHealth(lanePR(row), row.PR)
 	r.Cells["proof"] = proofWord(row, lane.Sheet)
 	r.Cells["status"] = laneStatus(row)
 	r.Attention = r.Cells["status"].State == "me"
@@ -806,6 +815,17 @@ func prWord(pr *PR) Cell {
 	return cell
 }
 
+// prWithHealth is prWord with how the pull request stands. read is the pull
+// request as GitHub has it, nil when only its number is known.
+func prWithHealth(pr, read *PR) Cell {
+	cell := prWord(pr)
+	if read != nil {
+		h := prHealth(read)
+		cell.Health = &h
+	}
+	return cell
+}
+
 func proofWord(row LaneView, sheet *drawnSheet) Cell {
 	switch row.Install {
 	case "installing":
@@ -1028,7 +1048,7 @@ func prRowOf(pr prRow, me, tracker string) Row {
 	r.Cells["who"] = Cell{Text: pr.PR.Author, Tone: toneDim, State: "person"}
 	r.Cells["title"] = Cell{Text: pr.PR.Title, Tone: toneFg}
 	r.Cells["branch"] = Cell{Text: pr.PR.Branch, Tone: toneDim}
-	r.Cells["pr"] = prWord(pr.PR)
+	r.Cells["pr"] = prWithHealth(pr.PR, pr.PR)
 	r.Cells["status"] = prStatus(pr.PR, me, me != "" && pr.PR.Author == me)
 	r.Attention = r.Cells["status"].State == "me"
 	r.Actions = prActions(pr.PR, pr.Repo, "", tracker)
@@ -1070,7 +1090,7 @@ func mineRowOf(m minePR, me, tracker string) Row {
 	r.Cells["role"] = role
 	r.Cells["who"] = Cell{Text: pr.Author, Tone: toneDim, State: "person"}
 	r.Cells["title"] = Cell{Text: pr.Title, Tone: toneFg}
-	r.Cells["pr"] = prWord(pr)
+	r.Cells["pr"] = prWithHealth(pr, pr)
 	r.Cells["status"] = prStatus(pr, me, m.Why != "review")
 	r.Attention = r.Cells["status"].State == "me"
 	r.Actions = prActions(pr, m.Repo, pr.Repo, tracker)

@@ -474,7 +474,11 @@
               "text": "#77",
               "tone": "fg",
               "state": "open",
-              "action": "github"
+              "action": "github",
+              "health": {
+                "text": "checks fail",
+                "tone": "bad"
+              }
             },
             "proof": {
               "text": "",
@@ -913,7 +917,11 @@
               "text": "#78",
               "tone": "fg",
               "state": "draft",
-              "action": "github"
+              "action": "github",
+              "health": {
+                "text": "draft",
+                "tone": "dim"
+              }
             },
             "proof": {
               "text": "",
@@ -1346,7 +1354,11 @@
               "text": "#70",
               "tone": "fg",
               "state": "merged",
-              "action": "github"
+              "action": "github",
+              "health": {
+                "text": "merged",
+                "tone": "magenta"
+              }
             },
             "proof": {
               "text": "",
@@ -1809,7 +1821,11 @@
               "text": "#80",
               "tone": "fg",
               "state": "open",
-              "action": "github"
+              "action": "github",
+              "health": {
+                "text": "waiting for me",
+                "tone": "good"
+              }
             },
             "state": {
               "text": "",
@@ -2387,7 +2403,11 @@
               "text": "#21",
               "tone": "fg",
               "state": "open",
-              "action": "linear-pr"
+              "action": "linear-pr",
+              "health": {
+                "text": "waiting for ana",
+                "tone": "good"
+              }
             },
             "proof": {
               "text": "proof ✓",
@@ -3071,7 +3091,11 @@
               "text": "#30",
               "tone": "fg",
               "state": "open",
-              "action": "linear-pr"
+              "action": "linear-pr",
+              "health": {
+                "text": "checks pass",
+                "tone": "good"
+              }
             },
             "state": {
               "text": "in progress",
@@ -3455,7 +3479,11 @@
               "text": "#31",
               "tone": "fg",
               "state": "open",
-              "action": "linear-pr"
+              "action": "linear-pr",
+              "health": {
+                "text": "checks pass",
+                "tone": "good"
+              }
             },
             "state": {
               "text": "in progress",
@@ -4233,7 +4261,11 @@
               "text": "#81",
               "tone": "fg",
               "state": "open",
-              "action": "github"
+              "action": "github",
+              "health": {
+                "text": "conflicts",
+                "tone": "bad"
+              }
             },
             "ref": {
               "text": "shop#81",
@@ -4390,7 +4422,11 @@
               "text": "#5",
               "tone": "fg",
               "state": "open",
-              "action": "github"
+              "action": "github",
+              "health": {
+                "text": "open",
+                "tone": "good"
+              }
             },
             "ref": {
               "text": "someone/tool#5",
@@ -4492,7 +4528,11 @@
               "text": "#9",
               "tone": "fg",
               "state": "open",
-              "action": "github"
+              "action": "github",
+              "health": {
+                "text": "checks running",
+                "tone": "warn"
+              }
             },
             "ref": {
               "text": "acme/site#9",

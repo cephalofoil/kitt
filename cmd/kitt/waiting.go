@@ -126,6 +126,43 @@ func prStatus(pr *PR, me string, mine bool) Cell {
 	return waitFor("open").turn(turnOthers)
 }
 
+// prHealth is how a pull request itself stands: its own conflicts, checks and
+// review, never what its lane's agent does (laneStatus). Good means nothing is
+// wrong and nothing runs, also while a review is out.
+func prHealth(pr *PR) Health {
+	switch pr.State {
+	case "MERGED":
+		return Health{"merged", toneMagenta}
+	case "CLOSED":
+		return Health{"closed", toneDim}
+	}
+	h := Health{"open", toneGood}
+	switch {
+	case pr.Conflicts:
+		h = Health{"conflicts", toneBad}
+	case pr.Checks == "fail":
+		h = Health{"checks fail", toneBad}
+	case pr.Review == "CHANGES_REQUESTED":
+		h = Health{"changes requested", toneWarn}
+	case pr.Checks == "running":
+		h = Health{"checks running", toneWarn}
+	case pr.Draft:
+		return Health{"draft", toneDim}
+	case pr.Review == "APPROVED":
+		h.Text = "approved"
+	case len(pr.Reviewers) > 0:
+		h.Text = "waiting for " + people(pr.Reviewers)
+	case pr.Review == "REVIEW_REQUIRED":
+		h.Text = "needs a review"
+	case pr.Checks == "pass":
+		h.Text = "checks pass"
+	}
+	if pr.Draft {
+		h.Text = "draft · " + h.Text
+	}
+	return h
+}
+
 // people is "anna", "anna, ben" or "anna, ben +2".
 func people(list []string) string {
 	if len(list) <= 2 {

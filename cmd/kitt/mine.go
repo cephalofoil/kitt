@@ -46,7 +46,10 @@ fragment pr on PullRequest {
   number title url isDraft headRefName baseRefName reviewDecision mergeable
   repository { nameWithOwner }
   author { login }
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) { totalCount nodes {
+    ... on CheckRun { name status conclusion startedAt checkSuite { workflowRun { workflow { name } } } }
+    ... on StatusContext { context state startedAt: createdAt }
+  } } } } } }
   closingIssuesReferences(first: 5) { nodes { number url } }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
 }`
@@ -74,6 +77,40 @@ func myPRs(maxAge time.Duration) (me string, list []minePR, ok bool) {
 	return me, list, true
 }
 
+type mineRollup struct {
+	State    string `json:"state"`
+	Contexts struct {
+		Total int `json:"totalCount"`
+		Nodes []struct {
+			prCheck
+			Suite struct {
+				Run struct {
+					Workflow struct {
+						Name string `json:"name"`
+					} `json:"workflow"`
+				} `json:"workflowRun"`
+			} `json:"checkSuite"`
+		} `json:"nodes"`
+	} `json:"contexts"`
+}
+
+// checks is GitHub's own word for the checks, but for a failure: GitHub counts
+// the runs a later one replaced, so the newest ones say whether it still stands.
+func (r mineRollup) checks() string {
+	word := map[string]string{"SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail", "PENDING": "running", "EXPECTED": "running"}[r.State]
+	nodes := r.Contexts.Nodes
+	// More checks than were read: the failure may be among the others.
+	if word != "fail" || len(nodes) == 0 || r.Contexts.Total > len(nodes) {
+		return word
+	}
+	list := make([]prCheck, len(nodes))
+	for i, n := range nodes {
+		list[i] = n.prCheck
+		list[i].Workflow = n.Suite.Run.Workflow.Name
+	}
+	return checksOf(list)
+}
+
 type mineNode struct {
 	Number   int    `json:"number"`
 	Title    string `json:"title"`
@@ -92,9 +129,7 @@ type mineNode struct {
 	Commits struct {
 		Nodes []struct {
 			Commit struct {
-				Rollup *struct {
-					State string `json:"state"`
-				} `json:"statusCheckRollup"`
+				Rollup *mineRollup `json:"statusCheckRollup"`
 			} `json:"commit"`
 		} `json:"nodes"`
 	} `json:"commits"`
@@ -142,7 +177,7 @@ func parseMine(data []byte) (string, []minePR, error) {
 			pr := &PR{Number: n.Number, Title: n.Title, State: "OPEN", Draft: n.Draft, Branch: n.Branch, Base: n.Base, Author: n.Author.Login,
 				Review: n.Review, Conflicts: n.Merge == "CONFLICTING", Repo: n.RepoInfo.Name, URL: n.URL, Closes: n.Closes.Nodes}
 			if len(n.Commits.Nodes) > 0 && n.Commits.Nodes[0].Commit.Rollup != nil {
-				pr.Checks = map[string]string{"SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail", "PENDING": "running", "EXPECTED": "running"}[n.Commits.Nodes[0].Commit.Rollup.State]
+				pr.Checks = n.Commits.Nodes[0].Commit.Rollup.checks()
 			}
 			for _, a := range n.Asked.Nodes {
 				if name := a.Who.Login + a.Who.Slug; name != "" {

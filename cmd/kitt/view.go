@@ -134,11 +134,7 @@ func listPRs(repoPath string, args ...string) ([]*PR, error) {
 			Login string `json:"login"`
 			IsBot bool   `json:"is_bot"`
 		} `json:"author"`
-		Rollup []struct {
-			Status     string `json:"status"`
-			Conclusion string `json:"conclusion"`
-			State      string `json:"state"`
-		} `json:"statusCheckRollup"`
+		Rollup []prCheck `json:"statusCheckRollup"`
 	}
 	if err := json.Unmarshal([]byte(out), &list); err != nil {
 		return nil, err
@@ -147,24 +143,10 @@ func listPRs(repoPath string, args ...string) ([]*PR, error) {
 	for _, it := range list {
 		pr := &PR{Number: it.Number, URL: it.URL, Title: it.Title, State: it.State, Head: it.Head, Draft: it.Draft,
 			Branch: it.Branch, Base: it.Base, Author: it.Author.Login, Bot: it.Author.IsBot, Cross: it.Cross,
-			Review: it.Review, Conflicts: it.Merge == "CONFLICTING", Closes: it.Closes, Closed: it.Closed}
+			Review: it.Review, Conflicts: it.Merge == "CONFLICTING", Closes: it.Closes, Closed: it.Closed, Checks: checksOf(it.Rollup)}
 		for _, who := range it.Asked {
 			if name := cmp.Or(who.Login, who.Slug, who.Name); name != "" {
 				pr.Reviewers = append(pr.Reviewers, name)
-			}
-		}
-		for _, check := range it.Rollup {
-			switch {
-			case check.Conclusion == "FAILURE" || check.Conclusion == "TIMED_OUT" || check.Conclusion == "CANCELLED" || check.State == "FAILURE" || check.State == "ERROR":
-				pr.Checks = "fail"
-			case check.Status != "" && check.Status != "COMPLETED" || check.State == "PENDING":
-				if pr.Checks != "fail" {
-					pr.Checks = "running"
-				}
-			default:
-				if pr.Checks == "" {
-					pr.Checks = "pass"
-				}
 			}
 		}
 		prs = append(prs, pr)

@@ -22,8 +22,8 @@ import { SpaceList, place } from "./spaces.js";
 import { arrange, isFresh, laneOf, mostUrgent, prOf, readLanes } from "./lanes.js";
 
 const icon = (name, size) => svg(`mods/kitt-sidebar/icons/${name}.svg`).size(size).flex_none();
-// The status colours of kitt's board (mods/kitt/model.js, VIVID).
-const PR = { open: "#3fb950", merged: "#a371f7", closed: "#f85149", draft: null, bad: "#f85149", warn: "#d29922", good: "#3fb950", accent: "#58a6ff" };
+// kitt's tones for a pull request, in the colours of its board (mods/kitt/model.js, VIVID); any other is quiet.
+const PR = { magenta: "#a371f7", bad: "#f85149", warn: "#d29922", good: "#3fb950" };
 const PR_ICON = { merged: "merged", closed: "x", draft: "draft" };
 
 function findNode(node, id) {
@@ -122,7 +122,7 @@ export default class KittSidebar extends View {
     const pr = prOf(laneOf(this.view, place(w, ps), w.branch));
     if (!pr) return null;
     return h_flex().id(`pr-${w.id}`).h(18).px(4).gap(3).flex_none().items_center().rounded(4).text_size(11.5)
-      .text_color(PR[pr.tone] ?? PR[pr.state] ?? t.dim).tooltip(pr.detail)
+      .text_color(PR[pr.tone] ?? t.dim).tooltip(pr.detail)
       .child(icon(PR_ICON[pr.state] ?? "pr", 12)).child(pr.text)
       .when(Boolean(pr.action), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
