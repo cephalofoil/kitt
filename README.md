@@ -12,7 +12,7 @@ Two parts:
   - the `lane` skill tells an agent how to work in a lane;
   - `/kitt:setup` sets a repo up: it reads the repo, asks you what the files do not say, writes `kitt.toml` and tries it ([kitt.toml](#kitttoml));
   - `/kitt:main` makes a chat the main one: it starts the lanes and leads them with you ([The main chat](#the-main-chat));
-  - `/kitt:factory-setup` sets up cloud runs: `kitt cloud KITT-42`, and a Claude cloud session builds the ticket to a pull request ([Tickets in the cloud](#tickets-in-the-cloud));
+  - `/kitt:factory-setup` sets up cloud runs: `kitt cloud KITT-42`, and a Claude cloud session builds the ticket to a pull request ([Tickets in the cloud](#tickets-in-the-cloud)), and `/kitt:factory-setup linear` the button in Linear that starts one;
   - `/kitt:proof-sheet` draws a full proof sheet when you ask for one and hands it to you as a page (its `prover` agent takes the shots on Sonnet);
   - [pr-watch](#pr-watch): PR checks, uncommitted work and rebase state above the prompt.
 
@@ -222,6 +222,8 @@ Linear's prompt is kept in plain text in kitt's `state.json`, like any `--prompt
 
 The button starts `kitt cloud` ([Tickets in the cloud](#tickets-in-the-cloud)) for the issue: no lane, no herdr. Set the repo's cloud runs up first.
 
+**Type `/kitt:factory-setup linear` in Claude Code, in the repo.** It checks what the button needs, writes the file below once you agree and keeps what else is in it, tells you what to switch on in Linear, and tries a click that starts nothing. By hand:
+
 1. In Linear's desktop app, Settings → Code & reviews → Configure coding tools: turn on **Custom script**.
 2. Put this into `~/.linear/coding-tools.json` (on Windows `C:\Users\<you>\.linear\coding-tools.json`; Linear writes an example there on the first use, replace its `openIssue`):
 
@@ -234,13 +236,13 @@ The button starts `kitt cloud` ([Tickets in the cloud](#tickets-in-the-cloud)) f
 }
 ```
 
-`path` is where your kitt is: `~/.local/bin/kitt` on macOS. On Windows Linear takes an `.exe` or a `.ps1`, not a `.cmd`.
+If the file is there already, change only its `openIssue`. `path` is where your kitt is, in full or with a leading `~/`: `~/.local/bin/kitt` on macOS (nobody has tried the button there yet). `kitt cloud --help` has to name `--open`, else this kitt is too old. On Windows Linear takes an `.exe` or a `.ps1`, not a `.cmd`.
 
 3. On an issue: **Open in → Custom script** (`W` then `O`). Linear asks for a directory: any folder will do, such as the one your repos are in. kitt goes by the issue's team, not by the folder.
 
 Linear opens a terminal window with kitt in it. The session opens in the browser, and the window shows its link, or why nothing was started: a repo without cloud runs, a ticket that is under way already. On Windows the window stays open until you close it.
 
-The issue's team picks the repo: the registered one whose `kitt.toml` has that `team` under `[tracker]`. When several share a team, add `"--repo", "<name>"` to `args`. The token stays in kitt's own folder: it is not in this file, and kitt never prints it. Each click starts a real run, which counts against your Claude usage.
+The issue's team picks the repo: the registered one whose `kitt.toml` has that `team` under `[tracker]`. When several share a team, give Linear the folder of the one you mean, or add `"--repo", "<name>"` to `args`: the button then serves only that repo. The token stays in kitt's own folder: it is not in this file, and kitt never prints it. Each click starts a real run, which counts against your Claude usage.
 
 The same from the shell: `kitt new ENG-123 --branch user/eng-123-fix-login --prompt "…"`. A lane is then also named by its ticket, in any case: `kitt focus eng-123`. Given alone, a name is a ticket only with an upper-case team key (`kitt new ENG-123`; `kitt new fix-2` is a plain name); with `--branch` or `--prompt-env` any case is. Two branches that end alike (`user/eng-1-x`, `tom/eng-1-x`) would give one lane name; the second is refused with the first lane's branch named, and `kitt new ENG-1 --branch tom/eng-1-x --name eng-1-x-tom` gives it a name of its own.
 
@@ -795,7 +797,7 @@ plugin/
   skills/lane/     the lane skill (kitt:lane)
   skills/main/     the main chat (/kitt:main)
   skills/factory/  the cloud scheduled task's skill: a ticket number to a pull request (docs/cloud-plugin.md)
-  skills/factory-setup/  sets that task up with the person (/kitt:factory-setup), and holds its prompt
+  skills/factory-setup/  sets that task up with the person (/kitt:factory-setup), and Linear's button; holds its prompt
   agents/          the prover agent (kitt:prover)
   hooks/           the Claude Code mod: pr-watch's band, keys and tools
   tests/           the mod's tests, for `claude plugin test plugin`
@@ -816,7 +818,7 @@ Both hosts import `core/` and `types/` by relative path, and both installs keep 
 2. Type `/kitt:factory-setup` in Claude Code, in the repo. It checks what a run needs, says what is missing, creates the task once you agree, and leads you through the API trigger on the website. For a project with a database or an api it also helps with [`[cloud]`](#kitttoml) and the environment, and tries the stack before the first ticket.
 3. Type `kitt cloud login` in a terminal: it asks for the trigger's address and, without showing it, its token, and keeps both in kitt's own folder.
 
-When a lane, an open pull request or a run started in the last two hours has the ticket already, kitt says so and starts nothing. After a comment on the ticket, `kitt cloud KITT-42 --again` lets a new run go on with its pull request. `--open` opens the session in the browser. A button in Linear can start the run too: [From Linear](#a-cloud-run).
+When a lane, an open pull request or a run started in the last two hours has the ticket already, kitt says so and starts nothing. After a comment on the ticket, `kitt cloud KITT-42 --again` lets a new run go on with its pull request. `--open` opens the session in the browser. A button in Linear can start the run too: `/kitt:factory-setup linear` sets it up ([From Linear](#a-cloud-run)).
 
 How it works, how to call it and what to do when it fails: [docs/cloud-plugin.md](docs/cloud-plugin.md).
 
