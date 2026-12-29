@@ -190,7 +190,11 @@ kitt overview --fresh    # read GitHub and the tracker again first
 
 ## From Linear
 
-Linear's **Work on issue → Custom script** hands an issue to kitt: a lane on Linear's branch name, an agent started on Linear's prompt, the lane's workspace shown in herdr. Opened a second time, the issue goes back to its lane; a branch that exists only on origin is checked out, not started anew.
+Linear's **Work on issue → Custom script** hands an issue to kitt. It can start a lane on your machine (macOS), or a run in the cloud (Windows and macOS). Linear has one custom script for issues, so it is one or the other.
+
+### A lane
+
+A lane on Linear's branch name, an agent started on Linear's prompt, the lane's workspace shown in herdr. Opened a second time, the issue goes back to its lane; a branch that exists only on origin is checked out, not started anew.
 
 ```
 ln -s "$PWD/linear/kitt-linear" ~/.local/bin/kitt-linear
@@ -213,6 +217,30 @@ The prompt comes through the environment, not the arguments, so no text of it is
 `kitt-linear` runs on macOS only: it is a zsh script that uses `osascript` and `~/Library/Logs`. There is no Windows counterpart yet.
 
 Linear's prompt is kept in plain text in kitt's `state.json`, like any `--prompt` given to `kitt new`, so `g` can start the agent on it again.
+
+### A cloud run
+
+The button starts `kitt cloud` ([Tickets in the cloud](#tickets-in-the-cloud)) for the issue: no lane, no herdr. Set the repo's cloud runs up first.
+
+1. In Linear's desktop app, Settings → Code & reviews → Configure coding tools: turn on **Custom script**.
+2. Put this into `~/.linear/coding-tools.json` (on Windows `C:\Users\<you>\.linear\coding-tools.json`; Linear writes an example there on the first use, replace its `openIssue`):
+
+```json
+{
+  "openIssue": {
+    "path": "~/.local/bin/kitt.exe",
+    "args": ["cloud", "{{issue.identifier}}", "--open"]
+  }
+}
+```
+
+`path` is where your kitt is: `~/.local/bin/kitt` on macOS. On Windows Linear takes an `.exe` or a `.ps1`, not a `.cmd`.
+
+3. On an issue: **Open in… → Custom script** (`W` then `O`).
+
+Linear opens a terminal window with kitt in it. The session opens in the browser, and the window shows its link, or why nothing was started: a repo without cloud runs, a ticket that is under way already. On Windows the window stays open until you close it.
+
+The issue's team picks the repo: the registered one whose `kitt.toml` has that `team` under `[tracker]`. When several share a team, add `"--repo", "<name>"` to `args`. The token stays in kitt's own folder: it is not in this file, and kitt never prints it. Each click starts a real run, which counts against your Claude usage.
 
 The same from the shell: `kitt new ENG-123 --branch user/eng-123-fix-login --prompt "…"`. A lane is then also named by its ticket, in any case: `kitt focus eng-123`. Given alone, a name is a ticket only with an upper-case team key (`kitt new ENG-123`; `kitt new fix-2` is a plain name); with `--branch` or `--prompt-env` any case is. Two branches that end alike (`user/eng-1-x`, `tom/eng-1-x`) would give one lane name; the second is refused with the first lane's branch named, and `kitt new ENG-1 --branch tom/eng-1-x --name eng-1-x-tom` gives it a name of its own.
 
@@ -788,7 +816,7 @@ Both hosts import `core/` and `types/` by relative path, and both installs keep 
 2. Type `/kitt:factory-setup` in Claude Code, in the repo. It checks what a run needs, says what is missing, creates the task once you agree, and leads you through the API trigger on the website. For a project with a database or an api it also helps with [`[cloud]`](#kitttoml) and the environment, and tries the stack before the first ticket.
 3. Type `kitt cloud login` in a terminal: it asks for the trigger's address and, without showing it, its token, and keeps both in kitt's own folder.
 
-When a lane, an open pull request or a run started in the last two hours has the ticket already, kitt says so and starts nothing. After a comment on the ticket, `kitt cloud KITT-42 --again` lets a new run go on with its pull request.
+When a lane, an open pull request or a run started in the last two hours has the ticket already, kitt says so and starts nothing. After a comment on the ticket, `kitt cloud KITT-42 --again` lets a new run go on with its pull request. `--open` opens the session in the browser. A button in Linear can start the run too: [From Linear](#a-cloud-run).
 
 How it works, how to call it and what to do when it fails: [docs/cloud-plugin.md](docs/cloud-plugin.md).
 
