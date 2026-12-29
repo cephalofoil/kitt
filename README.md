@@ -236,7 +236,7 @@ The button starts `kitt cloud` ([Tickets in the cloud](#tickets-in-the-cloud)) f
 
 `path` is where your kitt is: `~/.local/bin/kitt` on macOS. On Windows Linear takes an `.exe` or a `.ps1`, not a `.cmd`.
 
-3. On an issue: **Open in… → Custom script** (`W` then `O`).
+3. On an issue: **Open in → Custom script** (`W` then `O`). Linear asks for a directory: any folder will do, such as the one your repos are in. kitt goes by the issue's team, not by the folder.
 
 Linear opens a terminal window with kitt in it. The session opens in the browser, and the window shows its link, or why nothing was started: a repo without cloud runs, a ticket that is under way already. On Windows the window stays open until you close it.
 
