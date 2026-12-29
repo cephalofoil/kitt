@@ -371,3 +371,43 @@ func TestReadTypedLeavesTheNextLine(t *testing.T) {
 		t.Errorf("%q %v, left %q", line, err, rest)
 	}
 }
+
+// Linear's button runs kitt outside the repo: the ticket's team picks it.
+func TestCloudFromLinearsButton(t *testing.T) {
+	w := newCloudWorld(t)
+	other := filepath.Join(w.root, "other")
+	git(t, w.root, "init", "-q", "-b", "main", other)
+	writeToml(t, other, strings.ReplaceAll(linearToml, "ENG", "OPS"))
+	writeToml(t, w.repo, linearToml)
+	repos := []RepoRef{{Name: "other", Path: other}, {Name: "r", Path: w.repo}}
+	if err := saveGlobal(Global{Repos: repos}); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(w.root)
+	o := useOpener(t, false)
+
+	w.starts("ENG-42", "--open")
+	if len(o.pages) != 1 || o.pages[0] != cloudSession {
+		t.Errorf("opened %v", o.pages)
+	}
+	// The window's hints work from where it is, and nothing opens for a refusal.
+	w.refused([]string{"ENG-42", "--open"}, cloudSession, "kitt cloud ENG-42 --again --repo r")
+	w.refused([]string{"OPS-1", "--open"}, "not set up for other", "/kitt:factory-setup", "kitt cloud login --repo other")
+	w.refused([]string{"NEW-1", "--open"}, "no registered repo has the Linear team NEW", "kitt repo add")
+	w.refused([]string{"", "--open"}, "no ticket number")
+	w.refused([]string{"--open"}, "usage")
+	if len(o.pages) != 1 {
+		t.Errorf("opened %v", o.pages)
+	}
+
+	// In another repo the team still picks; --repo is taken at its word.
+	t.Chdir(other)
+	w.starts("ENG-42", "--again")
+	w.refused([]string{"ENG-42", "--repo", "other"}, "not set up for other")
+
+	// Two repos with the team: the one kitt is called in, else the person says.
+	writeToml(t, other, linearToml)
+	w.refused([]string{"ENG-42"}, "not set up for other")
+	t.Chdir(w.root)
+	w.refused([]string{"ENG-42"}, "several registered repos", "other, r", "--repo")
+}

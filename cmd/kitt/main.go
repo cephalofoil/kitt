@@ -39,8 +39,9 @@ const usage = `kitt — lanes for parallel work
         [--closes]                 from now on, and in a Linear repo its pull request is linked to it (--closes: merging it closes it)
         [--pr n [--repo r]]        the same link for a pull request without a lane
   kitt tracker [login] [--repo r]  the repo's tracker and where its token comes from; login keeps a Linear API key (read without echo, mode 0600)
-  kitt cloud <ticket> [--again]  start the repo's cloud run for a ticket (/kitt:factory-setup makes its task) and print the session's
-        [--repo r]                 link; --again when a lane, a pull request or a run has it, as after a comment on the ticket
+  kitt cloud <ticket> [--again]  start the cloud run for a ticket (/kitt:factory-setup makes its task) and print the session's link;
+        [--open] [--repo r]        --again when a lane, a pull request or a run has it, as after a comment on the ticket · the link
+                                 opened in the browser · the repo, when the ticket's Linear team does not name it
   kitt cloud login [--repo r]    keep the task's Fire URL and token in kitt's folder; you type the token, it is never shown
   kitt cloud [--repo r]          the repo's task and where its token is kept
   kitt focus [lane]              go into a lane: its herdr workspace, its dev servers, its app in the emulator

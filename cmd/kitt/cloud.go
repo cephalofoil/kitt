@@ -38,7 +38,7 @@ const (
 	// cloudRecent is how long a start counts as one that may still run: the token
 	// starts sessions and cannot ask after them.
 	cloudRecent = 2 * time.Hour
-	cloudUsage  = "usage: kitt cloud <ticket> [--again] [--repo r] | kitt cloud login [--repo r] | kitt cloud [--repo r]"
+	cloudUsage  = "usage: kitt cloud <ticket> [--again] [--open] [--repo r] | kitt cloud login [--repo r] | kitt cloud [--repo r]"
 )
 
 var (
@@ -105,38 +105,75 @@ func loadCloudAccess(repo RepoRef, repoFlag string) (cloudAccess, error) {
 	return a, nil
 }
 
+// cloudRepo is the repo a ticket is started in, and its name for the commands kitt
+// suggests, "" where they work without it. Linear's button runs kitt in whatever
+// folder it has, so the ticket's team picks the repo; --repo wins, and of several
+// with that team the one kitt is called in.
+func cloudRepo(ticket, repoFlag string) (RepoRef, string, error) {
+	here, err := findRepo(repoFlag)
+	if repoFlag != "" {
+		return here, repoFlag, err
+	}
+	team, _, _ := strings.Cut(strings.ToUpper(ticket), "-")
+	var found []RepoRef
+	var names []string
+	for _, repo := range loadGlobal().Repos {
+		cfg := loadRepoConfig(repo.Path, "")
+		if cfg.TrackerErr != nil || !cfg.Tracker.linear() || !strings.EqualFold(cfg.Tracker.Team, team) {
+			continue
+		}
+		if err == nil && repo.Name == here.Name {
+			return here, "", nil
+		}
+		found, names = append(found, repo), append(names, repo.Name)
+	}
+	switch {
+	case len(found) == 1:
+		return found[0], found[0].Name, nil
+	case len(found) > 1:
+		return RepoRef{}, "", fail("several registered repos have the Linear team %s (%s): pass --repo <name>", team, strings.Join(names, ", "))
+	case err == nil || len(loadGlobal().Repos) == 0:
+		return here, "", err
+	}
+	return RepoRef{}, "", fail("no registered repo has the Linear team %s: run `kitt repo add` in the repo, and its kitt.toml needs [tracker] kind = \"linear\", team = \"%s\" (/kitt:setup in Claude Code writes it)", team, team)
+}
+
 // cmdCloud: `kitt cloud <ticket>` starts a run, `kitt cloud login` keeps the
 // task's address and token, `kitt cloud` says what is kept.
 func cmdCloud(args []string) error {
-	rest, opts := flags(args, "again")
+	rest, opts := flags(args, "again", "open")
 	for name := range opts {
-		if name != "again" && name != "repo" {
+		if name != "again" && name != "open" && name != "repo" {
 			// Not its value: somebody may have tried to pass the token.
 			return fail("kitt cloud has no such option\n%s", cloudUsage)
 		}
 	}
-	if len(rest) > 1 || (len(rest) == 0 || rest[0] == "login") && opts["again"] != "" {
+	if len(rest) > 1 || (len(rest) == 0 || rest[0] == "login") && (opts["again"] != "" || opts["open"] != "") {
 		return fail(cloudUsage)
 	}
 	if len(rest) == 1 && rest[0] != "login" && !cloudTicket.MatchString(rest[0]) {
 		return fail("that is no ticket number: it takes one like KITT-42\n%s", cloudUsage)
 	}
+	if len(rest) == 1 && rest[0] != "login" {
+		repo, repoFlag, err := cloudRepo(rest[0], opts["repo"])
+		if err != nil {
+			return err
+		}
+		return cloudStartTicket(repo, strings.ToUpper(rest[0]), repoFlag, opts["again"] != "", opts["open"] != "")
+	}
 	repo, err := findRepo(opts["repo"])
 	if err != nil {
 		return err
 	}
-	switch {
-	case len(rest) == 0:
-		a, err := loadCloudAccess(repo, opts["repo"])
-		if err != nil {
-			return err
-		}
-		fmt.Printf("repo   %s (%s)\ntask   %s\ntoken  kept in %s\n", repo.Name, a.GitHub, a.page(), cloudFile(repo.Name))
-		return nil
-	case rest[0] == "login":
+	if len(rest) == 1 {
 		return cloudLogin(repo)
 	}
-	return cloudStartTicket(repo, strings.ToUpper(rest[0]), opts["repo"], opts["again"] != "")
+	a, err := loadCloudAccess(repo, opts["repo"])
+	if err != nil {
+		return err
+	}
+	fmt.Printf("repo   %s (%s)\ntask   %s\ntoken  kept in %s\n", repo.Name, a.GitHub, a.page(), cloudFile(repo.Name))
+	return nil
 }
 
 // --- login -----------------------------------------------------------------------
@@ -218,7 +255,7 @@ func cloudLogin(repo RepoRef) error {
 
 // --- before a start ----------------------------------------------------------------
 
-func cloudStartTicket(repo RepoRef, ticket, repoFlag string, again bool) error {
+func cloudStartTicket(repo RepoRef, ticket, repoFlag string, again, open bool) error {
 	access, err := loadCloudAccess(repo, repoFlag)
 	if err != nil {
 		return err
@@ -270,6 +307,11 @@ func cloudStartTicket(repo RepoRef, ticket, repoFlag string, again bool) error {
 	}
 	if url != "" {
 		fmt.Printf("started  %s%s\n%s\n", ticket, title, url)
+		if open {
+			if openErr := openPage(url); openErr != nil {
+				fmt.Println("note: the browser did not open: " + firstLine(openErr.Error()))
+			}
+		}
 	}
 	return err
 }
