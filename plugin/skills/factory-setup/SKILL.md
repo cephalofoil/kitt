@@ -1,14 +1,16 @@
 ---
 name: factory-setup
-description: Set up kitt's cloud runs for a repo together with the person - checks the repo, the kitt plugin in their claude.ai account, GitHub, Linear and the default branch's protection, creates the scheduled task after a yes, leads through what only the website can do (the API trigger and its token), and makes a trial run on request. Only when the person asks for it (/kitt:factory-setup, "set up cloud runs", "let a ticket be built in the cloud").
-argument-hint: "[owner/repo, when not this one]"
+description: Set up kitt's cloud runs for a repo together with the person - checks the repo, the kitt plugin in their claude.ai account, GitHub, Linear and the default branch's protection, creates the scheduled task after a yes, leads through what only the website can do (the API trigger and its token), and makes a trial run on request. With `linear` it sets up only the button in Linear (Open in, Custom script) that starts a ticket's cloud run, and helps when it does not work. Only when the person asks for it (/kitt:factory-setup, "set up cloud runs", "let a ticket be built in the cloud", "set up the Linear button").
+argument-hint: "[linear, for only the button in Linear] [owner/repo, when not this one]"
 ---
 
 # Set up cloud runs for a repo
 
 At the end `kitt cloud <ticket>` starts a Claude cloud session that implements the ticket and leaves a pull request and a test card (the skill `kitt:factory`). You check, create the task and guide; the person does what needs their account in a browser.
 
-Talk plainly: the person may have never seen a scheduled task. Say what each step is for in one sentence, and give one step on the website at a time.
+**Called with the word `linear`, or asked only for the button in Linear:** cloud runs are there already, so leave out the steps below and go through [linear-button.md](linear-button.md), under the same three rules. `linear` alone is never a repo: a repo is given as `owner/repo`, with the slash, and both can be given.
+
+Talk plainly, in the person's language: the person may have never seen a scheduled task. Say what each step is for in one sentence, and give one step on the website at a time.
 
 Three rules hold throughout:
 
@@ -155,6 +157,10 @@ The answer has the session's id; its link is `https://claude.ai/code/session_…
 | only a diagnosis | no ticket number arrived: the prompt does not name the `routine-fire-payload` block, or the call had no `text` |
 | `RED` | the setup works; the repo's checks do not pass there. The pull request names them |
 
-## 6. Hand over
+## 6. The button in Linear, if they want it
 
-In a few lines: what is set up, with the task's link; what the trial run gave; what is still open, first of all a default branch without protection or a repo without CI. And how it goes on: `kitt cloud <ticket>` starts a run, a comment on the ticket and `kitt cloud <ticket> --again` continues it, and merging stays with a person.
+Once `kitt cloud` names the task (step 4), offer it in one sentence: a click on a ticket in Linear's desktop app can start the run, in place of `kitt cloud <ticket>` in a terminal. It is optional, and `/kitt:factory-setup linear` does it at any later time. After a yes go through [linear-button.md](linear-button.md); after a no, go on.
+
+## 7. Hand over
+
+In a few lines: what is set up, with the task's link; what the trial run gave; whether the button in Linear is there; what is still open, first of all a default branch without protection or a repo without CI. And how it goes on: `kitt cloud <ticket>` starts a run, a comment on the ticket and `kitt cloud <ticket> --again` continues it, and merging stays with a person.

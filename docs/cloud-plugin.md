@@ -84,7 +84,7 @@ kitt cloud KITT-42 --again     # once more, such as after a comment on the ticke
 kitt cloud KITT-42 --open      # and open the session in the browser
 ```
 
-It works in any folder: the ticket's team picks the registered repo whose `kitt.toml` has it as `[tracker] team`. When several do, the one you are in is taken, else `--repo` says which. Linear's own button can run it as well: [From Linear](../README.md#a-cloud-run).
+It works in any folder: the ticket's team picks the registered repo whose `kitt.toml` has it as `[tracker] team`. When several do, the one you are in is taken, else `--repo` says which. Linear's own button can run it as well, and `/kitt:factory-setup linear` sets it up: [From Linear](../README.md#a-cloud-run).
 
 **The second start.** kitt starts nothing and says why when a lane on your machine has the ticket, a pull request for it is open, or it started a run for it in the last two hours. `--again` starts one all the same. That is the normal way to go on: write what should change as a comment on the ticket and start it `--again`. The run reads what was commented since, works on the open pull request and edits the card that is there; it does not watch its pull request afterwards. Let the first run end before that: two on one branch get in each other's way. The token only starts runs, so kitt cannot ask whether one is still going, and it does not know of a run started on the website or another machine until its pull request is open.
 

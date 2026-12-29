@@ -48,6 +48,32 @@ func TestFactoryTaskPrompt(t *testing.T) {
 	}
 }
 
+// The button's file is described twice, for the skill and by hand: both have to give
+// Linear the same call, and one kitt takes.
+func TestLinearButtonIsTheSameByHand(t *testing.T) {
+	block := regexp.MustCompile("(?s)```json\n(.*?)\n```")
+	var calls []string
+	for _, path := range []string{plugin + "/skills/factory-setup/linear-button.md", "../../README.md"} {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range block.FindAllStringSubmatch(strings.ReplaceAll(string(text), "\r\n", "\n"), -1) {
+			var file struct{ OpenIssue struct{ Args []string } }
+			if err := json.Unmarshal([]byte(m[1]), &file); err != nil {
+				t.Errorf("%s: %v in\n%s", path, err, m[1])
+			}
+			if args := file.OpenIssue.Args; len(args) > 0 && args[0] == "cloud" {
+				calls = append(calls, strings.Join(args, " "))
+			}
+		}
+	}
+	want := "cloud {{issue.identifier}} --open"
+	if len(calls) != 2 || calls[0] != want || calls[1] != want {
+		t.Errorf("the skill and the README call %q", calls)
+	}
+}
+
 // pictures.mjs is run by a cloud session in the middle of its work: it has to add to
 // the pictures' branch and leave the checkout as it is.
 func TestPicturesGoToTheirOwnBranch(t *testing.T) {
